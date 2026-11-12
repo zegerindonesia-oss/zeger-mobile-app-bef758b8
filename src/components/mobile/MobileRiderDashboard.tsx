@@ -1,3 +1,4 @@
+import RiderSalesAnalytics from '@/components/mobile/RiderSalesAnalytics';
 import React, { useState, useEffect, useRef } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -1237,6 +1238,8 @@ const MobileRiderDashboard = () => {
           </div>
         </Card>
       </div>
+
+      <RiderSalesAnalytics title="Ringkasan Penjualan" />
 
       {/* Sales Chart - 30 Days */}
       {chartData.length > 0 && (

@@ -16,7 +16,7 @@ type Row = { name: string; value: number; count: number };
 const toRows = (m: Record<string, { v: number; n: number }>): Row[] => Object.entries(m).map(([name, x]) => ({ name, value: x.v, count: x.n })).sort((a, b) => b.value - a.value);
 
 /** Shared sales analytics (cards, daily trend, brand/payment/mode pies, top 5, peak hours) for POS and Back Office. */
-export function POSSalesAnalytics({ txs, items, brandOf, from, to }: { txs: AnalyticsTx[]; items: AnalyticsItem[]; brandOf: Map<string, string>; from: string; to: string }) {
+export function POSSalesAnalytics({ txs, items, brandOf, from, to, categoryOf }: { txs: AnalyticsTx[]; items: AnalyticsItem[]; brandOf: Map<string, string>; from: string; to: string; categoryOf?: Map<string, string> }) {
   const sales = txs.reduce((s, t) => s + Number(t.total || 0), 0);
   const qty = items.reduce((s, i) => s + Number(i.qty || 0), 0);
 
@@ -40,6 +40,7 @@ export function POSSalesAnalytics({ txs, items, brandOf, from, to }: { txs: Anal
   const brands = useMemo(() => { const m: Record<string, { v: number; n: number }> = {}; items.forEach((i) => { const b = (i.product_id && brandOf.get(i.product_id)) || 'Tanpa Brand'; m[b] ??= { v: 0, n: 0 }; m[b].v += Number(i.subtotal_item || 0); m[b].n += Number(i.qty || 0); }); return toRows(m); }, [items, brandOf]);
   const pays = useMemo(() => { const m: Record<string, { v: number; n: number }> = {}; const add = (key: string | null | undefined, v: number) => { if (!key) return; const l = PAY[key] || key.toUpperCase(); m[l] ??= { v: 0, n: 0 }; m[l].v += v; m[l].n += 1; }; txs.forEach((t) => { if (t.payment_method_2) { add(t.payment_method_1, Number(t.amount_1 || 0)); add(t.payment_method_2, Number(t.amount_2 || 0)); } else add(t.payment_method_1, Number(t.total || 0)); }); return toRows(m); }, [txs]);
   const modes = useMemo(() => { const m: Record<string, { v: number; n: number }> = {}; txs.forEach((t) => { const l = MODE[t.order_type || ''] || (t.order_type || '-'); m[l] ??= { v: 0, n: 0 }; m[l].v += Number(t.total || 0); m[l].n += 1; }); return toRows(m); }, [txs]);
+  const cats = useMemo(() => { if (!categoryOf) return []; const m: Record<string, { v: number; n: number }> = {}; items.forEach((i) => { const c = (i.product_id && categoryOf.get(i.product_id)) || 'Lainnya'; m[c] ??= { v: 0, n: 0 }; m[c].v += Number(i.subtotal_item || 0); m[c].n += Number(i.qty || 0); }); return toRows(m); }, [items, categoryOf]);
   const top = useMemo(() => { const m: Record<string, { v: number; n: number }> = {}; items.forEach((i) => { const n = i.product_name || 'Item'; m[n] ??= { v: 0, n: 0 }; m[n].n += Number(i.qty || 0); m[n].v += Number(i.subtotal_item || 0); }); return Object.entries(m).map(([name, x]) => ({ name, qty: x.n, value: x.v })).sort((a, b) => b.qty - a.qty).slice(0, 5); }, [items]);
 
   const cards = [
@@ -90,7 +91,7 @@ export function POSSalesAnalytics({ txs, items, brandOf, from, to }: { txs: Anal
       <div className="grid lg:grid-cols-3 gap-3">
         <PieBlock title="Penjualan per Brand" rows={brands} unit="Qty" />
         <PieBlock title="Metode Pembayaran" rows={pays} unit="Trx" />
-        <PieBlock title="Mode Transaksi" rows={modes} unit="Trx" />
+        {categoryOf ? <PieBlock title="Penjualan per Kategori" rows={cats} unit="Qty" /> : <PieBlock title="Mode Transaksi" rows={modes} unit="Trx" />}
       </div>
 
       <div className="grid lg:grid-cols-[1fr_1.4fr] gap-3">
