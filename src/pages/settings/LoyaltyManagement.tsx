@@ -56,6 +56,7 @@ export default function LoyaltyManagement() {
     enabled: true,
     rupiah_per_point: 10000,
     min_transaction: 0,
+    expiry_days: 365,
   });
 
   const [rewardForm, setRewardForm] = useState({
@@ -91,6 +92,7 @@ export default function LoyaltyManagement() {
         enabled: v.enabled ?? true,
         rupiah_per_point: Number(v.rupiah_per_point ?? 10000),
         min_transaction: Number(v.min_transaction ?? 0),
+        expiry_days: Number(v.expiry_days ?? 0),
       });
     } catch {
       /* keep defaults */
@@ -305,7 +307,7 @@ export default function LoyaltyManagement() {
         </p>
       </header>
 
-      <Tabs defaultValue="tiers" className="w-full">
+      <Tabs defaultValue="settings" className="w-full">
         <TabsList>
           <TabsTrigger value="settings">Pengaturan Poin</TabsTrigger>
           <TabsTrigger value="tiers">Loyalty Tiers</TabsTrigger>
@@ -350,6 +352,18 @@ export default function LoyaltyManagement() {
                   value={earnForm.min_transaction}
                   onChange={(e) => setEarnForm({ ...earnForm, min_transaction: Number(e.target.value) })}
                 />
+              </div>
+              <div className="space-y-2">
+                <Label>Masa Berlaku Poin (hari)</Label>
+                <Input type="number" min={0} value={earnForm.expiry_days}
+                  onChange={(e) => setEarnForm({ ...earnForm, expiry_days: Number(e.target.value) })} />
+                <div className="flex flex-wrap gap-2">
+                  {[90, 180, 365, 0].map((d) => (
+                    <Button key={d} type="button" size="sm" variant={earnForm.expiry_days === d ? 'default' : 'outline'}
+                      onClick={() => setEarnForm({ ...earnForm, expiry_days: d })}>{d === 0 ? 'Tidak kedaluwarsa' : d === 365 ? '1 tahun' : `${d} hari`}</Button>
+                  ))}
+                </div>
+                <p className="text-xs text-muted-foreground">Poin yang didapat akan hangus setelah jumlah hari ini. Isi 0 agar poin tidak pernah kedaluwarsa. Berlaku untuk poin baru.</p>
               </div>
               <Button onClick={saveEarnSettings} disabled={loading}>Simpan Pengaturan</Button>
             </CardContent>

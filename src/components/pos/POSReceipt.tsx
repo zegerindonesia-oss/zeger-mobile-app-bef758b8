@@ -68,6 +68,15 @@ export const POSReceipt = ({ open, data, onClose, onPrint, onPrintStickers, onPr
       if (m?.id && data.id) {
         await supabase.from('pos_transactions').update({ member_id: m.id, ...(cName.trim() ? { customer_name: cName.trim() } : {}) } as any)
           .eq('id', data.id).is('member_id', null);
+        // Award points for this transaction (idempotent per transaction id).
+        const { data: pts } = await (supabase as any).rpc('award_loyalty_points', {
+          _member_id: m.id, _amount: Number(data.total) || 0, _source: 'pos', _reference_id: data.id,
+          _description: `Poin dari transaksi ${data.transaction_number}`,
+        });
+        if (Number(pts) > 0) {
+          await supabase.from('pos_transactions').update({ point_earned: Number(pts) } as any).eq('id', data.id);
+          toast.success(`Pelanggan mendapat ${pts} poin`);
+        }
       }
     } catch (e: any) { console.error('save customer failed', e); toast.error('Gagal simpan pelanggan ke CRM: ' + (e?.message || '')); }
   };

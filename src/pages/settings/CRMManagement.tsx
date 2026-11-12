@@ -14,6 +14,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { segmentOf, SEGMENT_LABEL, daysToBirthday, waPhone, type Segment } from "@/lib/crm-segments";
 import { BlastDialog } from "@/components/crm/BlastDialog";
+import { PointsHistoryList } from "@/components/loyalty/PointsHistoryList";
 
 interface Cust {
   id: string; name: string; phone: string | null; email: string | null; address: string | null; birthday: string | null;
@@ -42,6 +43,7 @@ export default function CRMManagement() {
 
   const load = async () => {
     setLoading(true);
+    await (supabase as any).rpc("expire_loyalty_points").then(() => null, () => null);
     const { data, error } = await (supabase as any).rpc("crm_customer_list");
     if (error) toast.error("Gagal memuat pelanggan: " + error.message);
     setRows((data || []).map((r: any) => ({ ...r, total_spent: Number(r.total_spent), spent_30d: Number(r.spent_30d), order_count: Number(r.order_count) })));
@@ -281,7 +283,7 @@ function CustomerSheet({ id, customer, branches, onClose, onSaved }: { id: strin
           </p>
         )}
         <Tabs defaultValue={isNew ? "profil" : "ringkasan"} className="mt-4">
-          <TabsList>{!isNew && <TabsTrigger value="ringkasan">Ringkasan</TabsTrigger>}<TabsTrigger value="profil">Profil</TabsTrigger>{!isNew && <TabsTrigger value="riwayat">Riwayat ({hist.length})</TabsTrigger>}</TabsList>
+          <TabsList>{!isNew && <TabsTrigger value="ringkasan">Ringkasan</TabsTrigger>}<TabsTrigger value="profil">Profil</TabsTrigger>{!isNew && <TabsTrigger value="riwayat">Riwayat ({hist.length})</TabsTrigger>}{!isNew && <TabsTrigger value="poin">Riwayat Poin</TabsTrigger>}</TabsList>
           <TabsContent value="ringkasan" className="space-y-4 mt-3">
             {loadingH ? <Loader2 className="w-5 h-5 animate-spin" /> : <>
               <div><p className="text-sm font-semibold mb-2">Menu Favorit</p>
@@ -310,6 +312,7 @@ function CustomerSheet({ id, customer, branches, onClose, onSaved }: { id: strin
             <label className="text-xs space-y-1 block">Catatan (alergi, preferensi, dll)<Textarea {...f("notes")} rows={2} /></label>
             <Button onClick={save} disabled={saving} className="w-full">{saving ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Save className="w-4 h-4 mr-2" />}Simpan</Button>
           </TabsContent>
+          <TabsContent value="poin" className="mt-3">{!isNew && <PointsHistoryList memberId={id} limit={200} />}</TabsContent>
           <TabsContent value="riwayat" className="space-y-2 mt-3">
             {loadingH && <Loader2 className="w-5 h-5 animate-spin" />}
             {!loadingH && !hist.length && <p className="text-sm text-muted-foreground">Belum ada transaksi.</p>}

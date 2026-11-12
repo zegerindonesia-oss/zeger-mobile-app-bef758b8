@@ -915,6 +915,8 @@ export type Database = {
           change: number
           created_at: string
           description: string
+          expired_processed: boolean
+          expires_at: string | null
           id: string
           order_id: string | null
           reference_id: string | null
@@ -926,6 +928,8 @@ export type Database = {
           change: number
           created_at?: string
           description: string
+          expired_processed?: boolean
+          expires_at?: string | null
           id?: string
           order_id?: string | null
           reference_id?: string | null
@@ -937,6 +941,8 @@ export type Database = {
           change?: number
           created_at?: string
           description?: string
+          expired_processed?: boolean
+          expires_at?: string | null
           id?: string
           order_id?: string | null
           reference_id?: string | null
@@ -2138,6 +2144,54 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      pos_held_bills: {
+        Row: {
+          branch_id: string
+          cashier_name: string | null
+          created_at: string
+          created_by: string | null
+          customer_name: string | null
+          discount_bill: number
+          id: string
+          items: Json
+          label: string
+          member_id: string | null
+          order_type: string | null
+          total: number
+          updated_at: string
+        }
+        Insert: {
+          branch_id: string
+          cashier_name?: string | null
+          created_at?: string
+          created_by?: string | null
+          customer_name?: string | null
+          discount_bill?: number
+          id?: string
+          items?: Json
+          label: string
+          member_id?: string | null
+          order_type?: string | null
+          total?: number
+          updated_at?: string
+        }
+        Update: {
+          branch_id?: string
+          cashier_name?: string | null
+          created_at?: string
+          created_by?: string | null
+          customer_name?: string | null
+          discount_bill?: number
+          id?: string
+          items?: Json
+          label?: string
+          member_id?: string | null
+          order_type?: string | null
+          total?: number
+          updated_at?: string
+        }
+        Relationships: []
       }
       pos_kds_devices: {
         Row: {
@@ -5639,6 +5693,7 @@ export type Database = {
       enablelongtransactions: { Args: never; Returns: string }
       ensure_phone_customer: { Args: { _name?: string }; Returns: string }
       equals: { Args: { geom1: unknown; geom2: unknown }; Returns: boolean }
+      expire_loyalty_points: { Args: never; Returns: number }
       expire_old_reservations: { Args: never; Returns: number }
       fulfill_rider_stock_request: {
         Args: { _hub_notes?: string; _request_id: string }

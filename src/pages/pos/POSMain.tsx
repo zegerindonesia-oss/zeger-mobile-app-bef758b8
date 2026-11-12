@@ -10,6 +10,7 @@ import { usePOSPromo } from '@/hooks/usePOSPromo';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { POSSidebar } from '@/components/pos/POSSidebar';
+import { Save } from 'lucide-react';
 import { Menu, Wifi, WifiOff, Monitor, Armchair, ShoppingCart, LayoutGrid, QrCode, UserRound, Phone, BarChart3, Tag } from 'lucide-react';
 import { CustomLabelButton } from '@/components/stock/CupStickerPrint';
 import { POSQuickMember } from '@/components/pos/POSQuickMember';
@@ -33,6 +34,7 @@ import { POSReceipt, ReceiptData } from '@/components/pos/POSReceipt';
 import { OpenShiftModal, CloseShiftModal, CashMovementModal } from '@/components/pos/POSShiftModal';
 import { POSSplitBillDialog, SplitResult } from '@/components/pos/POSSplitBillDialog';
 import { POSOnlineOrderPanel } from '@/components/pos/POSOnlineOrderPanel';
+import { HeldBillsDialog, SaveHeldBillDialog, type HeldBill } from '@/components/pos/POSHeldBills';
 import { MemberScanDialog, awardLoyaltyPoints, type LoyaltyMember } from '@/components/loyalty/MemberScanDialog';
 import { LoyaltyRedeemDialog, type AppliedRedemption } from '@/components/loyalty/LoyaltyRedeemDialog';
 import { PointsHistoryList } from '@/components/loyalty/PointsHistoryList';
@@ -410,6 +412,10 @@ const POSMain = () => {
           }
         }).catch((err) => console.error('award points failed', err));
       }
+      if (activeHeldId.current) {
+        const hid = activeHeldId.current; activeHeldId.current = null;
+        void (supabase as any).from('pos_held_bills').delete().eq('id', hid).then(() => setHeldKey((k) => k + 1));
+      }
       setStatsKey((k) => k + 1);
       toast.success(isOffline ? 'Tersimpan offline — akan disinkronkan otomatis saat online' : 'Pembayaran berhasil');
     } catch (e: any) {
@@ -478,8 +484,74 @@ const POSMain = () => {
     }));
   };
 
+  const [heldOpen, setHeldOpen] = useState(false);
+  const [saveHeldOpen, setSaveHeldOpen] = useState(false);
+  const [heldKey, setHeldKey] = useState(0);
+  const [heldCount, setHeldCount] = useState(0);
+  const activeHeldId = useRef<string | null>(null);
+  useEffect(() => {
+    if (!userProfile?.branch_id) return;
+    (supabase as any).from('pos_held_bills').select('id', { count: 'exact', head: true }).eq('branch_id', userProfile.branch_id)
+      .then(({ count }: any) => setHeldCount(count || 0));
+  }, [userProfile?.branch_id, heldKey]);
+
+  const saveHeldBill = async (label: string) => {
+    if (!userProfile?.branch_id) return;
+    const db = supabase as any;
+    const newLines = cart.items.map((i) => ({ i, add: i.qty - (sentQty.current[i.line_id] || 0) })).filter((x) => x.add > 0);
+    const row = { branch_id: userProfile.branch_id, label, order_type: orderType, customer_name: customerName || label,
+      items: cart.items, discount_bill: cart.discountBill, total: cart.totals.total, member_id: member?.id || null,
+      cashier_name: cashier?.name || userProfile?.full_name || null, updated_at: new Date().toISOString() };
+    try {
+      let id = activeHeldId.current;
+      if (id) { const { error } = await db.from('pos_held_bills').update(row).eq('id', id); if (error) throw error; }
+      else { const { data, error } = await db.from('pos_held_bills').insert(row).select('id').single(); if (error) throw error; id = data.id; }
+      if (newLines.length) {
+        const prevName = customerName; if (!customerName) setCustomerName(label);
+        await sendToKitchenGeneric(id!, label, newLines);
+        void prevName;
+      }
+      toast.success(`Bill "${label}" disimpan${newLines.length ? ' & dikirim ke dapur' : ''}`);
+      cart.clear(); setCustomerName(''); setMember(null); activeHeldId.current = null;
+      sentLineIds.current = new Set(); sentQty.current = {}; setOrderType(defaultModeRef.current);
+      setHeldKey((k) => k + 1);
+    } catch (e: any) { toast.error(e.message || 'Gagal menyimpan bill'); }
+  };
+
+  const sendToKitchenGeneric = async (refId: string, label: string, lines: { i: POSCartItem; add: number }[]) => {
+    if (!userProfile?.branch_id) return;
+    const db = supabase as any;
+    const { data: ticket, error } = await db.from('pos_kds_tickets').insert({
+      transaction_id: refId, branch_id: userProfile.branch_id, status: 'queued', order_type: orderType,
+      customer_name: label, transaction_number: `BILL ${label}`,
+    }).select().single();
+    if (error) { console.error('kds held bill', error); }
+    else await db.from('pos_kds_ticket_items').insert(lines.map(({ i, add }) => ({
+      ticket_id: ticket.id, product_id: i.is_custom ? null : i.product_id, product_name: i.product_name, qty: add, notes: lineNotes(i) || null,
+    })));
+    safePrint(() => printKitchen(printSettings, {
+      ref: `BILL ${label}`, order_type: orderType, table_number: null, customer_name: label,
+      created_at: new Date().toISOString(), addition: Object.keys(sentQty.current).length > 0,
+      items: lines.map(({ i, add }) => ({ product_id: i.is_custom ? null : i.product_id, product_name: i.product_name, category: i.category, qty: add, notes: lineNotes(i) })),
+    }));
+    void refId;
+  };
+
+  const resumeHeldBill = (b: HeldBill) => {
+    if (cart.items.length > 0 && !window.confirm('Keranjang saat ini akan diganti dengan bill ini. Lanjutkan?')) return;
+    cart.loadItems(b.items || [], Number(b.discount_bill || 0));
+    setCustomerName(b.customer_name || b.label);
+    if (b.order_type) setOrderType(b.order_type as any);
+    sentLineIds.current = new Set((b.items || []).map((i: POSCartItem) => i.line_id));
+    sentQty.current = Object.fromEntries((b.items || []).map((i: POSCartItem) => [i.line_id, i.qty]));
+    activeHeldId.current = b.id;
+    setHeldOpen(false);
+    toast.info(`Bill "${b.label}" dibuka — tambah menu atau langsung Bayar`);
+  };
+
   const handleHoldToTable = async () => {
-    if (!selectedTable || !userProfile?.branch_id) return;
+    if (!userProfile?.branch_id) return;
+    if (!selectedTable) { setSaveHeldOpen(true); return; }
     const db = supabase as any;
     try {
       // New / increased lines go to kitchen
@@ -626,6 +698,11 @@ const POSMain = () => {
                     className={`h-11 px-3 shrink-0 rounded-xl flex items-center gap-1.5 text-sm font-semibold ${member ? 'bg-primary text-primary-foreground' : 'pos-raised-control text-primary'}`}>
                     <Phone className="h-4 w-4" /> <span className="hidden sm:inline truncate max-w-[7rem]">{member ? (member.name || member.phone) : 'No. HP'}</span>
                   </button>
+                  <button onClick={() => setHeldOpen(true)} title="Open Bill"
+                    className="pos-raised-control relative h-11 px-3 shrink-0 rounded-xl flex items-center gap-1.5 text-sm font-semibold text-primary">
+                    <Save className="h-4 w-4" /> <span className="hidden sm:inline">Open Bill</span>
+                    {heldCount > 0 && <span className="absolute -top-1.5 -right-1.5 h-5 min-w-5 px-1 rounded-full bg-primary text-primary-foreground text-[11px] flex items-center justify-center">{heldCount}</span>}
+                  </button>
                   <button onClick={() => setMemberScanOpen(true)} title="Scan QR Member"
                     className={`h-11 w-11 shrink-0 rounded-xl flex items-center justify-center ${member ? 'bg-primary text-primary-foreground' : 'pos-raised-control text-primary'}`}>
                     <QrCode className="h-5 w-5" />
@@ -754,6 +831,8 @@ const POSMain = () => {
         onSelect={handleSelectTable}
         onRecall={handleRecallTable}
       />
+      <SaveHeldBillDialog open={saveHeldOpen} onOpenChange={setSaveHeldOpen} defaultLabel={customerName || ''} onSave={saveHeldBill} />
+      <HeldBillsDialog open={heldOpen} onOpenChange={setHeldOpen} branchId={userProfile?.branch_id || null} onResume={resumeHeldBill} refreshKey={heldKey} />
       <POSReceipt open={!!receipt} data={receipt} onClose={() => setReceipt(null)} defaultPhone={member?.phone || receiptPhoneRef.current} branchId={userProfile?.branch_id || null} printSettings={printSettings}
         onPrint={() => receipt && safePrint(() => printReceipt(printSettings, receipt, false))}
         onPrintStickers={() => receipt && safePrint(() => printStickersOnly(printSettings, {

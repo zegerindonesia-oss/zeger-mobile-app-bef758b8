@@ -68,6 +68,7 @@ export const CHANNEL_LABELS: Record<string, string> = {
   app: "App Customer",
   order: "App Customer",
   redeem: "Tukar Poin",
+  expiry: "Poin Hangus",
 };
 
 export function channelLabel(source?: string | null) {
