@@ -73,6 +73,7 @@ export const CloseShiftModal = ({ open, expectedCash, onClose, onConfirm }: Clos
   const [notes, setNotes] = useState('');
   const [loading, setLoading] = useState(false);
   const fmt = (n: number) => `Rp${Math.round(n).toLocaleString('id-ID')}`;
+  const [revealed, setRevealed] = useState(false);
   const diff = closingCash - expectedCash;
 
   const handleSubmit = async () => {
@@ -91,17 +92,17 @@ export const CloseShiftModal = ({ open, expectedCash, onClose, onConfirm }: Clos
           <DialogTitle>Tutup Shift</DialogTitle>
         </DialogHeader>
         <div className="space-y-3">
-          <div className="bg-muted p-3 rounded">
+          {revealed ? <div className="bg-muted p-3 rounded">
             <div className="flex justify-between text-sm">
-              <span>Expected Kas:</span>
+              <span>Uang Seharusnya:</span>
               <span className="font-semibold">{fmt(expectedCash)}</span>
             </div>
-          </div>
+          </div> : <div className="bg-muted p-3 rounded text-sm">Hitung uang fisik di laci dulu, lalu tekan "Hitung Selisih".</div>}
           <div>
             <Label>Kas Fisik di Laci (Rp)</Label>
-            <Input type="number" value={closingCash || ''} onChange={(e) => setClosingCash(Number(e.target.value) || 0)} />
+            <Input type="number" disabled={revealed} value={closingCash || ''} onChange={(e) => setClosingCash(Number(e.target.value) || 0)} />
           </div>
-          {closingCash > 0 && (
+          {revealed && (
             <div className={`p-3 rounded ${diff === 0 ? 'bg-primary/10' : diff > 0 ? 'bg-secondary' : 'bg-destructive/10'}`}>
               <div className="flex justify-between font-semibold">
                 <span>Selisih:</span>
@@ -117,9 +118,10 @@ export const CloseShiftModal = ({ open, expectedCash, onClose, onConfirm }: Clos
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={loading}>Batal</Button>
-          <Button onClick={handleSubmit} disabled={loading}>
+          {!revealed ? <Button onClick={() => setRevealed(true)} disabled={closingCash <= 0}>Hitung Selisih</Button> :
+          <Button onClick={handleSubmit} disabled={loading || (diff !== 0 && !notes.trim())}>
             {loading ? 'Menutup...' : 'Tutup Shift'}
-          </Button>
+          </Button>}
         </DialogFooter>
       </DialogContent>
     </Dialog>

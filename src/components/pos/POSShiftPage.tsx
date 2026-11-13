@@ -3,11 +3,11 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
-  Printer, Lock, RefreshCw, CalendarDays, LayoutDashboard, CreditCard, ListOrdered, Layers, ShoppingBag, Wallet, History, ArrowLeft, ChevronRight, Search,
+  Printer, Lock, MessageCircle, FileDown, EyeOff, RefreshCw, CalendarDays, LayoutDashboard, CreditCard, ListOrdered, Layers, ShoppingBag, Wallet, History, ArrowLeft, ChevronRight, Search,
 } from 'lucide-react';
 import { usePOSShift } from '@/hooks/usePOSShift';
 import { supabase } from '@/integrations/supabase/client';
-import { buildShiftReport, printShiftReport, loadPrintSettings, rp, jkt, type ShiftReportPrint } from '@/lib/pos-printing';
+import { buildShiftReport, printShiftReport, loadPrintSettings, sendShiftReportWa, saveShiftReportPdf, OWNER_WA_KEY, rp, jkt, type ShiftReportPrint } from '@/lib/pos-printing';
 import { cn } from '@/lib/utils';
 
 const METHOD: Record<string, string> = { cash: 'Tunai', qris: 'QRIS', transfer: 'Transfer Bank', debit: 'Kartu Debit', credit: 'Kartu Kredit', edc: 'EDC', gofood: 'GoFood', grabfood: 'GrabFood', shopeefood: 'ShopeeFood', gopay: 'GoPay', shopeepay: 'ShopeePay', ovo: 'OVO', dana: 'DANA' };
@@ -53,6 +53,11 @@ export const POSShiftPage = ({ branchId, branchName, kasirName }: { branchId: st
   const [counted, setCounted] = useState('');
   const [notes, setNotes] = useState('');
   const [busy, setBusy] = useState(false);
+  const [revealed, setRevealed] = useState(false);
+  const [extra, setExtra] = useState('');
+  const [wa, setWa] = useState(() => localStorage.getItem(OWNER_WA_KEY) || '');
+  const shareWa = (rep: ShiftReportPrint) => { localStorage.setItem(OWNER_WA_KEY, wa); sendShiftReportWa(rep, wa); };
+  const pdf = async (rep: ShiftReportPrint) => { if (!saveShiftReportPdf(rep, await loadPrintSettings(branchId))) toast.error('Izinkan pop-up untuk menyimpan PDF'); else toast.info('Pilih "Simpan sebagai PDF" di jendela cetak'); };
   const now = useClock();
 
   const target = viewShift || activeShift;
@@ -63,14 +68,19 @@ export const POSShiftPage = ({ branchId, branchName, kasirName }: { branchId: st
   };
   useEffect(load, [target?.id]); // eslint-disable-line
 
-  const print = async (rep: ShiftReportPrint) => printShiftReport(await loadPrintSettings(branchId), { ...rep, printed_at: new Date().toISOString() });
+  const print = async (rep: ShiftReportPrint) => {
+    try { await printShiftReport(await loadPrintSettings(branchId), { ...rep, printed_at: new Date().toISOString() }); }
+    catch (e: any) { toast.error(`Gagal mencetak: ${e?.message || 'printer tidak terhubung'}`); }
+  };
+  const totalCounted = (counted === '' ? 0 : Number(counted)) + (extra === '' ? 0 : Number(extra));
 
   const close = async () => {
     if (counted === '') return toast.error('Isi jumlah uang fisik di laci');
+    if (!revealed) return toast.error('Tekan "Hitung Selisih" dulu');
     if (!window.confirm('Tutup shift sekarang? Data shift akan dikunci.')) return;
     setBusy(true);
     try {
-      const closed = await closeShift(Number(counted), notes);
+      const closed = await closeShift(totalCounted, notes);
       const z = await buildShiftReport(closed, { kind: 'Z', branch_name: branchName, kasir_name: kasirName });
       toast.success('Shift ditutup — mencetak Z-Report');
       await print(z);
@@ -80,7 +90,7 @@ export const POSShiftPage = ({ branchId, branchName, kasirName }: { branchId: st
   };
 
   const isZ = r?.kind === 'Z';
-  const diff = counted === '' || !r ? null : Number(counted) - r.expected_cash;
+  const diff = counted === '' || !r ? null : totalCounted - r.expected_cash;
   const cashSales = r?.payments.find((p) => p.method === 'cash')?.amount || 0;
   const brands = useMemo(() => {
     const g: Record<string, { name: string; qty: number; amount: number; category?: string }[]> = {};
@@ -115,6 +125,9 @@ export const POSShiftPage = ({ branchId, branchName, kasirName }: { branchId: st
           {r && <div className="grid grid-cols-2 gap-2">
             {!isZ && <Button variant="outline" className="h-11 rounded-xl" onClick={load}><RefreshCw className="h-4 w-4 mr-1" />Refresh</Button>}
             <Button variant="outline" className={cn('h-11 rounded-xl', isZ && 'col-span-2')} onClick={() => print(r)}><Printer className="h-4 w-4 mr-1" />Cetak {r.kind}</Button>
+            <Button variant="outline" className="h-11 rounded-xl text-success" onClick={() => shareWa(r)}><MessageCircle className="h-4 w-4 mr-1" />WhatsApp</Button>
+            <Button variant="outline" className="h-11 rounded-xl" onClick={() => pdf(r)}><FileDown className="h-4 w-4 mr-1" />PDF</Button>
+            <Input className="col-span-2 h-10" placeholder="No. WA owner (opsional)" inputMode="tel" value={wa} onChange={(e) => setWa(e.target.value)} />
           </div>}
           <nav className="flex md:flex-col gap-2 overflow-x-auto pb-1">
             {TABS.map((t) => (
@@ -209,6 +222,17 @@ export const POSShiftPage = ({ branchId, branchName, kasirName }: { branchId: st
               {tab === 'drawer' && <div className="space-y-3">
                 <h2 className="text-lg font-bold">Kas Laci</h2>
                 <Panel>
+                  <Line l="Total Penjualan" v={rp(r.net)} strong />
+                  <Line l="• Penjualan Tunai" v={rp(cashSales)} />
+                  <Line l="• Penjualan Non Tunai" v={rp(r.net - cashSales)} />
+                </Panel>
+                {!isZ && !viewShift && !revealed ? (
+                  <div className="rounded-2xl border bg-muted/50 p-4 flex items-start gap-3 text-sm">
+                    <EyeOff className="h-5 w-5 shrink-0 text-muted-foreground" />
+                    <div><div className="font-bold">Blind Close (anti-fraud)</div>Hitung uang fisik di laci lalu input jumlahnya. Rincian kas laci & uang seharusnya baru muncul setelah Anda menekan "Hitung Selisih".</div>
+                  </div>
+                ) : (
+                <Panel>
                   <Line l="Modal Awal" v={rp(r.opening_cash)} />
                   <Line l="Penjualan Tunai" v={rp(cashSales)} />
                   <Line l="Kas Masuk" v={rp(r.cash_in)} />
@@ -218,22 +242,31 @@ export const POSShiftPage = ({ branchId, branchName, kasirName }: { branchId: st
                     <Line l="Fisik Dihitung Kasir" v={rp(r.closing_cash)} />
                     <Line l="Selisih" v={`${(r.difference || 0) >= 0 ? '+' : ''}${rp(r.difference || 0)}`} strong tone={(r.difference || 0) < 0 ? 'neg' : 'pos'} />
                   </>}
+                  {!isZ && revealed && <>
+                    <Line l="Fisik Dihitung Kasir" v={rp(totalCounted)} />
+                    <Line l="Selisih" v={`${(diff || 0) >= 0 ? '+' : ''}${rp(diff || 0)}`} strong tone={(diff || 0) < 0 ? 'neg' : 'pos'} />
+                  </>}
                 </Panel>
+                )}
                 {!isZ && !viewShift && (
                   <div className="rounded-2xl border-2 border-destructive/30 bg-card p-4 space-y-3">
                     <div className="font-bold flex items-center gap-2"><Lock className="h-4 w-4 text-destructive" /> Tutup Shift</div>
                     <div className="space-y-3">
-                      <Input type="text" inputMode="numeric" placeholder="Uang fisik di laci (Rp)" value={counted ? Number(counted).toLocaleString('id-ID') : ''} onChange={(e) => setCounted(e.target.value.replace(/\D/g, ''))} className="h-16 text-2xl font-bold text-center" />
-                      <div className="grid grid-cols-2 gap-2">
-                        <Button type="button" variant="secondary" className="h-12 text-base" onClick={() => setCounted(String(Math.round(r.expected_cash)))}>Sesuai sistem</Button>
-                        <Button type="button" variant="outline" className="h-12 text-base" onClick={() => setCounted('')}>Hapus</Button>
-                      </div>
-                      <div className={cn('rounded-xl p-3 text-center text-lg font-bold', diff == null ? 'bg-muted text-muted-foreground' : diff < 0 ? 'bg-destructive/10 text-destructive' : 'bg-success/10 text-success')}>
-                        {diff == null ? 'Selisih: -' : `Selisih: ${diff >= 0 ? '+' : ''}${rp(diff)}`}
-                      </div>
-                      <Input placeholder="Catatan (opsional)" value={notes} onChange={(e) => setNotes(e.target.value)} className="h-12 text-base" />
+                      <Input type="text" inputMode="numeric" disabled={revealed} placeholder="Uang fisik di laci (Rp)" value={counted ? Number(counted).toLocaleString('id-ID') : ''} onChange={(e) => setCounted(e.target.value.replace(/\D/g, ''))} className="h-16 text-2xl font-bold text-center" />
+                      {!revealed ? (
+                        <Button type="button" className="h-12 text-base w-full" disabled={counted === ''} onClick={() => setRevealed(true)}>Hitung Selisih</Button>
+                      ) : <>
+                        <div className={cn('rounded-xl p-3 text-center text-lg font-bold', diff === 0 ? 'bg-success/10 text-success' : 'bg-destructive/10 text-destructive')}>
+                          {diff === 0 ? 'Pas / Klop ✓' : `Selisih: ${(diff || 0) > 0 ? '+' : ''}${rp(diff || 0)} (${(diff || 0) < 0 ? 'kurang' : 'lebih'})`}
+                        </div>
+                        {diff !== 0 && <div className="space-y-2">
+                          <div className="text-sm text-muted-foreground">Ada uang yang terlewat dihitung? Tambahkan di sini (mis. uang di kantong / laci kedua). Jika selisih tetap ada, wajib isi catatan alasan.</div>
+                          <Input type="text" inputMode="numeric" placeholder="Tambahan uang ditemukan (Rp)" value={extra ? Number(extra).toLocaleString('id-ID') : ''} onChange={(e) => setExtra(e.target.value.replace(/\D/g, ''))} className="h-12 text-lg text-center" />
+                        </div>}
+                      </>}
+                      <Input placeholder={diff ? 'Catatan alasan selisih (wajib)' : 'Catatan (opsional)'} value={notes} onChange={(e) => setNotes(e.target.value)} className="h-12 text-base" />
                     </div>
-                    <Button variant="destructive" className="h-14 text-base w-full" disabled={busy} onClick={close}>{busy ? 'Memproses...' : 'Tutup Shift & Cetak Z-Report'}</Button>
+                    <Button variant="destructive" className="h-14 text-base w-full" disabled={busy || !revealed || (!!diff && !notes.trim())} onClick={close}>{busy ? 'Memproses...' : 'Tutup Shift & Cetak Z-Report'}</Button>
                   </div>
                 )}
               </div>}

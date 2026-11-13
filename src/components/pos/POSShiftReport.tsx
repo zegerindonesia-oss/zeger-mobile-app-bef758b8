@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Printer, FileBarChart, Mail, MessageCircle, FileDown } from 'lucide-react';
-import { buildShiftReport, printShiftReport, renderShiftReport, rp, jkt, type ShiftReportPrint, type PrintSettings, type PaperWidth } from '@/lib/pos-printing';
+import { buildShiftReport, printShiftReport, shiftReportText, sendShiftReportWa, renderShiftReport, rp, jkt, type ShiftReportPrint, type PrintSettings, type PaperWidth } from '@/lib/pos-printing';
 
 interface Props {
   open: boolean;
@@ -39,7 +39,7 @@ export const POSShiftReport = ({ open, onOpenChange, shift, kind, branchName, ka
     ].join('\n');
     return body;
   };
-  const textOf = (rep: ShiftReportPrint) => reportText(rep);
+  const textOf = (rep: ShiftReportPrint) => shiftReportText(rep);
   const sendEmailReal = (rep: ShiftReportPrint) => {
     const to = emails.split(/[,;\s]+/).filter(Boolean).join(',');
     if (!to) return toast.error('Isi email owner dulu');
@@ -48,10 +48,8 @@ export const POSShiftReport = ({ open, onOpenChange, shift, kind, branchName, ka
     window.location.href = `mailto:${to}?subject=${encodeURIComponent(`Laporan ${kind} ${branchName} - ${jkt(rep.opened_at)}`)}&body=${encodeURIComponent(body)}`;
   };
   const sendWa = (rep: ShiftReportPrint) => {
-    const n = wa.replace(/\D/g, '').replace(/^0/, '62');
-    if (n.length < 9) return toast.error('Isi nomor WhatsApp owner dulu');
     localStorage.setItem(WA_KEY, wa);
-    window.open(`https://wa.me/${n}?text=${encodeURIComponent(textOf(rep))}`, '_blank');
+    sendShiftReportWa(rep, wa);
   };
   const savePdf = () => {
     const w = window.open('', '_blank');
@@ -94,7 +92,7 @@ export const POSShiftReport = ({ open, onOpenChange, shift, kind, branchName, ka
           <Button variant="outline" disabled={!r} onClick={() => r && sendEmailReal(r)}><Mail className="h-4 w-4" /> Email</Button>
           <Button variant="outline" disabled={!r} onClick={savePdf}><FileDown className="h-4 w-4" /> PDF</Button>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Tutup</Button>
-          <Button disabled={!r} onClick={() => r && printShiftReport(settings, { ...r, printed_at: new Date().toISOString() })}>
+          <Button disabled={!r} onClick={() => r && printShiftReport(settings, { ...r, printed_at: new Date().toISOString() }).catch((e) => toast.error(`Gagal mencetak: ${e?.message || ''}`))}>
             <Printer className="h-4 w-4" /> Cetak {kind}-Report
           </Button>
         </DialogFooter>

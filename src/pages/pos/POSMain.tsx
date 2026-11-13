@@ -1,3 +1,4 @@
+import { shiftPaymentSplit } from '@/lib/pos-printing';
 import { HubRiderRequestQueue } from '@/components/stock/RiderStockRequests';
 import { Bell } from 'lucide-react';
 import { useRiderRequestAlerts } from '@/hooks/useRiderRequestAlerts';
@@ -422,6 +423,16 @@ const POSMain = () => {
       toast.error(e.message || 'Gagal memproses pembayaran');
     }
   };
+
+  const [closeExpected, setCloseExpected] = useState(0);
+  useEffect(() => {
+    if (!closeOpen || !activeShift) return;
+    void (supabase as any).from('pos_transactions').select('total,payment_method_1,amount_1,payment_method_2,amount_2').eq('shift_id', activeShift.id).eq('status', 'paid')
+      .then(({ data }: any) => {
+        const cash = (data || []).reduce((s: number, t: any) => s + shiftPaymentSplit(t).filter(([m]) => m === 'cash').reduce((a, [, v]) => a + v, 0), 0);
+        setCloseExpected(Number(activeShift.opening_cash) + cash + Number(activeShift.total_cash_in) - Number(activeShift.total_cash_out));
+      });
+  }, [closeOpen, activeShift]);
 
   const handleCloseShift = async (closingCash: number, notes: string) => {
     try {
@@ -859,7 +870,7 @@ const POSMain = () => {
       />
       <CloseShiftModal
         open={closeOpen}
-        expectedCash={activeShift ? Number(activeShift.opening_cash) + Number(activeShift.total_cash_in) - Number(activeShift.total_cash_out) : 0}
+        expectedCash={closeExpected}
         onClose={() => setCloseOpen(false)}
         onConfirm={handleCloseShift}
       />
