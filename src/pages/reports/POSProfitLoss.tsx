@@ -51,7 +51,7 @@ export default function POSProfitLoss() {
       setD({
         bills: paid.length, gross: sum("subtotal"), discount: sum("discount_item") + sum("discount_bill"),
         service: sum("service_charge"), tax: sum("tax"),
-        hpp: items.reduce((s, i) => s + Number(i.qty || 0) * (cost.get(i.product_id) || 0), 0),
+        hpp: items.reduce((s, i) => s + Number(i.qty || 0) * (Number(cost.get(i.product_id)) || 0), 0),
         expenses: [...expMap.entries()].sort((x, y) => y[1] - x[1]), otherIncome,
       });
     })();
