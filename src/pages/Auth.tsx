@@ -5,6 +5,7 @@ import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
+import { passwordResetRedirectUrl } from "@/lib/password-recovery";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { FlowLogo, FlowMark } from "@/components/flow/FlowLogo";
 import heroImg from "@/assets/flow/hero-businesswoman-user.png";
@@ -42,7 +43,7 @@ const Auth = () => {
     if (!resetEmail) return;
     setResetSending(true);
     const { error } = await supabase.auth.resetPasswordForEmail(resetEmail.trim(), {
-      redirectTo: `${window.location.origin}/reset-password`,
+      redirectTo: passwordResetRedirectUrl(),
     });
     setResetSending(false);
     if (error) {

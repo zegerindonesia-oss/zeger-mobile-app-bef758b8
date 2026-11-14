@@ -6,6 +6,7 @@ import { cxArt } from '@/lib/customer-art';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { normalizeCustomerPhone } from '@/lib/customer-entry';
+import { passwordResetRedirectUrl } from '@/lib/password-recovery';
 import {
   Eye, EyeOff, Mail, Lock, User, Phone, MapPin, ArrowLeft, Loader2,
   Coffee, Gift, Crown, ShieldCheck,
@@ -260,7 +261,7 @@ export function CustomerAuth({ onAuthSuccess }: CustomerAuthProps) {
     setLoading(true);
     try {
       const { error } = await supabase.auth.resetPasswordForEmail(formData.email.trim(), {
-        redirectTo: `${window.location.origin}/reset-password`,
+        redirectTo: passwordResetRedirectUrl(),
       });
       if (error) throw error;
       setResetSent(true);
