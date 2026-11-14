@@ -1,4 +1,4 @@
-import { adminSignupClient } from "@/lib/admin-signup-client";
+import { manageStaffAuth } from "@/lib/staff-auth";
 import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -139,39 +139,12 @@ export const UserManagement = ({ role, branchId }: UserManagementProps) => {
 
     setLoading(true);
     try {
-      // Create Supabase auth user
-      const { data: authData, error: authError } = await adminSignupClient.auth.signUp({
-        email: newUser.email,
-        password: newUser.password,
-        options: {
-          emailRedirectTo: `${window.location.origin}/`,
-          data: {
-            full_name: newUser.full_name,
-            phone: newUser.phone,
-            role: newUser.role
-          }
-        }
+      const { profile: createdProfile } = await manageStaffAuth({
+        action: 'create', email: newUser.email, password: newUser.password,
+        full_name: newUser.full_name, phone: newUser.phone, role: newUser.role,
+        branch_id: assignedBranchId || null, app_access_type: 'web_backoffice'
       });
-
-      if (authError) throw authError;
-
-      if (authData.user) {
-        // Create profile linked to the auth user
-        const profileData = {
-          user_id: authData.user.id,
-          full_name: newUser.full_name,
-          phone: newUser.phone,
-          role: newUser.role,
-          branch_id: assignedBranchId,
-          is_active: true
-        };
-
-        const { error: profileError } = await supabase
-          .from('profiles')
-          .insert([profileData]);
-
-        if (profileError) throw profileError;
-
+      if (createdProfile) {
         toast.success(`User ${newUser.full_name} berhasil dibuat! Email: ${newUser.email}`);
         setDialogOpen(false);
         setNewUser({
@@ -347,6 +320,7 @@ export const UserManagement = ({ role, branchId }: UserManagementProps) => {
                     value={newUser.password}
                     onChange={(e) => setNewUser(prev => ({...prev, password: e.target.value}))}
                   />
+                  <Button type="button" variant="outline" size="sm" onClick={() => setNewUser(prev => ({ ...prev, password: '123456' }))}>Gunakan 123456</Button>
                   <Input
                     placeholder="No. Telepon"
                     value={newUser.phone}

@@ -1,4 +1,5 @@
-import { adminSignupClient } from "@/lib/admin-signup-client";
+import { manageStaffAuth } from "@/lib/staff-auth";
+import { StaffPasswordDialog } from "./StaffPasswordDialog";
 import { MODULE_ACCESS_OPTIONS, ROLE_MODULE_DEFAULTS, defaultModulesForRole } from "@/lib/role-presets";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useState, useEffect } from "react";
@@ -39,7 +40,8 @@ import {
   Bike,
   Store,
   LinkIcon,
-  Mail
+  Mail,
+  KeyRound
 } from "lucide-react";
 import { UserRolePermissions } from "./UserRolePermissions";
 import { UserPermissionMatrix, ModulePermission } from "./UserPermissionMatrix";
@@ -98,6 +100,7 @@ export function EnhancedUserManagement({ role, branchId }: UserManagementProps) 
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<User | null>(null);
+  const [passwordUser, setPasswordUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
@@ -299,42 +302,12 @@ export function EnhancedUserManagement({ role, branchId }: UserManagementProps) 
 
     setCreating(true);
     try {
-      // Create Supabase auth user
-      const { data: authData, error: authError } = await adminSignupClient.auth.signUp({
-        email: newUser.email,
-        password: newUser.password,
-        options: {
-          emailRedirectTo: `${window.location.origin}/`,
-          data: {
-            full_name: newUser.full_name,
-            phone: newUser.phone,
-            role: newUser.role
-          }
-        }
+      const { profile: createdProfile } = await manageStaffAuth({
+        action: 'create', email: newUser.email, password: newUser.password,
+        full_name: newUser.full_name, phone: newUser.phone, role: newUser.role,
+        branch_id: assignedBranchId || null, app_access_type: newUser.app_access_type
       });
-
-      if (authError) throw authError;
-
-      if (authData.user) {
-        // Create profile with app access type
-        const profileInsertData = {
-          user_id: authData.user.id,
-          full_name: newUser.full_name,
-          phone: newUser.phone,
-          role: newUser.role as any,
-          branch_id: assignedBranchId,
-          app_access_type: newUser.app_access_type,
-          is_active: true
-        };
-
-        const { data: createdProfile, error: profileError } = await supabase
-          .from('profiles')
-          .insert(profileInsertData)
-          .select()
-          .single();
-
-        if (profileError) throw profileError;
-
+      if (createdProfile) {
         // Save user permissions if any are set
         if (userPermissions.length > 0 && createdProfile) {
           const permissionInserts = [];
@@ -441,17 +414,8 @@ export function EnhancedUserManagement({ role, branchId }: UserManagementProps) 
     const reportAssignment = assignments.find(a => a.report_user_id === user.id);
     const riderAssignment = assignments.find(a => a.rider_id === user.id);
     
-    // Fetch email from auth if user_id exists
-    let userEmail = '';
-    if (user.user_id) {
-      try {
-        const { data: authUser } = await supabase.auth.admin.getUserById(user.user_id);
-        userEmail = authUser.user?.email || '';
-      } catch (error) {
-        console.error('Error fetching user email:', error);
-      }
-    }
-    
+    const userEmail = user.email || '';
+
     setEditingUser({ 
       ...user, 
       email: userEmail,
@@ -715,10 +679,13 @@ export function EnhancedUserManagement({ role, branchId }: UserManagementProps) 
                       id="password"
                       type="password"
                       className="form-glass"
-                      placeholder="Minimal 8 karakter"
+                      placeholder="Minimal 6 karakter"
+                      autoComplete="new-password"
                       value={newUser.password}
                       onChange={(e) => setNewUser(prev => ({...prev, password: e.target.value}))}
                     />
+                    <Button type="button" variant="outline" size="sm" onClick={() => setNewUser(prev => ({ ...prev, password: '123456' }))}>Gunakan 123456</Button>
+                    <p className="text-xs text-muted-foreground">Password standar untuk sementara; ganti setelah login.</p>
                   </div>
                   
                   <div className="space-y-2">
@@ -1091,7 +1058,7 @@ export function EnhancedUserManagement({ role, branchId }: UserManagementProps) 
                           <button
                             type="button"
                             title="Klik untuk salin email"
-                            onClick={() => { navigator.clipboard?.writeText(user.email!); toast.success('Email disalin'); }}
+                            onClick={() => { if (user.email) navigator.clipboard?.writeText(user.email); toast.success('Email disalin'); }}
                             className="flex items-center gap-1 text-sm text-primary hover:underline break-all text-left"
                           >
                             <Mail className="h-3 w-3 shrink-0" />{user.email}
@@ -1180,6 +1147,9 @@ export function EnhancedUserManagement({ role, branchId }: UserManagementProps) 
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center justify-center gap-1">
+                        {user.user_id && ['ho_admin', 'ho_owner', '1_HO_Admin', '1_HO_Owner', 'branch_manager', 'sb_branch_manager', '2_Hub_Branch_Manager', '3_SB_Branch_Manager'].includes(role) && (
+                          <Button size="sm" variant="outline" className="h-8 w-8 p-0 rounded-full" aria-label={`Ubah password ${user.full_name}`} title="Ubah Password" onClick={() => setPasswordUser(user)}><KeyRound className="h-3 w-3" /></Button>
+                        )}
                         <Button
                           size="sm"
                           variant="outline"
@@ -1453,6 +1423,7 @@ export function EnhancedUserManagement({ role, branchId }: UserManagementProps) 
           )}
         </DialogContent>
       </Dialog>
+      <StaffPasswordDialog user={passwordUser} onClose={() => setPasswordUser(null)} />
     </div>
   );
 }
