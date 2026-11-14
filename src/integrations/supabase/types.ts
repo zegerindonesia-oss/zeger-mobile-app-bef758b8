@@ -2641,6 +2641,11 @@ export type Database = {
           size: string | null
           subtotal_item: number
           transaction_id: string
+          void_amount: number
+          void_at: string | null
+          void_by: string | null
+          void_qty: number
+          void_reason: string | null
         }
         Insert: {
           category?: string | null
@@ -2656,6 +2661,11 @@ export type Database = {
           size?: string | null
           subtotal_item?: number
           transaction_id: string
+          void_amount?: number
+          void_at?: string | null
+          void_by?: string | null
+          void_qty?: number
+          void_reason?: string | null
         }
         Update: {
           category?: string | null
@@ -2671,6 +2681,11 @@ export type Database = {
           size?: string | null
           subtotal_item?: number
           transaction_id?: string
+          void_amount?: number
+          void_at?: string | null
+          void_by?: string | null
+          void_qty?: number
+          void_reason?: string | null
         }
         Relationships: [
           {
@@ -2709,6 +2724,7 @@ export type Database = {
           point_earned: number
           point_redeemed: number
           queue_number: number | null
+          refund_total: number
           service_charge: number
           shift_id: string | null
           status: string
@@ -2748,6 +2764,7 @@ export type Database = {
           point_earned?: number
           point_redeemed?: number
           queue_number?: number | null
+          refund_total?: number
           service_charge?: number
           shift_id?: string | null
           status?: string
@@ -2787,6 +2804,7 @@ export type Database = {
           point_earned?: number
           point_redeemed?: number
           queue_number?: number | null
+          refund_total?: number
           service_charge?: number
           shift_id?: string | null
           status?: string
@@ -6787,6 +6805,10 @@ export type Database = {
       void_pos_transaction: {
         Args: { _reason: string; _tx: string }
         Returns: undefined
+      }
+      void_pos_transaction_items: {
+        Args: { _lines: Json; _reason: string; _tx: string }
+        Returns: number
       }
     }
     Enums: {

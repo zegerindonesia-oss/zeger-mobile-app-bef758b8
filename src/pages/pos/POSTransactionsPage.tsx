@@ -195,6 +195,8 @@ function TxDetail({ tx, branchId, branchName, onClose, onVoided, onReorder }: {
   const [busy, setBusy] = useState<string | null>(null);
   const [voidOpen, setVoidOpen] = useState(false);
   const [reason, setReason] = useState('');
+  const [voidMode, setVoidMode] = useState<'bill' | 'item'>('bill');
+  const [voidQty, setVoidQty] = useState<Record<string, number>>({});
   const [phone, setPhone] = useState('');
   const v = isVoid(tx.status);
 
@@ -203,7 +205,7 @@ function TxDetail({ tx, branchId, branchName, onClose, onVoided, onReorder }: {
     loadPrintSettings(branchId).then(setSettings);
   }, [tx.id, branchId]);
 
-  const printItems: PrintItem[] = items.map((i) => ({ product_id: i.product_id, product_name: i.product_name + (i.size ? ` (${i.size})` : ''), category: i.category, qty: Number(i.qty), price: Number(i.price), subtotal: Number(i.subtotal_item), notes: i.notes || undefined }));
+  const printItems: PrintItem[] = items.filter((i) => Number(i.qty) > 0).map((i) => ({ product_id: i.product_id, product_name: i.product_name + (i.size ? ` (${i.size})` : ''), category: i.category, qty: Number(i.qty), price: Number(i.price), subtotal: Number(i.subtotal_item), notes: i.notes || undefined }));
   const receipt: ReceiptPrint = {
     transaction_number: tx.transaction_number, branch_name: branchName, kasir_name: tx.cashier_name || '-', created_at: tx.created_at,
     order_type: tx.order_type, table_number: tx.table_number, customer_name: tx.customer_name, items: printItems, queue_number: tx.queue_number ?? null,
@@ -228,6 +230,14 @@ function TxDetail({ tx, branchId, branchName, onClose, onVoided, onReorder }: {
   };
   const doVoid = async () => {
     setBusy('void');
+    if (voidMode === 'item') {
+      const lines = Object.entries(voidQty).filter(([, q]) => q > 0).map(([id, qty]) => ({ id, qty }));
+      const { data, error } = await (supabase as any).rpc('void_pos_transaction_items', { _tx: tx.id, _lines: lines, _reason: reason });
+      setBusy(null);
+      if (error) return toast.error(error.message);
+      toast.success(`Item dibatalkan · refund ${rp(Number(data || 0))}`); setVoidOpen(false); setVoidQty({}); onVoided();
+      return;
+    }
     const { error } = await (supabase as any).rpc('void_pos_transaction', { _tx: tx.id, _reason: reason });
     setBusy(null);
     if (error) return toast.error(error.message);
@@ -272,7 +282,7 @@ function TxDetail({ tx, branchId, branchName, onClose, onVoided, onReorder }: {
           <div className="space-y-2">
             {items.map((i) => (
               <div key={i.id} className="flex gap-3 items-start">
-                <span className="h-9 min-w-9 px-2 rounded-lg bg-primary/10 text-primary font-bold text-sm grid place-items-center">{i.qty}×</span>
+                <span className={cn('h-9 min-w-9 px-2 rounded-lg font-bold text-sm grid place-items-center', Number(i.qty) > 0 ? 'bg-primary/10 text-primary' : 'bg-destructive/10 text-destructive line-through')}>{Number(i.qty) > 0 ? i.qty : i.void_qty}×</span>
                 <div className="flex-1 min-w-0">
                   <div className="font-semibold text-sm leading-tight">{i.product_name}</div>
                   <div className="flex flex-wrap gap-1 mt-0.5">
@@ -280,6 +290,7 @@ function TxDetail({ tx, branchId, branchName, onClose, onVoided, onReorder }: {
                     <span className="text-[11px] text-muted-foreground">@ {rp(i.price)}</span>
                   </div>
                   {i.notes && <div className="text-[11px] text-muted-foreground italic mt-0.5">"{i.notes}"</div>}
+                  {Number(i.void_qty) > 0 && <div className="text-[11px] font-semibold text-destructive mt-0.5">VOID {Number(i.void_qty)}× · -{rp(i.void_amount)}{i.void_reason ? ` · ${i.void_reason}` : ''}</div>}
                 </div>
                 <span className="font-semibold text-sm tabular-nums">{rp(i.subtotal_item)}</span>
               </div>
@@ -290,6 +301,7 @@ function TxDetail({ tx, branchId, branchName, onClose, onVoided, onReorder }: {
         <section className="rounded-2xl bg-muted/50 p-4 space-y-1.5 text-sm">
           {[['Subtotal', rp(tx.subtotal)], receipt.discount ? ['Diskon', `-${rp(receipt.discount)}`] : null, receipt.service_charge ? ['Service', rp(receipt.service_charge)] : null, receipt.tax ? ['Pajak', rp(receipt.tax)] : null]
             .filter(Boolean).map(([l, val]: any) => <div key={l} className="flex justify-between"><span className="text-muted-foreground">{l}</span><span className="tabular-nums">{val}</span></div>)}
+          {Number(tx.refund_total) > 0 && <div className="flex justify-between text-destructive"><span>Void / Refund item</span><span className="tabular-nums">-{rp(tx.refund_total)}</span></div>}
           <div className="flex justify-between font-bold text-base pt-1.5 border-t border-border"><span>Total</span><span className="tabular-nums">{rp(tx.total)}</span></div>
           <div className="flex justify-between"><span className="text-muted-foreground">{payLabel(tx.payment_method_1)}</span><span className="tabular-nums">{rp(tx.amount_1)}</span></div>
           {tx.payment_method_2 && <div className="flex justify-between"><span className="text-muted-foreground">{payLabel(tx.payment_method_2)}</span><span className="tabular-nums">{rp(tx.amount_2)}</span></div>}
@@ -323,19 +335,43 @@ function TxDetail({ tx, branchId, branchName, onClose, onVoided, onReorder }: {
       <Dialog open={voidOpen} onOpenChange={setVoidOpen}>
         <DialogContent className="w-[94vw] md:w-[80vw] max-w-none max-h-[90dvh] overflow-y-auto rounded-3xl p-5 md:p-8">
           <DialogHeader>
-            <DialogTitle>Batalkan transaksi {tx.transaction_number}?</DialogTitle>
-            <DialogDescription>Total {rp(tx.total)} akan dikeluarkan dari laporan penjualan. Tindakan ini tercatat atas nama Anda.</DialogDescription>
+            <DialogTitle>Void {tx.transaction_number}</DialogTitle>
+            <DialogDescription>{voidMode === 'bill' ? `Seluruh nota ${rp(tx.total)} dibatalkan dan dikeluarkan dari laporan.` : 'Pilih menu & jumlah yang dibatalkan. Nota tetap berlaku untuk sisanya.'} Tercatat atas nama Anda.</DialogDescription>
           </DialogHeader>
+          <div className="grid grid-cols-2 gap-2">
+            <Chip active={voidMode === 'bill'} onClick={() => setVoidMode('bill')}>Void Seluruh Nota</Chip>
+            <Chip active={voidMode === 'item'} onClick={() => setVoidMode('item')}>Void per Menu</Chip>
+          </div>
+          {voidMode === 'item' && (() => {
+            const live = items.filter((i) => Number(i.qty) > 0);
+            const ratio = Number(tx.subtotal) > 0 ? Number(tx.total) / Number(tx.subtotal) : 1;
+            const est = live.reduce((s, i) => s + (Number(i.subtotal_item) / Number(i.qty)) * (voidQty[i.id] || 0) * ratio, 0);
+            return (
+              <div className="space-y-2">
+                {live.map((i) => { const q = voidQty[i.id] || 0; const set = (n: number) => setVoidQty((m) => ({ ...m, [i.id]: Math.max(0, Math.min(Number(i.qty), n)) }));
+                  return (
+                    <div key={i.id} className={cn('flex items-center gap-3 rounded-xl border p-2', q > 0 && 'border-destructive/50 bg-destructive/5')}>
+                      <div className="flex-1 min-w-0"><div className="text-sm font-semibold truncate">{i.product_name}{i.size ? ` (${i.size})` : ''}</div><div className="text-[11px] text-muted-foreground">{i.qty}× · {rp(i.subtotal_item)}</div></div>
+                      <Button size="sm" variant="outline" className="h-10 w-10" onClick={() => set(q - 1)}>−</Button>
+                      <span className="w-8 text-center font-bold tabular-nums">{q}</span>
+                      <Button size="sm" variant="outline" className="h-10 w-10" onClick={() => set(q + 1)}>+</Button>
+                      <Button size="sm" variant="ghost" className="h-10" onClick={() => set(Number(i.qty))}>Semua</Button>
+                    </div>
+                  ); })}
+                <div className="flex justify-between text-sm font-bold text-destructive px-1"><span>Estimasi refund</span><span className="tabular-nums">{rp(Math.round(est))}</span></div>
+              </div>
+            );
+          })()}
           <div className="flex flex-wrap gap-2">
-            {['Salah input', 'Pelanggan batal', 'Pesanan double', 'Refund pelanggan'].map((r) => (
+            {['Salah input', 'Pelanggan batal', 'Pesanan double', 'Refund pelanggan', 'Menu habis', 'Komplain rasa'].map((r) => (
               <Chip key={r} active={reason === r} onClick={() => setReason(r)}>{r}</Chip>
             ))}
           </div>
           <Textarea placeholder="Alasan pembatalan (wajib)" value={reason} onChange={(e) => setReason(e.target.value)} />
           <div className="flex gap-2 justify-end">
             <Button variant="outline" onClick={() => setVoidOpen(false)}>Batal</Button>
-            <Button variant="destructive" disabled={!reason.trim() || busy === 'void'} onClick={doVoid}>
-              {busy === 'void' && <Loader2 className="h-4 w-4 animate-spin" />}Ya, Batalkan
+            <Button variant="destructive" disabled={!reason.trim() || busy === 'void' || (voidMode === 'item' && !Object.values(voidQty).some((q) => q > 0))} onClick={doVoid}>
+              {busy === 'void' && <Loader2 className="h-4 w-4 animate-spin" />}{voidMode === 'item' ? 'Void Item Terpilih' : 'Void Seluruh Nota'}
             </Button>
           </div>
         </DialogContent>
