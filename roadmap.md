@@ -1,5 +1,6 @@
 # Roadmap
-- [ ] Pengaturan password staf dari Back Office, pembuatan akun terverifikasi, dan reset akun Bu Reni — menunggu kunci Supabase service_role untuk operasi admin yang aman.
+- [x] Tombol Ubah Password dan Gunakan 123456, pembuatan staf lewat layanan admin terverifikasi; tujuh uji batas akses lulus.
+- [ ] Aktifkan operasi admin dan reset akun Bu Reni — kunci yang diberikan ditolak Supabase (403 not_admin); penggantian kunci service_role dibatalkan pengguna. Pengujian melalui akun admin asli belum tersedia pada Supabase eksternal.
 - [x] Perbaiki sisa stok pesanan rider agar memakai retur shift terakhir (Pak Tri Z-005: 25, bukan 64); enam uji regresi lulus dan data riil mengonfirmasi 39/25 per shift.
 - [ ] Uji tombol Tambahkan Sisa Stok pada akun Hub asli — sesi terautentikasi tidak tersedia pada Supabase eksternal.
 - [x] Back Office Customer App Settings: urutan kategori tersimpan dan diterapkan ke filter serta bagian menu, termasuk tamu QR.
