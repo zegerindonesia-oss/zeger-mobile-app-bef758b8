@@ -565,7 +565,7 @@ const App = () => (
             
             <Route path="/branch-report" element={
               <RoleBasedRoute allowedRoles={['sb_report']}>
-                <BranchReportLayout><POSBackOfficeReports /></BranchReportLayout>
+                <BranchReportLayout />
               </RoleBasedRoute>
             } />
             {/* Branch Hub Report Routes */}

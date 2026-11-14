@@ -2,6 +2,7 @@
 export const MODULE_ACCESS_OPTIONS = [
   { id: 'pos', label: 'Terminal Kasir POS', desc: 'Jualan, buka/tutup kasir, kas masuk/keluar' },
   { id: 'reports', label: 'Laporan', desc: 'Laporan penjualan & shift' },
+  { id: 'profit_loss', label: 'Laporan Laba Rugi', desc: 'Laba rugi outlet dari POS' },
   { id: 'inventory', label: 'Stok & Opname', desc: 'Mutasi stok, opname, waste' },
   { id: 'bom', label: 'Bahan Baku, Resep & BOM', desc: 'Resep & bahan baku' },
   { id: 'procurement', label: 'PO & Invoice Pembelian', desc: 'Purchase order, terima barang, supplier' },
@@ -25,7 +26,7 @@ export const ROLE_MODULE_DEFAULTS: Record<string, { summary: string; modules: Mo
   bh_kasir: { summary: 'Kasir: POS, buka/tutup kasir, laporan shift sendiri', modules: ['pos', 'reports'] },
   sb_kasir: { summary: 'Kasir: POS, buka/tutup kasir, laporan shift sendiri', modules: ['pos', 'reports'] },
   bh_report: { summary: 'Laporan saja (read-only)', modules: ['reports'] },
-  sb_report: { summary: 'Laporan saja (read-only)', modules: ['reports'] },
+  sb_report: { summary: 'Laporan POS & Laba Rugi (read-only)', modules: ['reports', 'profit_loss'] },
   bh_rider: { summary: 'Aplikasi Rider: pengantaran, stok bawaan, setoran', modules: ['rider'] },
   sb_rider: { summary: 'Aplikasi Rider: pengantaran, stok bawaan, setoran', modules: ['rider'] },
   rider: { summary: 'Aplikasi Rider: pengantaran, stok bawaan, setoran', modules: ['rider'] },
