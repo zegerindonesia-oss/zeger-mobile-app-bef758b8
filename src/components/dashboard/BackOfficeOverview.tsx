@@ -6,6 +6,7 @@ import { useNavigate } from "react-router-dom";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, BarChart, Bar, Legend } from "recharts";
+import { RealCashFlow } from "./RealCashFlow";
 import { TrendingUp, Receipt, Wallet, CalendarClock, AlertTriangle } from "lucide-react";
 
 const rp = (n: number) => "Rp " + Math.round(n || 0).toLocaleString("id-ID");
@@ -212,32 +213,10 @@ export const BackOfficeOverview = ({ startDate, endDate, branchId, refreshKey = 
         <DonutCard title="Omset per Brand" sub="Kontribusi tiap brand terhadap omset menu" data={byBrand} loading={loading} id="brand" />
       </div>
 
-      <div className="grid lg:grid-cols-5 gap-4">
-        <div className="bo-card bo-card-hover p-5 lg:col-span-2">
-          <h3 className="font-semibold">Perencanaan Cash Flow (4 minggu)</h3>
-          <p className="text-xs text-muted-foreground mb-4">Estimasi masuk = rata-rata penjualan harian × 7; keluar = invoice supplier jatuh tempo</p>
-          {loading ? <Skeleton className="h-56 w-full" /> : (
-            <>
-              <ResponsiveContainer width="100%" height={200}>
-                <BarChart data={plan}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
-                  <XAxis dataKey="week" tick={{ fontSize: 11 }} />
-                  <YAxis tickFormatter={short} tick={{ fontSize: 11 }} width={48} />
-                  <Tooltip formatter={(v: number) => rp(v)} />
-                  <Bar dataKey="masuk" name="Masuk" fill="hsl(var(--success))" radius={[6, 6, 0, 0]} />
-                  <Bar dataKey="keluar" name="Keluar" fill="hsl(var(--primary))" radius={[6, 6, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-              <table className="w-full text-xs mt-3">
-                <thead><tr className="text-muted-foreground"><th className="text-left py-1">Minggu</th><th className="text-right">Masuk</th><th className="text-right">Keluar</th><th className="text-right">Net</th></tr></thead>
-                <tbody>{plan.map((p) => (
-                  <tr key={p.week} className="border-t border-border"><td className="py-1.5">{p.week} <span className="text-muted-foreground">({p.label})</span></td><td className="text-right">{short(p.masuk)}</td><td className="text-right">{short(p.keluar)}</td><td className={`text-right font-semibold ${p.net < 0 ? "text-destructive" : "text-success"}`}>{short(p.net)}</td></tr>
-                ))}</tbody>
-              </table>
-            </>
-          )}
-        </div>
-        <div className="bo-card bo-card-hover p-5 lg:col-span-3">
+      <RealCashFlow start={range.start} end={range.end} branchId={effectiveBranch} sales={tx} refreshKey={refreshKey} />
+
+      <div className="grid gap-4">
+        <div className="bo-card bo-card-hover p-5">
           <div className="flex items-center justify-between mb-4">
             <h3 className="font-semibold">Jatuh Tempo Invoice Supplier</h3>
             <div className="flex gap-2 text-xs">
