@@ -4,6 +4,9 @@ import { useAuth } from "@/hooks/useAuth";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+
+const WIDE = ["ho_admin", "ho_owner", "finance", "1_HO_Admin", "1_HO_Owner"];
 
 const rp = (n: number) => "Rp " + Math.round(n || 0).toLocaleString("id-ID");
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
@@ -18,7 +21,11 @@ async function pageAll(fn: (a: number, b: number) => any) {
 // POS-based Profit & Loss for one outlet: revenue from paid, non-voided POS bills; HPP from product cost; expenses from cash-out.
 export default function POSProfitLoss() {
   const { userProfile } = useAuth();
-  const branchId = userProfile?.branch_id;
+  const wide = WIDE.includes(userProfile?.role || "");
+  const [branches, setBranches] = useState<{ id: string; name: string }[]>([]);
+  const [pick, setPick] = useState<string>("");
+  useEffect(() => { if (wide) supabase.from("branches").select("id,name").order("name").then(({ data }) => { setBranches(data || []); setPick((p) => p || userProfile?.branch_id || data?.[0]?.id || ""); }); }, [wide]);
+  const branchId = wide ? pick : userProfile?.branch_id;
   const [from, setFrom] = useState(monthStart());
   const [to, setTo] = useState(today());
   const [d, setD] = useState<any>(null);
@@ -73,7 +80,9 @@ export default function POSProfitLoss() {
 
   return (
     <div className="space-y-4">
+      {wide && <h1 className="text-2xl font-bold">Laba Rugi Outlet (POS)</h1>}
       <div className="flex flex-wrap items-end gap-3">
+        {wide && <div><Label>Cabang</Label><Select value={pick} onValueChange={setPick}><SelectTrigger className="w-64"><SelectValue placeholder="Pilih cabang" /></SelectTrigger><SelectContent>{branches.map((b) => <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>)}</SelectContent></Select></div>}
         <div><Label>Dari</Label><Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></div>
         <div><Label>Sampai</Label><Input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></div>
       </div>

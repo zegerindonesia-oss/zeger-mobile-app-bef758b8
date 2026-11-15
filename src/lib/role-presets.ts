@@ -19,7 +19,7 @@ export const ROLE_MODULE_DEFAULTS: Record<string, { summary: string; modules: Mo
   ho_admin: { summary: 'Akses penuh semua modul', modules: ALL },
   ho_owner: { summary: 'Akses penuh semua modul', modules: ALL },
   ho_staff: { summary: 'Purchasing: PO, supplier, bahan baku & stok', modules: ['procurement', 'bom', 'inventory', 'reports'] },
-  finance: { summary: 'Keuangan, akuntansi, verifikasi invoice & laporan', modules: ['finance', 'procurement', 'reports'] },
+  finance: { summary: 'Keuangan, akuntansi, verifikasi invoice & laporan', modules: ['finance', 'procurement', 'reports', 'profit_loss'] },
   branch_manager: { summary: 'Operasional cabang: POS, stok, menu, laporan, rider', modules: ['pos', 'reports', 'inventory', 'bom', 'menu', 'rider', 'procurement'] },
   sb_branch_manager: { summary: 'Operasional outlet: POS, stok, laporan', modules: ['pos', 'reports', 'inventory', 'rider'] },
   bh_staff: { summary: 'Staff gudang/barista: stok, opname, resep', modules: ['inventory', 'bom'] },

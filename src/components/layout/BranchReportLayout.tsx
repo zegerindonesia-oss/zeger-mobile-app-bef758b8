@@ -26,7 +26,8 @@ export default function BranchReportLayout() {
     (supabase as any).from("user_module_permissions").select("module_name").eq("user_id", userProfile.id).eq("is_granted", true)
       .then(({ data }: any) => {
         const set = (data || []).map((r: any) => r.module_name);
-        setMods(set.length ? set : defaultModulesForRole(userProfile.role));
+        // Mitra report roles always see their default reports (POS + Laba Rugi); extra modules come from Hak Akses Modul.
+        setMods([...new Set([...defaultModulesForRole(userProfile.role), ...set])]);
       });
   }, [userProfile?.id, userProfile?.role]);
 

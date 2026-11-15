@@ -63,7 +63,7 @@ export default function POSBackOfficeReports() {
       const a = `${from}T00:00:00+07:00`, b = `${to}T23:59:59+07:00`;
       const scope = (q: any) => (bId ? q.eq("branch_id", bId) : q);
       const [t, s, c, tb] = await Promise.all([
-        pageAll((x, y) => scope(db.from("pos_transactions").select("id,branch_id,transaction_number,created_at,customer_name,cashier_name,status,order_type,payment_method_1,amount_1,payment_method_2,amount_2,change_amount,subtotal,discount_item,discount_bill,service_charge,tax,total,void_at").gte("created_at", a).lte("created_at", b).order("created_at", { ascending: false })).range(x, y)),
+        pageAll((x, y) => scope(db.from("pos_transactions").select("id,branch_id,transaction_number,created_at,customer_name,cashier_name,status,order_type,shift_id,payment_method_1,amount_1,payment_method_2,amount_2,change_amount,subtotal,discount_item,discount_bill,service_charge,tax,total,void_at").gte("created_at", a).lte("created_at", b).order("created_at", { ascending: false })).range(x, y)),
         pageAll((x, y) => scope(db.from("pos_shifts").select("*").gte("opened_at", a).lte("opened_at", b).order("opened_at", { ascending: false })).range(x, y)),
         pageAll((x, y) => scope(db.from("pos_cash_movements").select("*").gte("created_at", a).lte("created_at", b).order("created_at", { ascending: false })).range(x, y)),
         scope(db.from("pos_tables").select("id,branch_id,table_number,status,guest_name,occupied_at,current_total,open_bill").neq("status", "available")).then((r: any) => r.data || []),
@@ -109,6 +109,11 @@ export default function POSBackOfficeReports() {
       if (t.payment_method_2) payRows.push({ m: t.payment_method_2, v: Number(t.amount_2 || 0) });
     });
     const payTot = payRows.reduce((s, r) => s + r.v, 0);
+    const isCash = (m: any) => ["cash", "tunai"].some((k) => String(m || "").toLowerCase().includes(k));
+    const cashOf = (t: any) => (isCash(t.payment_method_1) ? Number(t.amount_1 || t.total || 0) - Number(t.change_amount || 0) : 0) + (isCash(t.payment_method_2) ? Number(t.amount_2 || 0) : 0);
+    const cashTot = paid.reduce((s, t) => s + cashOf(t), 0);
+    const byShift = new Map<string, { c: number; t: number }>();
+    rawTxs.filter((t) => t.status === "paid" && !t.void_at && t.shift_id).forEach((t) => { const v = byShift.get(t.shift_id) || { c: 0, t: 0 }; v.c += cashOf(t); v.t += Number(t.total || 0); byShift.set(t.shift_id, v); });
     const menuG = group(items, (i) => i.product_name || "Item", (i) => Number(i.subtotal_item || 0), (i) => Number(i.qty || 0));
     const brandG = group(items, (i) => brandOf.get(i.product_id) || "Tanpa Brand", (i) => Number(i.subtotal_item || 0), (i) => Number(i.qty || 0));
     const itemTot = items.reduce((s, i) => s + Number(i.subtotal_item || 0), 0);
@@ -117,7 +122,7 @@ export default function POSBackOfficeReports() {
     const cat = new Map(items.map((i) => [i.product_name, i.category]));
     return {
       rekap: { title: "Rekapitulasi Penjualan", head: ["Keterangan", "Nilai"], rows: [
-        ["Penjualan Kotor", rp(gross)], ["Diskon", "-" + rp(disc)], ["Service Charge", rp(sum("service_charge"))], ["Pajak", rp(sum("tax"))], ["Penjualan Bersih", rp(net)],
+        ["Penjualan Kotor", rp(gross)], ["Diskon", "-" + rp(disc)], ["Service Charge", rp(sum("service_charge"))], ["Pajak", rp(sum("tax"))], ["Penjualan Bersih", rp(net)], ["  • Penjualan Tunai", rp(cashTot)], ["  • Penjualan Non Tunai (QRIS/Transfer/dll)", rp(net - cashTot)],
         ["Jumlah Transaksi", paid.length], ["Rata-rata / Transaksi", rp(paid.length ? net / paid.length : 0)], ["Item Terjual", qty], ["Void / Batal", voids.length],
         ...branchG.map(([k, v]) => [`Cabang: ${k}`, `${rp(v.v)} (${pct(v.v, net)})`]),
         ...modeG.map(([k, v]) => [`Mode: ${k}`, `${v.n} trx · ${rp(v.v)}`]),
@@ -133,12 +138,12 @@ export default function POSBackOfficeReports() {
           .map(([k, v]) => [b, k, cat.get(k) || "-", v.n, rp(v.v), pct(v.v, bv.v)]),
         [`TOTAL ${b}`, "", "", bv.n, rp(bv.v), "100%"],
       ]) },
-      shift: { title: "Riwayat Shift & Tutup Laci", head: ["Cabang", "Kasir", "Buka", "Tutup", "Modal", "Penjualan", "Kas Masuk", "Kas Keluar", "Seharusnya", "Uang Fisik", "Selisih", "Status"], rows: shifts.map((s) => [
-        bName.get(s.branch_id) || "-", s.cashier_name || "-", dt(s.opened_at), dt(s.closed_at), rp(s.opening_cash), rp(s.total_sales), rp(s.total_cash_in), rp(s.total_cash_out), rp(s.expected_cash), s.closing_cash == null ? "-" : rp(s.closing_cash), s.cash_difference == null ? "-" : rp(s.cash_difference), s.status]) },
+      shift: { title: "Riwayat Shift & Tutup Laci", head: ["Cabang", "Kasir", "Buka", "Tutup", "Modal", "Total Penjualan", "Penjualan Tunai", "Penjualan Non Tunai", "Kas Masuk", "Kas Keluar", "Seharusnya", "Uang Fisik", "Selisih", "Status"], rows: shifts.map((s) => [
+        bName.get(s.branch_id) || "-", s.cashier_name || "-", dt(s.opened_at), dt(s.closed_at), rp(s.opening_cash), rp(byShift.get(s.id)?.t ?? s.total_sales), rp(byShift.get(s.id)?.c ?? 0), rp((byShift.get(s.id)?.t ?? s.total_sales) - (byShift.get(s.id)?.c ?? 0)), rp(s.total_cash_in), rp(s.total_cash_out), rp(s.expected_cash), s.closing_cash == null ? "-" : rp(s.closing_cash), s.cash_difference == null ? "-" : rp(s.cash_difference), s.status]) },
       kas: { title: "Kas Masuk / Keluar Laci", head: ["Waktu", "Cabang", "Jenis", "Kategori", "Nominal", "Keterangan"], rows: cash.map((c) => [dt(c.created_at), bName.get(c.branch_id) || "-", c.movement_type === "in" || c.movement_type === "cash_in" ? "Masuk" : "Keluar", c.category || "-", rp(c.amount), c.reason || "-"]) },
       titip: { title: "Titip Pesanan / Open Bill", head: ["Cabang", "Meja", "Atas Nama", "Sejak", "Item", "Total"], rows: tables.map((t) => [bName.get(t.branch_id) || "-", t.table_number, t.guest_name || "-", dt(t.occupied_at), (t.open_bill?.items || []).map((i: any) => `${i.qty}x ${i.name || i.product_name}`).join(", ") || "-", rp(t.current_total)]) },
     };
-  }, [txs, items, shifts, cash, tables, brandOf, bName]);
+  }, [txs, rawTxs, items, shifts, cash, tables, brandOf, bName]);
 
   const label = `${bId ? bName.get(bId) : "Semua Cabang"}${brandF !== "all" ? " · Brand " + brandF : ""} · ${from}${from !== to ? " s/d " + to : ""}`;
   const cur = tablesData[tab] || tablesData.rekap;
