@@ -47,8 +47,8 @@ export default function POSProfitLoss() {
         items.push(...(data || []));
       }
       const pids = [...new Set(items.map((i) => i.product_id).filter(Boolean))];
-      const { data: prods } = pids.length ? await db.from("products").select("id,cost_price,ck_price").in("id", pids) : { data: [] };
-      const cost = new Map((prods || []).map((p: any) => [p.id, Number(p.cost_price || p.ck_price || 0)]));
+      const { data: prods } = pids.length ? await db.from("products").select("id,cost_price").in("id", pids) : { data: [] };
+      const cost = new Map((prods || []).map((p: any) => [p.id, Number(p.cost_price || 0)]));
       const sum = (k: string) => paid.reduce((s: number, t: any) => s + Number(t[k] || 0), 0);
       const expMap = new Map<string, number>();
       cash.filter((c: any) => c.movement_type === "out").forEach((c: any) => {
@@ -107,7 +107,7 @@ export default function POSProfitLoss() {
               {d.expenses.map(([k, v]: any) => <Row key={k} l={k} v={v} neg />)}
               <Row l="Total Biaya Operasional" v={calc.opex} bold />
               <Row l="LABA BERSIH" v={calc.profit} bold />
-              <p className="pt-3 text-xs text-muted-foreground">Pajak {rp(d.tax)} dicatat terpisah (titipan). Kas masuk lain {rp(d.otherIncome)} bukan pendapatan penjualan. HPP memakai harga modal di master produk.</p>
+              <p className="pt-3 text-xs text-muted-foreground">Pajak {rp(d.tax)} dicatat terpisah (titipan). Kas masuk lain {rp(d.otherIncome)} bukan pendapatan penjualan. HPP memakai HPP platform (bukan HPP CK).</p>
             </CardContent>
           </Card>
         </>

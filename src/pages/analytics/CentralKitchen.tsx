@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
-import { calculateSalesData, calculateRawMaterialCost } from "@/lib/financial-utils";
 import { Card } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableFooter } from "@/components/ui/table";
@@ -10,7 +9,8 @@ import { format, startOfDay, endOfDay, startOfWeek, endOfWeek, startOfMonth, end
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
-import { CalendarIcon } from "lucide-react";
+import { CalendarIcon, ChevronDown } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
 
 interface TransactionData {
@@ -43,7 +43,8 @@ interface DailyChartData {
 
 export default function CentralKitchenAnalytics() {
   const { userProfile } = useAuth();
-  const [selectedUser, setSelectedUser] = useState<string>("all");
+  const [selected, setSelected] = useState<string[] | null>(null); // null = semua
+  const [outlets, setOutlets] = useState<any[]>([]);
   const [dateFilter, setDateFilter] = useState<string>("today");
   const [customDateRange, setCustomDateRange] = useState<{ from: Date; to?: Date } | undefined>();
   const [riders, setRiders] = useState<any[]>([]);
@@ -59,7 +60,7 @@ export default function CentralKitchenAnalytics() {
 
   useEffect(() => {
     fetchSalesData();
-  }, [selectedUser, dateFilter, customDateRange, userProfile]);
+  }, [selected, dateFilter, customDateRange, userProfile, riders, outlets]);
 
   const fetchRiders = async () => {
     if (!userProfile) return;
@@ -79,6 +80,9 @@ export default function CentralKitchenAnalytics() {
       
       if (error) throw error;
       setRiders(data || []);
+      let bq = supabase.from('branches').select('id, name').eq('is_active', true).in('branch_type', ['small', 'small_branch']);
+      const { data: br } = await bq.order('name');
+      setOutlets(br || []);
     } catch (error) {
       console.error('Error fetching riders:', error);
     }
@@ -115,60 +119,46 @@ export default function CentralKitchenAnalytics() {
     try {
       const { start, end } = getDateRange();
 
-      // Use same calculation functions as Dashboard for data consistency
-      const salesData = await calculateSalesData(
-        start,
-        end,
-        selectedUser === 'all' ? undefined : selectedUser
-      );
-
-      const rawMaterialCost = await calculateRawMaterialCost(
-        start,
-        end,
-        selectedUser === 'all' ? undefined : selectedUser
-      );
-
-      // Fetch transactions for detail table and chart
-      let transactionQuery = supabase
-        .from('transactions')
-        .select(`
-          id,
-          transaction_date,
-          final_amount,
-          rider_id,
-          branch_id,
-          profiles!transactions_rider_id_fkey (
-            id,
-            full_name
-          ),
-          transaction_items (
-            quantity,
-            unit_price,
-            product_id,
-            products (
-              id,
-              name,
-              ck_price,
-              cost_price,
-              price
-            )
-          )
-        `)
-        .gte('transaction_date', start.toISOString())
-        .lte('transaction_date', end.toISOString())
-        .eq('status', 'completed')
-        .eq('is_voided', false);
-
-      if (userProfile.role === 'branch_manager') {
-        transactionQuery = transactionQuery.eq('branch_id', userProfile.branch_id);
+      const all = selected === null;
+      const riderIds = all ? riders.map(r => r.id) : selected.filter(k => k.startsWith('r:')).map(k => k.slice(2));
+      const outletIds = all ? outlets.map(b => b.id) : selected.filter(k => k.startsWith('b:')).map(k => k.slice(2));
+      let transactions: any[] = [];
+      if (riderIds.length) {
+        for (let i = 0; ; i += 1000) {
+          let q: any = supabase.from('transactions').select(`id, transaction_date, rider_id, transaction_items ( quantity, unit_price, products ( id, name, ck_price, cost_price, price ) )`)
+            .gte('transaction_date', start.toISOString()).lte('transaction_date', end.toISOString())
+            .eq('status', 'completed').eq('is_voided', false).in('rider_id', riderIds);
+          if (userProfile.role === 'branch_manager') q = q.eq('branch_id', userProfile.branch_id);
+          const { data, error } = await q.range(i, i + 999);
+          if (error) throw error;
+          transactions.push(...(data || []));
+          if (!data || data.length < 1000) break;
+        }
       }
-
-      if (selectedUser !== 'all') {
-        transactionQuery = transactionQuery.eq('rider_id', selectedUser);
+      if (outletIds.length) {
+        const pos: any[] = [];
+        for (let i = 0; ; i += 1000) {
+          const { data } = await (supabase as any).from('pos_transactions').select('id, created_at, status, void_at')
+            .in('branch_id', outletIds).eq('status', 'paid').is('void_at', null)
+            .gte('created_at', start.toISOString()).lte('created_at', end.toISOString()).range(i, i + 999);
+          pos.push(...(data || []));
+          if (!data || data.length < 1000) break;
+        }
+        const items: any[] = [];
+        for (let i = 0; i < pos.length; i += 200) {
+          const { data } = await (supabase as any).from('pos_transaction_items').select('transaction_id, product_id, qty, price').in('transaction_id', pos.slice(i, i + 200).map(t => t.id));
+          items.push(...(data || []));
+        }
+        const pids = [...new Set(items.map(i => i.product_id).filter(Boolean))];
+        const prodMap = new Map<string, any>();
+        for (let i = 0; i < pids.length; i += 200) {
+          const { data } = await supabase.from('products').select('id, name, ck_price, cost_price, price').in('id', pids.slice(i, i + 200));
+          (data || []).forEach((p: any) => prodMap.set(p.id, p));
+        }
+        const byTx = new Map<string, any[]>();
+        items.forEach(it => { const p = prodMap.get(it.product_id); if (!p || !it.qty) return; (byTx.get(it.transaction_id) || byTx.set(it.transaction_id, []).get(it.transaction_id)!).push({ quantity: Number(it.qty), unit_price: Number(it.price), products: p }); });
+        pos.forEach(t => transactions.push({ id: t.id, transaction_date: t.created_at, transaction_items: byTx.get(t.id) || [] }));
       }
-
-      const { data: transactions, error: transactionError } = await transactionQuery;
-      if (transactionError) throw transactionError;
 
       if (!transactions || transactions.length === 0) {
         setTransactionData([]);
@@ -182,12 +172,12 @@ export default function CentralKitchenAnalytics() {
       const transactionArray: TransactionData[] = [];
       let totalCKPrice = 0;
 
-      transactions.forEach(transaction => {
+      transactions.forEach((transaction: any) => {
         const transactionDate = format(new Date(transaction.transaction_date), 'yyyy-MM-dd');
         const items = transaction.transaction_items || [];
         
         // Create separate row for each product
-        items.forEach(item => {
+        items.forEach((item: any) => {
           const product = item.products;
           if (!product) return;
 
@@ -232,18 +222,16 @@ export default function CentralKitchenAnalytics() {
         ? `${format(startOfWeek(new Date(), { weekStartsOn: 1 }), 'dd/MM/yyyy')} - ${format(endOfWeek(new Date(), { weekStartsOn: 1 }), 'dd/MM/yyyy')}`
         : `${format(startOfMonth(new Date()), 'dd/MM/yyyy')} - ${format(endOfMonth(new Date()), 'dd/MM/yyyy')}`;
 
-      const riderNameText = selectedUser === 'all' 
-        ? 'Semua Rider' 
-        : riders.find(r => r.id === selectedUser)?.full_name || 'Unknown';
+      const riderNameText = selected === null ? 'Semua Rider & Outlet' : `${riderIds.length} Rider, ${outletIds.length} Outlet`;
 
       setResumeData({
         dateRange: dateRangeText,
         riderName: riderNameText,
-        totalProductsSold: salesData.totalItems,
-        totalSales: salesData.grossSales,
+        totalProductsSold: transactionArray.reduce((s, r) => s + r.productsSold, 0),
+        totalSales: transactionArray.reduce((s, r) => s + r.totalSales, 0),
         totalCKPrice,
-        totalHPP: rawMaterialCost,
-        totalProfitCK: rawMaterialCost - totalCKPrice
+        totalHPP: transactionArray.reduce((s, r) => s + r.totalHPP, 0),
+        totalProfitCK: transactionArray.reduce((s, r) => s + r.profitCK, 0)
       });
 
       // Prepare chart data per date
@@ -315,20 +303,36 @@ export default function CentralKitchenAnalytics() {
       <Card className="p-6 bg-white">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div>
-            <label className="text-sm font-medium mb-2 block">Rider</label>
-            <Select value={selectedUser} onValueChange={setSelectedUser}>
-              <SelectTrigger>
-                <SelectValue placeholder="Pilih Rider" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Semua Rider</SelectItem>
-                {riders.map(rider => (
-                  <SelectItem key={rider.id} value={rider.id}>
-                    {rider.full_name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <label className="text-sm font-medium mb-2 block">Rider & Zeger OTS</label>
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button variant="outline" className="w-full justify-between">
+                  {selected === null ? 'Semua (All)' : `${selected.filter(k => k.startsWith('r:')).length} Rider, ${selected.filter(k => k.startsWith('b:')).length} Outlet`}
+                  <ChevronDown className="h-4 w-4" />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-72 p-3 max-h-96 overflow-auto" align="start">
+                {(() => {
+                  const keys = [...riders.map(r => 'r:' + r.id), ...outlets.map(o => 'b:' + o.id)];
+                  const cur = selected ?? keys;
+                  const set = (n: string[]) => setSelected(n.length === keys.length ? null : n);
+                  const toggle = (k: string) => set(cur.includes(k) ? cur.filter(x => x !== k) : [...cur, k]);
+                  const group = (pre: string, on: boolean) => { const g = keys.filter(k => k.startsWith(pre)); set(on ? [...new Set([...cur, ...g])] : cur.filter(k => !k.startsWith(pre))); };
+                  const Item = ({ k, label }: { k: string; label: string }) => (
+                    <label className="flex items-center gap-2 py-1 text-sm cursor-pointer"><Checkbox checked={cur.includes(k)} onCheckedChange={() => toggle(k)} />{label}</label>
+                  );
+                  return (
+                    <div className="space-y-2">
+                      <div className="flex gap-2"><Button size="sm" variant="secondary" onClick={() => setSelected(null)}>All</Button><Button size="sm" variant="ghost" onClick={() => setSelected([])}>Reset</Button></div>
+                      <label className="flex items-center gap-2 text-xs font-semibold uppercase text-muted-foreground"><Checkbox checked={riders.every(r => cur.includes('r:' + r.id))} onCheckedChange={(v) => group('r:', !!v)} />Semua Rider</label>
+                      {riders.map(r => <Item key={r.id} k={'r:' + r.id} label={r.full_name} />)}
+                      <label className="flex items-center gap-2 pt-2 text-xs font-semibold uppercase text-muted-foreground"><Checkbox checked={outlets.length > 0 && outlets.every(o => cur.includes('b:' + o.id))} onCheckedChange={(v) => group('b:', !!v)} />Semua Zeger OTS / Outlet</label>
+                      {outlets.map(o => <Item key={o.id} k={'b:' + o.id} label={o.name} />)}
+                    </div>
+                  );
+                })()}
+              </PopoverContent>
+            </Popover>
           </div>
 
           <div>
