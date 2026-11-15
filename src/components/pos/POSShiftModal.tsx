@@ -5,6 +5,10 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import { toast } from 'sonner';
+
+export const DIFF_REASONS_OVER = ['Kembalian tidak diambil pembeli', 'Tip pelanggan', 'Salah hitung modal awal', 'Kas masuk belum dicatat'];
+export const DIFF_REASONS_SHORT = ['Salah kembalian', 'Kas keluar belum dicatat', 'Modal awal kurang', 'Uang palsu / rusak'];
 
 interface OpenProps {
   open: boolean;
@@ -77,6 +81,7 @@ export const CloseShiftModal = ({ open, expectedCash, onClose, onConfirm }: Clos
   const diff = closingCash - expectedCash;
 
   const handleSubmit = async () => {
+    if (diff !== 0 && !notes.trim()) { toast.error('Ada selisih kas. Isi atau pilih alasan selisih dulu.'); return; }
     setLoading(true);
     try {
       await onConfirm(closingCash, notes);
@@ -112,14 +117,17 @@ export const CloseShiftModal = ({ open, expectedCash, onClose, onConfirm }: Clos
             </div>
           )}
           <div>
-            <Label>Catatan (opsional)</Label>
+            <Label>{revealed && diff !== 0 ? `Alasan selisih ${diff > 0 ? 'lebih' : 'kurang'} (wajib)` : 'Catatan (opsional)'}</Label>
+            {revealed && diff !== 0 && <div className="flex flex-wrap gap-2 my-2">
+              {(diff > 0 ? DIFF_REASONS_OVER : DIFF_REASONS_SHORT).map((r) => <Button key={r} type="button" size="sm" variant={notes === r ? 'default' : 'outline'} onClick={() => setNotes(r)}>{r}</Button>)}
+            </div>}
             <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} />
           </div>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={loading}>Batal</Button>
           {!revealed ? <Button onClick={() => setRevealed(true)} disabled={closingCash <= 0}>Hitung Selisih</Button> :
-          <Button onClick={handleSubmit} disabled={loading || (diff !== 0 && !notes.trim())}>
+          <Button onClick={handleSubmit} disabled={loading}>
             {loading ? 'Menutup...' : 'Tutup Shift'}
           </Button>}
         </DialogFooter>

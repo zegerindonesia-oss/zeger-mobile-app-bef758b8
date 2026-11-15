@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { DIFF_REASONS_OVER, DIFF_REASONS_SHORT } from '@/components/pos/POSShiftModal';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -74,9 +75,12 @@ export const POSShiftPage = ({ branchId, branchName, kasirName }: { branchId: st
   };
   const totalCounted = (counted === '' ? 0 : Number(counted)) + (extra === '' ? 0 : Number(extra));
 
+  const diffNow = counted === '' || !r ? null : totalCounted - r.expected_cash;
   const close = async () => {
+    const diff = diffNow;
     if (counted === '') return toast.error('Isi jumlah uang fisik di laci');
     if (!revealed) return toast.error('Tekan "Hitung Selisih" dulu');
+    if (diff && !notes.trim()) return toast.error('Ada selisih kas. Isi atau pilih alasan selisih dulu.');
     if (!window.confirm('Tutup shift sekarang? Data shift akan dikunci.')) return;
     setBusy(true);
     try {
@@ -264,9 +268,12 @@ export const POSShiftPage = ({ branchId, branchName, kasirName }: { branchId: st
                           <Input type="text" inputMode="numeric" placeholder="Tambahan uang ditemukan (Rp)" value={extra ? Number(extra).toLocaleString('id-ID') : ''} onChange={(e) => setExtra(e.target.value.replace(/\D/g, ''))} className="h-12 text-lg text-center" />
                         </div>}
                       </>}
+                      {revealed && !!diff && <div className="flex flex-wrap gap-2">
+                        {(diff > 0 ? DIFF_REASONS_OVER : DIFF_REASONS_SHORT).map((x) => <Button key={x} type="button" size="sm" variant={notes === x ? 'default' : 'outline'} onClick={() => setNotes(x)}>{x}</Button>)}
+                      </div>}
                       <Input placeholder={diff ? 'Catatan alasan selisih (wajib)' : 'Catatan (opsional)'} value={notes} onChange={(e) => setNotes(e.target.value)} className="h-12 text-base" />
                     </div>
-                    <Button variant="destructive" className="h-14 text-base w-full" disabled={busy || !revealed || (!!diff && !notes.trim())} onClick={close}>{busy ? 'Memproses...' : 'Tutup Shift & Cetak Z-Report'}</Button>
+                    <Button variant="destructive" className="h-14 text-base w-full" disabled={busy || !revealed} onClick={close}>{busy ? 'Memproses...' : 'Tutup Shift & Cetak Z-Report'}</Button>
                   </div>
                 )}
               </div>}
@@ -318,7 +325,7 @@ const ShiftHistory = ({ branchId, onOpen }: { branchId: string | null; onOpen: (
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="text-xs uppercase text-muted-foreground"><tr className="border-b">
-              {['Shift Awal', 'Kasir', 'Kas Awal', 'Shift Akhir', 'Penjualan', 'Kas Seharusnya', 'Kas Akhir', 'Selisih', ''].map((h) => <th key={h} className="px-3 py-3 text-left whitespace-nowrap">{h}</th>)}
+              {['Shift Awal', 'Kasir', 'Kas Awal', 'Shift Akhir', 'Penjualan', 'Kas Seharusnya', 'Kas Akhir', 'Selisih', 'Catatan', ''].map((h) => <th key={h} className="px-3 py-3 text-left whitespace-nowrap">{h}</th>)}
             </tr></thead>
             <tbody>
               {list.map((s, i) => {
@@ -334,6 +341,7 @@ const ShiftHistory = ({ branchId, onOpen }: { branchId: string | null; onOpen: (
                     <td className="px-3 tabular-nums">{open ? '-' : rp(s.expected_cash || 0)}</td>
                     <td className="px-3 tabular-nums">{open ? '-' : rp(s.closing_cash || 0)}</td>
                     <td className={cn('px-3 tabular-nums font-semibold', !open && d < 0 && 'text-destructive', !open && d > 0 && 'text-success')}>{open ? '-' : `${d > 0 ? '+' : ''}${rp(d)}`}</td>
+                    <td className="px-3 max-w-[220px] truncate text-muted-foreground" title={s.notes || ''}>{s.notes || '-'}</td>
                     <td className="px-3"><ChevronRight className="h-4 w-4 text-muted-foreground" /></td>
                   </tr>
                 );
