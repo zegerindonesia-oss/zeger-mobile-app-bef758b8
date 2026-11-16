@@ -119,7 +119,7 @@ export default function CRMManagement() {
     <main className="space-y-5">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold flex items-center gap-2"><Users className="w-6 h-6 text-primary" /> CRM & Retensi</h1>
+          <h1 className="text-2xl font-bold flex items-center gap-2"><Users className="w-6 h-6 text-primary" /> CRM & Marketing</h1>
           <p className="text-sm text-muted-foreground">Pelanggan · Loyalty · Marketing</p>
         </div>
         <div className="flex flex-wrap gap-2">
