@@ -96,7 +96,7 @@ const getMenuItems = (userRole: string): MenuItem[] => [
     ]
   },
   {
-    id: "crm", label: "CRM & Retensi", icon: Users, module: "loyalty", roles: [...CRM_ROLES, '1_HO_Staff'],
+    id: "crm", label: "CRM & Marketing", icon: Users, module: "loyalty", roles: [...CRM_ROLES, '1_HO_Staff'],
     children: CRM_SECTIONS.map(s => ({ id: `crm-${s.id}`, label: s.label, icon: s.id === 'dashboard' ? PieChart : ['settings', 'tiers', 'rewards', 'points'].includes(s.id) ? Award : Users, path: s.path, roles: s.roles }))
   },
   {
