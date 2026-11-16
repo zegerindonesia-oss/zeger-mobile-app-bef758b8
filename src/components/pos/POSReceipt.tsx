@@ -6,6 +6,8 @@ import { Input } from '@/components/ui/input';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { renderReceipt, type PrintSettings, type PaperWidth } from '@/lib/pos-printing';
+import { ThankYouDialog } from '@/components/crm/ThankYouDialog';
+import { thankYouMessage, type MessageContext } from '@/lib/member-marketing';
 
 export interface ReceiptData {
   id?: string;
@@ -50,6 +52,8 @@ export const POSReceipt = ({ open, data, onClose, onPrint, onPrintStickers, onPr
   const [cName, setCName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
+  const [waDraft, setWaDraft] = useState<string | null>(null);
+  const [preparingWa, setPreparingWa] = useState(false);
   useEffect(() => { if (open) { setCName(data?.customer_name || ''); setPhone(defaultPhone || ''); setEmail(''); } }, [open, data]);
   if (!data) return null;
 
@@ -126,6 +130,23 @@ export const POSReceipt = ({ open, data, onClose, onPrint, onPrintStickers, onPr
     handleWhatsApp();
     onClose();
   };
+  const prepareThankYou = async () => {
+    if (toWa(phone).length < 10) return toast.error('Isi nomor WhatsApp customer dulu');
+    setPreparingWa(true);
+    try {
+      await saveCustomer();
+      const { data: context, error } = await supabase.rpc('get_crm_message_context', { _branch_id: branchId || undefined });
+      if (error || !context) throw error || new Error('Identitas bisnis belum tersedia');
+      let earned: number | null = null;
+      if (data.id) {
+        const { data: transaction, error: txError } = await supabase.from('pos_transactions').select('point_earned').eq('id', data.id).maybeSingle();
+        if (txError) throw txError;
+        earned = transaction?.point_earned ?? null;
+      }
+      setWaDraft(thankYouMessage(context as unknown as MessageContext, { name: cName }, { number: data.transaction_number, total: data.total, earned }));
+    } catch (error: unknown) { toast.error(error instanceof Error ? error.message : 'Pesan belum dapat disiapkan'); }
+    finally { setPreparingWa(false); }
+  };
   const receiptText = () => [
     data.branch_name, `Struk: ${data.transaction_number}`, new Date(data.created_at).toLocaleString('id-ID'), `Kasir: ${data.kasir_name}`, '',
     ...data.items.map((i) => `${i.qty}x ${i.product_name}  ${fmt(i.subtotal)}`), '',
@@ -187,6 +208,7 @@ export const POSReceipt = ({ open, data, onClose, onPrint, onPrintStickers, onPr
                   <Mail className="h-4 w-4 text-primary" /> Email
                 </button>
               </div>
+              <Button variant="outline" className="w-full h-12" disabled={preparingWa} onClick={prepareThankYou}><MessageCircle />{preparingWa ? 'Menyiapkan…' : 'WA Nota, Poin & Ulasan'}</Button>
             </div>
             {receiptHtml && <iframe title="Pratinjau struk" srcDoc={receiptHtml} className="w-full h-[300px] md:h-[46vh] rounded-2xl border bg-card shadow-inner" />}
           </div>
@@ -206,6 +228,7 @@ export const POSReceipt = ({ open, data, onClose, onPrint, onPrintStickers, onPr
           </div>
         </div>
       </DialogContent>
+      {waDraft !== null && <ThankYouDialog phone={phone} message={waDraft} onClose={() => setWaDraft(null)} />}
     </Dialog>
   );
 };

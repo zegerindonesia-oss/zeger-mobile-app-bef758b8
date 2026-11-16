@@ -18,6 +18,9 @@ import { toast } from "sonner";
 import { segmentOf, SEGMENT_LABEL, daysToBirthday, waPhone, type Segment } from "@/lib/crm-segments";
 import { BlastDialog } from "@/components/crm/BlastDialog";
 import { PointsHistoryList } from "@/components/loyalty/PointsHistoryList";
+import { ThankYouSettings } from '@/components/crm/ThankYouSettings';
+import { ThankYouDialog } from '@/components/crm/ThankYouDialog';
+import { thankYouMessage, type MessageContext } from '@/lib/member-marketing';
 
 interface Cust {
   id: string; name: string; phone: string | null; email: string | null; address: string | null; birthday: string | null;
@@ -213,6 +216,7 @@ export default function CRMManagement() {
           {birthdays.map(({ r, d }) => <div key={r.id} className="border-b py-3 flex flex-wrap justify-between gap-3"><div><p className="font-medium">{r.name}</p><p className="text-xs text-muted-foreground">{d === 0 ? 'Hari ini' : `${d} hari lagi`} · {r.branch_name || 'Tanpa cabang'} · {r.phone || 'Tanpa nomor HP'}</p></div><Button variant="outline" disabled={!r.phone} onClick={() => sendBirthday(r)}><MessageCircle className="w-4 h-4 mr-2" />Buka WhatsApp</Button></div>)}
         </TabsContent>
         <TabsContent value="campaigns" className="space-y-4">
+          <ThankYouSettings />
           <h2 className="text-lg font-semibold">Kampanye WhatsApp & Email</h2>
           <div className="flex flex-wrap items-center gap-3"><Select value={seg} onValueChange={v => setSeg(v as Segment | 'all')}><SelectTrigger className="w-56"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Semua Segmen</SelectItem>{(Object.keys(SEGMENT_LABEL) as Segment[]).map(s => <SelectItem value={s} key={s}>{SEGMENT_LABEL[s]}</SelectItem>)}</SelectContent></Select><Badge variant="secondary">{filtered.length} pelanggan</Badge><Button disabled={!filtered.length} onClick={() => setBlastOpen(true)}><MessageCircle className="w-4 h-4 mr-2" />Susun Pesan</Button><Button variant="outline" disabled={!filtered.length} onClick={exportXlsx}><Download className="w-4 h-4 mr-2" />Export Audiens</Button></div>
           <div className="border-y py-4 text-sm space-y-2"><p>WhatsApp & email manual tersedia. Status pengiriman dan penerimaan belum dilacak.</p><p className="text-muted-foreground">WhatsApp Business resmi, email otomatis, Instagram dan TikTok belum terhubung. Pengiriman pemasaran hanya untuk pelanggan yang menyetujui menerima promo; persetujuan belum tercatat di CRM ini.</p></div>
@@ -266,6 +270,8 @@ function CustomerSheet({ id, customer, branches, onClose, onSaved }: { id: strin
   const [hist, setHist] = useState<Hist[]>([]);
   const [loadingH, setLoadingH] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [waDraft, setWaDraft] = useState<string | null>(null);
+  const [preparingWa, setPreparingWa] = useState(false);
   const isNew = id === "new";
 
   useEffect(() => {
@@ -309,6 +315,14 @@ function CustomerSheet({ id, customer, branches, onClose, onSaved }: { id: strin
     <Sheet open={!!id} onOpenChange={(o) => !o && onClose()}>
       <SheetContent className="w-full sm:max-w-2xl overflow-y-auto">
         <SheetHeader><SheetTitle>{isNew ? "Pelanggan Baru" : customer?.name}</SheetTitle></SheetHeader>
+        {customer?.phone && <Button className="mt-4" variant="outline" disabled={preparingWa} onClick={async () => {
+          setPreparingWa(true);
+          const { data, error } = await supabase.rpc('get_crm_message_context', { _branch_id: customer.branch_id || undefined });
+          setPreparingWa(false);
+          if (error || !data) return toast.error('Pesan belum dapat disiapkan');
+          setWaDraft(thankYouMessage(data as unknown as MessageContext, customer));
+        }}><MessageCircle />{preparingWa ? 'Menyiapkan…' : 'WhatsApp Poin & Ulasan'}</Button>}
+        {waDraft !== null && customer?.phone && <ThankYouDialog phone={customer.phone} message={waDraft} onClose={() => setWaDraft(null)} />}
         {customer && (
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-4">
             {[["Total Belanja", rp(customer.total_spent)], ["Transaksi", customer.order_count], ["Rata-rata", rp(customer.order_count ? customer.total_spent / customer.order_count : 0)], ["Poin", customer.points]].map(([l, v]) => (

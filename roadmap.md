@@ -1,4 +1,8 @@
 # Roadmap
+- [x] Halaman member per bisnis /c/:slug dan /customer-app/:slug: nama/logo, profil dan riwayat poin server-scoped; Zeger, bisnis kedua, slug tidak valid dan HP diverifikasi.
+- [x] Tombol pesan WhatsApp nota, poin dan review manual di POS/CRM; template dan link Google Review per tenant pada Kampanye; 12 uji lulus.
+- [ ] Uji simpan pesan CRM, poin member dan WhatsApp dari POS melalui akun asli — sesi Supabase eksternal tidak tersedia.
+- [ ] Satu identitas member untuk beberapa bisnis — identifier pelanggan masih unik global; pendaftaran tenant lain ditolak, tidak dipindahkan otomatis.
 - [x] CRM mandiri: dashboard, pelanggan, segmentasi, loyalty, reward, riwayat poin, ulang tahun dan kampanye manual; akses mengikuti lingkup CRM/loyalty yang sudah ada.
 - [ ] CRM: pengiriman resmi/otomatis WhatsApp, email dan media sosial — layanan dan pencatatan persetujuan pelanggan belum tersedia.
 - [ ] Uji CRM melalui login HO asli — sesi terautentikasi tidak tersedia pada Supabase eksternal.

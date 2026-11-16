@@ -19,6 +19,7 @@ import POSKitchen from "./pages/pos/POSKitchen";
 import POSRiderOrders from "./pages/pos/POSRiderOrders";
 import MobileSeller from "./pages/MobileSeller";
 import CustomerApp from "./pages/CustomerApp";
+import MemberPortal from "./pages/MemberPortal";
 import TableLanding from "./pages/TableLanding";
 import CxLab from "./pages/dev/CxLab";
 import NotFound from "./pages/NotFound";
@@ -137,6 +138,8 @@ const App = () => (
               <CustomerApp />
             } />
             <Route path="/customer" element={<CustomerApp />} />
+            <Route path="/c/:slug" element={<MemberPortal />} />
+            <Route path="/customer-app/:slug" element={<MemberPortal />} />
             <Route path="/table" element={<TableLanding />} />
             <Route path="/rider-login" element={<RiderLogin />} />
             <Route path="/admin" element={

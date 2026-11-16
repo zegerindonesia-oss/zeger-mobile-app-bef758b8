@@ -1,4 +1,6 @@
 # Project Architecture Rules
+- Tenant member URLs resolve only public brand fields and use server-scoped profile/phone-link RPCs; keep the legacy ordering app separate until its queries are tenant-safe. Global unique customer identifiers currently prevent one auth identity joining multiple businesses; never silently move a member to another tenant.
+- Manual thank-you messages share tenant CRM settings and use recorded transaction points; opening WhatsApp is a draft, never a confirmed send. Review requests are neutral and never gate public reviews on a rating.
 - Self-service recovery links use the shared public-origin redirect helper; the public reset page waits for initialization and requires recovery intent plus getUser validation, so preview links and ordinary sign-in sessions cannot masquerade as recovery.
 - Staff creation and password reset run only through manage-staff-auth with server-validated sessions and protected user_roles tenant/branch scopes; never grant staff privileges from signup metadata or expose admin keys to the browser.
 - Staff auth validates callers with a separate publishable client and performs protected writes with a sessionless server client preferring the canonical service key; opaque secrets use apikey only to preserve service identity without weakening RLS.

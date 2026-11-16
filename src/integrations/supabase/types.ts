@@ -614,6 +614,38 @@ export type Database = {
         }
         Relationships: []
       }
+      crm_message_settings: {
+        Row: {
+          created_at: string
+          google_review_url: string
+          message_template: string
+          tenant_id: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          google_review_url?: string
+          message_template?: string
+          tenant_id: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          google_review_url?: string
+          message_template?: string
+          tenant_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "crm_message_settings_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: true
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       customer_addresses: {
         Row: {
           address: string
@@ -5734,6 +5766,10 @@ export type Database = {
         | { Args: { table_name: string }; Returns: string }
       enablelongtransactions: { Args: never; Returns: string }
       ensure_phone_customer: { Args: { _name?: string }; Returns: string }
+      ensure_portal_phone_customer: {
+        Args: { _name?: string; _slug: string }
+        Returns: string
+      }
       equals: { Args: { geom1: unknown; geom2: unknown }; Returns: boolean }
       expire_loyalty_points: { Args: never; Returns: number }
       expire_old_reservations: { Args: never; Returns: number }
@@ -5859,6 +5895,7 @@ export type Database = {
         Args: { p_branch_id: string; p_product_id: string }
         Returns: number
       }
+      get_crm_message_context: { Args: { _branch_id?: string }; Returns: Json }
       get_current_user_branch: { Args: never; Returns: string }
       get_current_user_role: {
         Args: never
@@ -5869,6 +5906,7 @@ export type Database = {
         Returns: Database["public"]["Enums"]["user_role"]
       }
       get_customer_category_order: { Args: never; Returns: Json }
+      get_member_portal: { Args: { _slug: string }; Returns: Json }
       get_public_receipt: { Args: { _id: string }; Returns: Json }
       get_queue_display: { Args: { _branch_id: string }; Returns: Json }
       get_staff_emails: {
@@ -6034,6 +6072,7 @@ export type Database = {
           status: string
         }[]
       }
+      member_portal_profile: { Args: { _slug: string }; Returns: Json }
       plan_modules: { Args: { _plan: string }; Returns: string[] }
       populate_geometry_columns:
         | { Args: { tbl_oid: unknown; use_typmod?: boolean }; Returns: number }
