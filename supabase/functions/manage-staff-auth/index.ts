@@ -2,6 +2,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 import { z } from 'npm:zod@3';
 import { canManageAccount } from './access.ts';
+import { adminClientOptions, selectAdminKey } from './client-options.ts';
 
 const schema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('reset'), profileId: z.string().uuid(), password: z.string().min(6).max(72) }),
@@ -13,19 +14,25 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   if (req.method !== 'POST') return reply(405, { error: 'Metode tidak didukung' });
   try {
-    const key = Deno.env.get('STAFF_AUTH_ADMIN_KEY');
+    const key = selectAdminKey(Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'), Deno.env.get('STAFF_AUTH_ADMIN_KEY'));
     const url = Deno.env.get('SUPABASE_URL');
-    if (!key || !url) return reply(503, { error: 'Akses admin Supabase belum dikonfigurasi' });
-    const admin = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+    const authKey = Deno.env.get('SUPABASE_ANON_KEY');
+    if (!key || !url || !authKey) return reply(503, { error: 'Akses admin Supabase belum dikonfigurasi' });
     const token = req.headers.get('Authorization')?.replace(/^Bearer\s+/i, '');
     if (!token) return reply(401, { error: 'Silakan login kembali' });
-    const { data: auth, error: authError } = await admin.auth.getUser(token);
+    const caller = createClient(url, authKey, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
+    const { data: auth, error: authError } = await caller.auth.getUser(token);
     if (authError || !auth.user) return reply(401, { error: 'Sesi login tidak valid' });
+    const admin = createClient(url, key, adminClientOptions(key));
     const [{ data: actor, error: roleError }, { data: profile, error: profileError }] = await Promise.all([
       admin.from('user_roles').select('*').eq('user_id', auth.user.id).maybeSingle(),
       admin.from('profiles').select('is_active,tenant_id').eq('user_id', auth.user.id).maybeSingle(),
     ]);
-    if (roleError || profileError || !actor || !profile?.is_active || actor.tenant_id !== profile.tenant_id) return reply(403, { error: 'Anda tidak berwenang mengelola password staf' });
+    if (roleError || profileError) {
+      console.error('Staff auth permission lookup failed', { roleCode: roleError?.code, profileCode: profileError?.code });
+      return reply(503, { error: 'Pemeriksaan akses admin gagal; silakan coba lagi atau periksa konfigurasi admin Supabase' });
+    }
+    if (!actor || !profile?.is_active || actor.tenant_id !== profile.tenant_id) return reply(403, { error: 'Anda tidak berwenang mengelola password staf' });
     const parsed = schema.safeParse(await req.json().catch(() => null));
     if (!parsed.success) return reply(400, { error: 'Data tidak valid; password minimal 6 karakter' });
     const body = parsed.data;

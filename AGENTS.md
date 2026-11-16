@@ -1,6 +1,7 @@
 # Project Architecture Rules
 - Self-service recovery links use the shared public-origin redirect helper; the public reset page waits for initialization and requires recovery intent plus getUser validation, so preview links and ordinary sign-in sessions cannot masquerade as recovery.
 - Staff creation and password reset run only through manage-staff-auth with server-validated sessions and protected user_roles tenant/branch scopes; never grant staff privileges from signup metadata or expose admin keys to the browser.
+- Staff auth validates callers with a separate publishable client and performs protected writes with a sessionless server client preferring the canonical service key; opaque secrets use apikey only to preserve service identity without weakening RLS.
 
 - Keep the cashier POS presentation isolated in reusable `pos-*` semantic classes and shared UI variants, so visual changes never alter transaction, access, inventory, or payment logic.- FlowF&B app SaaS website lives at / for signed-out visitors (HomeGate) and /landing; onboarding provisions tenant + owner membership + first branch + template menu via the provision_tenant RPC; flow_tenant_signups is kept as a sales lead log.
 

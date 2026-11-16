@@ -1,4 +1,6 @@
 # Roadmap
+- [x] Perbaiki identitas admin manage-staff-auth dan role staf format baru; layanan terpasang dan menolak sesi tidak valid.
+- [ ] Uji reset password staf melalui login HO asli — sesi login tidak tersedia pada Supabase eksternal; operasi reset nyata belum terverifikasi.
 - [x] Tautan reset dari login staf/pelanggan menuju domain resmi; halaman menunggu validasi sesi recovery sebelum menampilkan formulir.
 - [ ] Uji reset melalui email sungguhan — Supabase eksternal tidak menyediakan sesi recovery uji atau akses pengaturan redirect hosted.
 - [x] Tombol Ubah Password dan Gunakan 123456, pembuatan staf lewat layanan admin terverifikasi; tujuh uji batas akses lulus.

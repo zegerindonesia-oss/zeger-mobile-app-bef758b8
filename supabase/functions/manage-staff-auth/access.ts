@@ -2,8 +2,8 @@ export type AccountScope = { user_id: string; role: string; tenant_id: string; b
 const HO = ['ho_admin', 'ho_owner', '1_HO_Admin', '1_HO_Owner'];
 const HUB = ['branch_manager', '2_Hub_Branch_Manager'];
 const OUTLET = ['sb_branch_manager', '3_SB_Branch_Manager'];
-const hubStaff = ['bh_staff', 'bh_kasir', 'bh_rider', 'bh_report', 'sb_branch_manager', 'sb_kasir', 'sb_rider', 'sb_report', 'rider'];
-const outletStaff = ['sb_kasir', 'sb_rider', 'sb_report'];
+const outletStaff = ['sb_kasir', 'sb_rider', 'sb_report', '3_SB_Kasir', '3_SB_Rider', '3_SB_Report'];
+const hubStaff = ['bh_staff', 'bh_kasir', 'bh_rider', 'bh_report', '2_Hub_Staff', '2_Hub_Kasir', '2_Hub_Rider', '2_Hub_Report', ...OUTLET, ...outletStaff, 'rider'];
 const allStaff = [...HO, ...HUB, ...OUTLET, ...hubStaff, 'ho_staff', 'finance'];
 
 export function canManageAccount(actor: AccountScope, target: AccountScope): boolean {
