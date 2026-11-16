@@ -1,4 +1,7 @@
 # Roadmap
+- [x] CRM mandiri: dashboard, pelanggan, segmentasi, loyalty, reward, riwayat poin, ulang tahun dan kampanye manual; akses mengikuti lingkup CRM/loyalty yang sudah ada.
+- [ ] CRM: pengiriman resmi/otomatis WhatsApp, email dan media sosial — layanan dan pencatatan persetujuan pelanggan belum tersedia.
+- [ ] Uji CRM melalui login HO asli — sesi terautentikasi tidak tersedia pada Supabase eksternal.
 - [x] Perbaiki identitas admin manage-staff-auth dan role staf format baru; layanan terpasang dan menolak sesi tidak valid.
 - [ ] Uji reset password staf melalui login HO asli — sesi login tidak tersedia pada Supabase eksternal; operasi reset nyata belum terverifikasi.
 - [x] Tautan reset dari login staf/pelanggan menuju domain resmi; halaman menunggu validasi sesi recovery sebelum menampilkan formulir.

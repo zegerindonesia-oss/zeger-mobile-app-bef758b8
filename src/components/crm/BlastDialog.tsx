@@ -24,7 +24,7 @@ export function BlastDialog({ open, onOpenChange, targets }: { open: boolean; on
     window.open(`https://wa.me/${waPhone(c.phone || "")}?text=${encodeURIComponent(fill(msg, c))}`, "_blank");
     setSent((s) => new Set(s).add(c.id));
   };
-  const nextWa = () => { const c = wa.find((x) => !sent.has(x.id)); if (c) openWa(c); else toast.success("Semua sudah dikirim"); };
+  const nextWa = () => { const c = wa.find((x) => !sent.has(x.id)); if (c) openWa(c); else toast.success("Semua percakapan sudah dibuka; pengiriman belum diverifikasi"); };
   const emails = mail.map((c) => c.email).join(",");
   const plain = msg.replace(/\{nama\}/gi, "Pelanggan");
 
@@ -38,7 +38,7 @@ export function BlastDialog({ open, onOpenChange, targets }: { open: boolean; on
           <TabsList><TabsTrigger value="wa"><MessageCircle className="w-4 h-4 mr-1" />WhatsApp ({wa.length})</TabsTrigger><TabsTrigger value="mail"><Mail className="w-4 h-4 mr-1" />Email ({mail.length})</TabsTrigger></TabsList>
           <TabsContent value="wa" className="space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-sm">Terkirim {sent.size}/{wa.length}</span>
+              <span className="text-sm">Percakapan dibuka {sent.size}/{wa.length}</span>
               <Button onClick={nextWa} disabled={!wa.length}><Send className="w-4 h-4 mr-2" />Kirim ke berikutnya</Button>
             </div>
             <div className="max-h-72 overflow-y-auto divide-y rounded-md border">

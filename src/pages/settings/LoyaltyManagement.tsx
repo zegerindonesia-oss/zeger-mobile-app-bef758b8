@@ -11,7 +11,8 @@ import { Award, Plus, Pencil, ArrowLeft, Gift } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { ImageUpload } from "@/components/shared/ImageUpload";
 import { toast } from "sonner";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
+import { CRMNavigation } from "@/components/crm/CRMNavigation";
 
 interface LoyaltyTier {
   id: string;
@@ -36,6 +37,9 @@ interface LoyaltyReward {
 
 export default function LoyaltyManagement() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const section = location.pathname.split("/").pop();
+  const activeTab = section === "tiers" || section === "rewards" ? section : "settings";
   const [tiers, setTiers] = useState<LoyaltyTier[]>([]);
   const [rewards, setRewards] = useState<LoyaltyReward[]>([]);
   const [loading, setLoading] = useState(false);
@@ -294,7 +298,7 @@ export default function LoyaltyManagement() {
     <main className="space-y-6">
       <header>
         <div className="flex items-center gap-2">
-          <Button variant="ghost" size="sm" onClick={() => navigate('/settings/app-management')}>
+          <Button variant="ghost" size="sm" onClick={() => navigate('/crm/dashboard')}>
             <ArrowLeft className="w-4 h-4" />
           </Button>
           <h1 className="text-2xl font-bold flex items-center gap-2">
@@ -307,7 +311,8 @@ export default function LoyaltyManagement() {
         </p>
       </header>
 
-      <Tabs defaultValue="settings" className="w-full">
+      <CRMNavigation />
+      <Tabs value={activeTab} onValueChange={v => navigate(`/crm/loyalty/${v}`)} className="w-full">
         <TabsList>
           <TabsTrigger value="settings">Pengaturan Poin</TabsTrigger>
           <TabsTrigger value="tiers">Loyalty Tiers</TabsTrigger>

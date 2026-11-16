@@ -77,6 +77,7 @@ import AppManagement from "./pages/settings/AppManagement";
 import PromoBannerManagement from "./pages/settings/PromoBannerManagement";
 import LoyaltyManagement from "./pages/settings/LoyaltyManagement";
 import CRMManagement from "./pages/settings/CRMManagement";
+import { CRM_ROLES, LOYALTY_ROLES } from "@/lib/crm-navigation";
 import CustomerAppSettings from "./pages/settings/CustomerAppSettings";
 import SubscriptionPlans from "./pages/settings/SubscriptionPlans";
 import TenantManagement from "./pages/settings/TenantManagement";
@@ -368,6 +369,9 @@ const App = () => (
                 </ModernLayout>
               </RoleBasedRoute>
             } />
+            <Route path="/crm" element={<Navigate to="/crm/dashboard" replace />} />
+            <Route path="/crm/loyalty/:section" element={<RoleBasedRoute allowedRoles={LOYALTY_ROLES}><ModernLayout><LoyaltyManagement /></ModernLayout></RoleBasedRoute>} />
+            <Route path="/crm/:section" element={<RoleBasedRoute allowedRoles={CRM_ROLES}><ModernLayout><CRMManagement /></ModernLayout></RoleBasedRoute>} />
             <Route path="/settings/app-management/crm" element={
               <RoleBasedRoute allowedRoles={['ho_admin', 'ho_owner', 'branch_manager', 'sb_branch_manager', 'finance', '1_HO_Admin', '1_HO_Owner', '2_Hub_Branch_Manager', '3_SB_Branch_Manager']}>
                 <ModernLayout>
