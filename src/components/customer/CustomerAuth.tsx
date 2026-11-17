@@ -6,6 +6,7 @@ import { cxArt } from '@/lib/customer-art';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { normalizeCustomerPhone } from '@/lib/customer-entry';
+import { PinPad } from './PinPad';
 import { passwordResetRedirectUrl } from '@/lib/password-recovery';
 import {
   Eye, EyeOff, Mail, Lock, User, Phone, MapPin, ArrowLeft, Loader2,
@@ -16,7 +17,7 @@ interface CustomerAuthProps {
   onAuthSuccess: () => void;
 }
 
-type AuthMode = 'phone' | 'otp' | 'login' | 'register' | 'complete-profile' | 'forgot';
+type AuthMode = 'phone' | 'pin' | 'set-pin' | 'otp' | 'login' | 'register' | 'complete-profile' | 'forgot';
 
 const PERKS = [
   { icon: Coffee, label: 'Pesan di semua kanal Zeger' },
@@ -55,7 +56,8 @@ function Field({
 
 export function CustomerAuth({ onAuthSuccess }: CustomerAuthProps) {
   const { toast } = useToast();
-  const [mode, setMode] = useState<AuthMode>('phone');
+  const [mode, setMode] = useState<AuthMode>('pin');
+  const [pin, setPin] = useState('');
   const [otp, setOtp] = useState('');
   const [otpPhone, setOtpPhone] = useState('');
   const [retryAt, setRetryAt] = useState(0);
@@ -105,11 +107,49 @@ export function CustomerAuth({ onAuthSuccess }: CustomerAuthProps) {
       if (error) throw error;
       const { error: profileError } = await supabase.rpc('ensure_phone_customer', { _name: 'Member' });
       if (profileError) throw profileError;
+      const { data: u } = await supabase.auth.getUser();
+      if (!u.user?.user_metadata?.pin_set) { setPin(''); setMode('set-pin'); return; }
       onAuthSuccess();
     } catch (error: any) { toast({ title: 'Verifikasi belum berhasil', description: error.message, variant: 'destructive' }); }
     finally { setLoading(false); }
   };
 
+  const loginWithPin = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    const phone = normalizeCustomerPhone(formData.phone);
+    if (!phone || pin.length !== 6) { toast({ title: 'Lengkapi nomor HP & 6 digit PIN', variant: 'destructive' }); return; }
+    setLoading(true);
+    try {
+      const { error } = await supabase.auth.signInWithPassword({ phone, password: pin });
+      if (error) throw error;
+      onAuthSuccess();
+    } catch { toast({ title: 'Nomor HP atau PIN salah', description: 'Belum punya PIN? Masuk dengan kode OTP lalu buat PIN.', variant: 'destructive' }); setPin(''); }
+    finally { setLoading(false); }
+  };
+  const savePin = async () => {
+    if (pin.length !== 6) return;
+    setLoading(true);
+    const { error } = await supabase.auth.updateUser({ password: pin, data: { pin_set: true } });
+    setLoading(false);
+    if (error) { toast({ title: 'Gagal menyimpan PIN', description: error.message, variant: 'destructive' }); return; }
+    toast({ title: 'PIN tersimpan' }); onAuthSuccess();
+  };
+  const renderPin = () => (
+    <form onSubmit={loginWithPin} className="space-y-4">
+      <Field id="pin-phone" label="Nomor HP" icon={Phone} type="tel" autoComplete="tel" inputMode="tel" placeholder="08xxxxxxxxxx" value={formData.phone} onChange={e => handleInputChange('phone', e.target.value)} required />
+      <p className="pl-1 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">PIN (6 digit)</p>
+      <PinPad value={pin} onChange={setPin} />
+      <Button type="submit" disabled={loading || pin.length !== 6} className="cx-btn cx-btn-primary h-12 w-full">{loading ? 'Masuk…' : 'Masuk'}</Button>
+      <Button type="button" variant="link" className="w-full" onClick={() => setMode('phone')}>Belum punya PIN / Lupa PIN? Masuk dengan OTP</Button>
+    </form>
+  );
+  const renderSetPin = () => (
+    <div className="space-y-4">
+      <p className="text-center text-sm text-muted-foreground">Buat 6 digit PIN untuk masuk berikutnya</p>
+      <PinPad value={pin} onChange={setPin} />
+      <Button type="button" onClick={savePin} disabled={loading || pin.length !== 6} className="cx-btn cx-btn-primary h-12 w-full">{loading ? 'Menyimpan…' : 'Simpan PIN'}</Button>
+    </div>
+  );
   const renderPhone = () => (
     <form onSubmit={sendPhoneOtp} className="space-y-4">
       <Field id="login-phone" label="Nomor HP" icon={Phone} type="tel" autoComplete="tel" inputMode="tel" placeholder="08xxxxxxxxxx" value={formData.phone} onChange={e => handleInputChange('phone', e.target.value)} required />
@@ -448,7 +488,7 @@ export function CustomerAuth({ onAuthSuccess }: CustomerAuthProps) {
 
   const heading =
     emailSent ? 'Verifikasi email'
-      : mode === 'phone' ? 'Masuk ke Zeger'
+      : mode === 'pin' ? 'Masuk ke Zeger' : mode === 'set-pin' ? 'Buat PIN Zeger' : mode === 'phone' ? 'Masuk dengan OTP'
       : mode === 'otp' ? 'Verifikasi nomor HP'
       : mode === 'login' ? 'Selamat datang kembali'
       : mode === 'register' ? 'Gabung Zeger'
@@ -457,7 +497,7 @@ export function CustomerAuth({ onAuthSuccess }: CustomerAuthProps) {
 
   const subheading =
     emailSent ? 'Satu langkah lagi'
-      : mode === 'phone' ? 'Nomor HP kamu, satu langkah untuk masuk'
+      : mode === 'pin' ? 'Masukkan nomor HP dan PIN kamu' : mode === 'set-pin' ? 'PIN dipakai setiap kali masuk' : mode === 'phone' ? 'Nomor HP kamu, satu langkah untuk masuk'
       : mode === 'otp' ? 'Masukkan kode dari SMS'
       : mode === 'login' ? 'Masuk untuk pesan & kumpulkan poin'
       : mode === 'register' ? 'Buat akun dalam satu menit'
@@ -476,7 +516,7 @@ export function CustomerAuth({ onAuthSuccess }: CustomerAuthProps) {
 
           {canGoBack && (
             <button
-              onClick={() => setMode('phone')}
+              onClick={() => setMode('pin')}
               aria-label="Kembali"
               className="relative mb-4 flex h-10 w-10 items-center justify-center rounded-full bg-white/15 backdrop-blur-sm transition active:scale-90"
             >
@@ -507,6 +547,8 @@ export function CustomerAuth({ onAuthSuccess }: CustomerAuthProps) {
           <div className="cx-card cx-rise rounded-[28px] p-5">
             {emailSent ? renderEmailSent() : (
               <>
+                {mode === 'pin' && renderPin()}
+                {mode === 'set-pin' && renderSetPin()}
                 {mode === 'phone' && renderPhone()}
                 {mode === 'otp' && renderOtp()}
                 {mode === 'login' && renderLogin()}

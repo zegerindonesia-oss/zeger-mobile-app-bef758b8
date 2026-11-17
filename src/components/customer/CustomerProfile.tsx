@@ -6,8 +6,9 @@ import { useToast } from '@/hooks/use-toast';
 import { useCustomerAppConfig } from '@/hooks/useCustomerAppConfig';
 import {
   User, Mail, Phone, MapPin, Edit3, Save, X, LogOut, Bell, HelpCircle, Shield, FileText,
-  Ticket, Crown, Gift, ChevronRight, ShoppingBag, Sparkles, Camera, Loader2, CalendarDays,
+  Ticket, Crown, Gift, ChevronRight, CreditCard, Settings, Instagram, MessageCircle, ShoppingBag, Sparkles, Camera, Loader2, CalendarDays,
 } from 'lucide-react';
+import { CustomerAccountSettings, type AccountScreen } from './CustomerAccountSettings';
 import { cxArt } from '@/lib/customer-art';
 import { cn } from '@/lib/utils';
 
@@ -37,6 +38,7 @@ export function CustomerProfile({ customerUser, onUpdateProfile, onNavigate }: C
   const fileRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [bookOpen, setBookOpen] = useState(false);
+  const [acct, setAcct] = useState<AccountScreen>(null);
   const { list: addresses, active: activeAddr } = useAddresses();
   const memberSince = customerUser?.created_at
     ? new Date(customerUser.created_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })
@@ -118,10 +120,6 @@ export function CustomerProfile({ customerUser, onUpdateProfile, onNavigate }: C
     { icon: HelpCircle, label: 'Zeger Care', view: 'care', show: cfg.features.care },
   ].filter((m) => m.show);
 
-  const legal = [
-    { icon: Shield, label: 'Kebijakan Privasi' },
-    { icon: FileText, label: 'Syarat & Ketentuan' },
-  ];
 
   const wa = (cfg.care.whatsapp_number || '').replace(/\D/g, '');
 
@@ -288,24 +286,33 @@ export function CustomerProfile({ customerUser, onUpdateProfile, onNavigate }: C
         </button>
         <AddressBook open={bookOpen} onClose={() => setBookOpen(false)} selectable={false} />
 
-        {/* Legal */}
+        {/* Account settings */}
         <div className="cx-card rounded-3xl overflow-hidden">
-          {legal.map((m, i) => (
-            <button
-              key={m.label}
-              onClick={() => wa && window.open(`https://wa.me/${wa}?text=${encodeURIComponent(`Halo Zeger, saya ingin menanyakan ${m.label}.`)}`, '_blank')}
-              className={cn(
-                'w-full flex items-center gap-3 px-4 py-3.5 text-left active:bg-[hsl(var(--cx-rail))] transition-colors',
-                i > 0 && 'border-t border-[hsl(var(--cx-line))]'
-              )}
-            >
-              <span className="h-9 w-9 rounded-xl bg-[hsl(var(--cx-rail))] flex items-center justify-center shrink-0">
-                <m.icon className="h-4 w-4 text-muted-foreground" />
-              </span>
-              <span className="flex-1 text-sm font-semibold">{m.label}</span>
-              <ChevronRight className="h-4 w-4 text-muted-foreground" />
+          {([[CreditCard, 'Pembayaran', 'payment'], [HelpCircle, 'Pusat Bantuan', 'help'], [Settings, 'Pengaturan (PIN, Notifikasi, Bahasa)', 'settings']] as const).map(([I, l, v], i) => (
+            <button key={v} onClick={() => setAcct(v)} className={cn('w-full flex items-center gap-3 px-4 py-3.5 text-left', i > 0 && 'border-t border-[hsl(var(--cx-line))]')}>
+              <span className="h-9 w-9 rounded-xl bg-zeger-soft flex items-center justify-center shrink-0"><I className="h-4 w-4 text-zeger" /></span>
+              <span className="flex-1 text-sm font-semibold">{l}</span><ChevronRight className="h-4 w-4 text-muted-foreground" />
             </button>
           ))}
+        </div>
+        <CustomerAccountSettings screen={acct} onClose={() => setAcct(null)} customerUser={customerUser} waNumber={wa} />
+
+        {/* Legal */}
+        <div className="cx-card rounded-3xl overflow-hidden">
+          {([[FileText, 'Syarat dan Ketentuan', '/terms'], [Shield, 'Kebijakan Pengembalian Dana', '/refund-policy'], [HelpCircle, 'FAQ', '/faq'], [Phone, 'Kontak', '/kontak']] as const).map(([I, l, href], i) => (
+            <a key={href} href={href} className={cn('w-full flex items-center gap-3 px-4 py-3.5 text-left', i > 0 && 'border-t border-[hsl(var(--cx-line))]')}>
+              <span className="h-9 w-9 rounded-xl bg-[hsl(var(--cx-rail))] flex items-center justify-center shrink-0"><I className="h-4 w-4 text-muted-foreground" /></span>
+              <span className="flex-1 text-sm font-semibold">{l}</span><ChevronRight className="h-4 w-4 text-muted-foreground" />
+            </a>
+          ))}
+        </div>
+
+        {/* Social + CS */}
+        <div className="cx-card rounded-3xl p-4 space-y-3">
+          <p className="text-base font-bold">Media Sosial</p>
+          <div className="flex items-center justify-between"><span className="text-sm font-semibold">Zeger Coffee</span>
+            <a href="https://www.instagram.com/zegercoffee" target="_blank" rel="noreferrer" aria-label="Instagram" className="h-10 w-10 rounded-full bg-zeger flex items-center justify-center text-primary-foreground"><Instagram className="h-5 w-5" /></a></div>
+          {wa && <a href={`https://wa.me/${wa}`} target="_blank" rel="noreferrer" className="flex items-center gap-3 rounded-2xl border p-3"><MessageCircle className="h-6 w-6 text-zeger" /><span className="flex-1 text-sm font-semibold">Zeger Customer Service (chat)</span><ChevronRight className="h-4 w-4" /></a>}
         </div>
 
         <button onClick={handleLogout} className="cx-btn cx-btn-ghost w-full px-5 py-3.5 text-sm inline-flex items-center justify-center gap-2">
