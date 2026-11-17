@@ -7,6 +7,7 @@ import FlowWorkspace from './FlowWorkspace';
 /** Signed-out visitors see the FlowF&B marketing site; self-serve trial tenants get their workspace; staff get the app. */
 export const HomeGate = ({ children }: { children: ReactNode }) => {
   const { user, loading } = useAuth();
+  if (typeof window !== 'undefined' && window.location.hostname.startsWith('member.')) return <Navigate to="/customer-app" replace />;
   if (loading) return null;
   if (!user) return <FlowLanding />;
   const meta = (user.user_metadata || {}) as Record<string, any>;
