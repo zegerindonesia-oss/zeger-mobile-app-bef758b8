@@ -6,6 +6,7 @@ import coin3d from '@/assets/customer/zeger-coin.png';
 import scooter3d from '@/assets/customer/scooter-3d.png';
 import gift3d from '@/assets/customer/gift-3d.png';
 import crown3d from '@/assets/customer/zeger-plan.png';
+import shareSip from '@/assets/customer/share-sip.png';
 import emblem from '@/assets/customer/zeger-emblem.png';
 
 export const cxArt = {
@@ -18,6 +19,7 @@ export const cxArt = {
   gift: gift3d,
   crown: crown3d,
   emblem,
+  share: shareSip,
 };
 
 /**

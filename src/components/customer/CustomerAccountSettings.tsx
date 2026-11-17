@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowLeft, Check, ChevronRight, QrCode, Wallet, CreditCard, Search, Loader2 } from 'lucide-react';
+import { ArrowLeft, Check, ChevronRight, Wallet, CreditCard, Search, Loader2 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { PinPad } from './PinPad';
@@ -23,6 +23,18 @@ function Header({ title, onBack }: { title: string; onBack: () => void }) {
       <h1 className="flex-1 pr-9 text-center text-lg font-bold text-zeger">{title}</h1>
     </div>
   );
+}
+/* Brand marks use each wallet's official colour; colours are brand identity, not theme tokens. */
+const WALLETS = [
+  { name: 'QRIS', desc: 'Semua e-wallet & m-banking', bg: '#FFFFFF', fg: '#E11D2A', mark: 'QRIS', border: true },
+  { name: 'GoPay', desc: 'Bayar via QRIS / aplikasi Gojek', bg: '#00AED6', fg: '#FFFFFF', mark: 'gopay' },
+  { name: 'ShopeePay', desc: 'Bayar via QRIS / aplikasi Shopee', bg: '#EE4D2D', fg: '#FFFFFF', mark: 'S' },
+  { name: 'DANA', desc: 'Bayar via QRIS / aplikasi DANA', bg: '#118EEA', fg: '#FFFFFF', mark: 'DANA' },
+  { name: 'OVO', desc: 'Bayar via QRIS / aplikasi OVO', bg: '#4C3494', fg: '#FFFFFF', mark: 'OVO' },
+];
+function BrandLogo({ bg, fg, mark, border }: { bg: string; fg: string; mark: string; border?: boolean }) {
+  return <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl shadow-sm ${border ? 'border' : ''}`} style={{ background: bg, color: fg }}>
+    <span className={`font-black tracking-tight ${mark.length > 3 ? 'text-[10px]' : 'text-sm'}`}>{mark}</span></span>;
 }
 const Row = ({ label, onClick, right }: { label: string; onClick?: () => void; right?: React.ReactNode }) => (
   <button onClick={onClick} className="flex w-full items-center justify-between border-b px-5 py-4 text-left font-semibold text-zeger">
@@ -75,10 +87,18 @@ export function CustomerAccountSettings({ screen, onClose, customerUser, waNumbe
       <Row key={v} label={l} onClick={() => { setL(v); setLang(v); toast({ title: v === 'en' ? 'Language saved' : 'Bahasa disimpan' }); }} right={lang === v ? <Check className="h-5 w-5 text-zeger" /> : <span />} />
     ))}</>); }
   if (screen === 'payment') { title = 'Metode Pembayaran'; body = (<>
-    {[[QrCode, 'QRIS', 'Bayar dengan semua e-wallet & m-banking'], [Wallet, 'GoPay', 'Via QRIS / payment gateway'], [Wallet, 'ShopeePay', 'Via QRIS / payment gateway'], [Wallet, 'DANA', 'Via QRIS / payment gateway'], [Wallet, 'OVO', 'Via QRIS / payment gateway'], [CreditCard, 'Kartu Kredit/Debit', 'Visa, Mastercard, JCB'], [Wallet, 'Tunai di Outlet', 'Bayar di kasir saat ambil pesanan']].map(([I, l, d]: any) => (
-      <div key={l} className="flex items-center gap-4 border-b px-5 py-4"><span className="flex h-11 w-11 items-center justify-center rounded-full bg-zeger-soft"><I className="h-5 w-5 text-zeger" /></span>
+    <p className="px-5 pt-4 pb-1 text-xs font-bold uppercase tracking-wide text-muted-foreground">E-Wallet</p>
+    {WALLETS.map((w) => (
+      <div key={w.name} className="flex items-center gap-4 border-b px-5 py-3.5"><BrandLogo {...w} />
+        <div className="flex-1"><p className="font-bold">{w.name}</p><p className="text-xs text-muted-foreground">{w.desc}</p></div>
+        <span className="rounded-full bg-muted px-3 py-1 text-[11px] font-semibold text-muted-foreground">Segera</span></div>
+    ))}
+    <p className="px-5 pt-4 pb-1 text-xs font-bold uppercase tracking-wide text-muted-foreground">Lainnya</p>
+    {[[CreditCard, 'Kartu Kredit/Debit', 'Visa, Mastercard, JCB'], [Wallet, 'Tunai di Outlet', 'Bayar di kasir saat ambil pesanan']].map(([I, l, d]: any) => (
+      <div key={l} className="flex items-center gap-4 border-b px-5 py-3.5"><span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-zeger-soft"><I className="h-5 w-5 text-zeger" /></span>
         <div><p className="font-bold">{l}</p><p className="text-xs text-muted-foreground">{d}</p></div></div>
     ))}
+    <p className="px-5 pt-4 text-xs text-muted-foreground">Hubungkan akun GoPay/ShopeePay (saldo tampil di sini & bayar 1-klik) akan aktif setelah kerja sama payment gateway disetujui. Saat ini semua e-wallet bisa dipakai lewat QRIS saat checkout.</p>
     <p className="p-5 text-xs text-muted-foreground">Metode dipilih saat checkout. Pembayaran online diproses oleh payment gateway resmi; Zeger tidak menyimpan data kartu.</p></>); }
   if (screen === 'help') { title = 'Pusat Bantuan'; const list = FAQ.map((f, i) => [f, i] as const).filter(([f]) => f[0].toLowerCase().includes(q.toLowerCase())); body = (<>
     <div className="flex items-center gap-2 border-b-2 border-zeger mx-5 mt-4 pb-2"><Search className="h-4 w-4 text-zeger" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari Solusi" className="flex-1 bg-transparent outline-none" /></div>

@@ -99,8 +99,8 @@ export function CustomerHome({ customerUser, onNavigate, recentProducts = [], on
       points: ['Tumbler, botol & merchandise resmi Zeger', 'Edisi terbatas untuk Zeger Lovers', 'Tanyakan stok lewat Zeger Care'], cta: 'Tanya merchandise', action: () => wa('Halo Zeger, saya tertarik dengan merchandise Zeger Stuff.') },
     { id: 'gathering', title: 'Coffee Gathering', desc: 'Rayakan momen spesial bareng Zeger', art: cxArt.bag,
       points: ['Paket kopi untuk meeting, arisan, acara kantor', 'Bisa pesan dalam jumlah besar', 'Diantar ke lokasi acaramu'], cta: 'Pesan untuk acara', action: () => wa('Halo Zeger, saya ingin pesan Coffee Gathering untuk acara.') },
-    config.features.referral && { id: 'ref', title: 'Share The Sip', desc: 'Bagikan kode referral, dapatkan hadiah', art: cxArt.coin,
-      points: ['Bagikan kode referral-mu ke teman', `Kamu & teman sama-sama dapat poin`, 'Tanpa batas jumlah teman'], cta: 'Bagikan kode', action: () => onNavigate('referral') },
+    config.features.referral && { id: 'ref', title: 'Ngopi Bareng Teman', desc: 'Ajak teman, kalian berdua dapat bonus poin', art: cxArt.share,
+      points: ['Kirim kode undanganmu lewat WhatsApp', 'Teman daftar pakai kodemu, poin langsung cair', 'Makin banyak teman, makin banyak kopi gratis'], cta: 'Ajak teman sekarang', action: () => onNavigate('referral') },
     config.features.vouchers && { id: 'gift', title: 'Zeger Gift', desc: 'Berbagi kebahagiaan dengan orang terdekat', art: cxArt.gift,
       points: ['Voucher & hadiah untuk orang tersayang', 'Tukarkan dengan menu favorit', 'Cek voucher yang kamu punya'], cta: 'Lihat voucher', action: () => onNavigate('vouchers') },
   ].filter(Boolean) as Special[];
