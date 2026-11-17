@@ -37,7 +37,7 @@ export default function POSProfitLoss() {
       const a = `${from}T00:00:00+07:00`, b = `${to}T23:59:59+07:00`;
       const [txs, cash] = await Promise.all([
         pageAll((x, y) => db.from("pos_transactions").select("id,status,void_at,subtotal,discount_item,discount_bill,service_charge,tax,total").eq("branch_id", branchId).gte("created_at", a).lte("created_at", b).range(x, y)),
-        pageAll((x, y) => db.from("pos_cash_movements").select("amount,movement_type,category,reason").eq("branch_id", branchId).gte("created_at", a).lte("created_at", b).range(x, y)),
+        db.rpc("pos_profit_loss_expenses", { _branch_id: branchId, _from: a, _to: b }).then((r: any) => r.data || []),
       ]);
       const paid = txs.filter((t: any) => t.status === "paid" && !t.void_at);
       const ids = paid.map((t: any) => t.id);
@@ -51,8 +51,9 @@ export default function POSProfitLoss() {
       const cost = new Map((prods || []).map((p: any) => [p.id, Number(p.cost_price || 0)]));
       const sum = (k: string) => paid.reduce((s: number, t: any) => s + Number(t[k] || 0), 0);
       const expMap = new Map<string, number>();
+      const label: Record<string, string> = { kasir: "Kasir", finance: "Finance", pembelian: "Back Office" };
       cash.filter((c: any) => c.movement_type === "out").forEach((c: any) => {
-        const k = c.category || c.reason || "Lainnya"; expMap.set(k, (expMap.get(k) || 0) + Number(c.amount || 0));
+        const k = `[${label[c.source] || c.source}] ${c.category}`; expMap.set(k, (expMap.get(k) || 0) + Number(c.amount || 0));
       });
       const otherIncome = cash.filter((c: any) => c.movement_type === "in").reduce((s: number, c: any) => s + Number(c.amount || 0), 0);
       setD({

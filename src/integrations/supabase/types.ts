@@ -6077,6 +6077,15 @@ export type Database = {
       populate_geometry_columns:
         | { Args: { tbl_oid: unknown; use_typmod?: boolean }; Returns: number }
         | { Args: { use_typmod?: boolean }; Returns: string }
+      pos_profit_loss_expenses: {
+        Args: { _branch_id: string; _from: string; _to: string }
+        Returns: {
+          amount: number
+          category: string
+          movement_type: string
+          source: string
+        }[]
+      }
       pos_quick_member: {
         Args: {
           _branch_id?: string
