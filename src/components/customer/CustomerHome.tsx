@@ -9,6 +9,7 @@ import { normalizeImageUrl } from '@/lib/image-url';
 import { artworkFor, cxArt, formatRupiah, onArtError } from '@/lib/customer-art';
 import zegerPromo from '@/assets/flow/zeger-promo.png.asset.json';
 import { cn } from '@/lib/utils';
+import { CustomerAppTour } from './CustomerAppTour';
 
 export type CustomerChannel = 'branch' | 'street' | 'wheels';
 export type CustomerOrderMode = 'pickup' | 'delivery';
@@ -25,9 +26,9 @@ interface Special { id: string; title: string; desc: string; art: string; badge?
 interface Banner { id: string; title: string; image_url: string; link_url: string | null }
 
 const CHANNELS: { id: CustomerChannel; title: string; short: string; desc: string; icon: typeof Store }[] = [
-  { id: 'branch', title: 'Zeger Branch', short: 'Branch', desc: 'Kedai Zeger terdekat', icon: Store },
-  { id: 'street', title: 'On The Street', short: 'Street', desc: 'Booth & gerai jalanan', icon: MapPinned },
-  { id: 'wheels', title: 'On The Wheels', short: 'Wheels', desc: 'Rider keliling dekatmu', icon: Bike },
+  { id: 'branch', title: 'Zeger Branch', short: 'Branch', desc: 'Outlet Zeger Coffee terdekat', icon: Store },
+  { id: 'street', title: 'On The Street', short: 'Street', desc: 'Booth Zeger Coffee terdekat', icon: MapPinned },
+  { id: 'wheels', title: 'On The Wheels', short: 'Wheels', desc: 'Layanan keliling / Zeger On The Wheels', icon: Bike },
 ];
 
 export function CustomerHome({ customerUser, onNavigate, recentProducts = [], onChooseChannel }: CustomerHomeProps) {
@@ -125,7 +126,7 @@ export function CustomerHome({ customerUser, onNavigate, recentProducts = [], on
           <div className="pointer-events-none absolute -right-10 -top-10 h-56 w-56 rounded-full bg-white/10 blur-2xl" />
           <div className="pointer-events-none absolute inset-x-0 bottom-[86px] flex flex-col items-center px-8 text-center">
             <p className="text-[13px] font-semibold uppercase tracking-[0.3em] text-white/70">Zeger Coffee</p>
-            <p className="mt-1 text-xl font-extrabold leading-tight text-white drop-shadow-sm">
+            <p className="mt-1 text-lg font-bold leading-tight text-white drop-shadow-sm">
               {banners[slide]?.title || 'Ngopi enak, poinnya ikut'}
             </p>
           </div>
@@ -181,7 +182,7 @@ export function CustomerHome({ customerUser, onNavigate, recentProducts = [], on
 
         {/* ---------- Floating points card ---------- */}
         {config.features.loyalty && (
-          <div className="cx-card cx-rise relative -mt-12 mx-4 overflow-hidden rounded-[26px]">
+          <div data-tour="points" className="cx-card cx-rise relative -mt-12 mx-4 overflow-hidden rounded-[26px]">
             <div className="flex items-center justify-between gap-3 p-3.5">
               <div className="flex min-w-0 items-center gap-3">
                 <span className="relative flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-zeger-cream to-white shadow-[inset_0_1px_0_white,0_6px_14px_-8px_hsl(var(--cx-shadow)/0.5)]">
@@ -189,7 +190,7 @@ export function CustomerHome({ customerUser, onNavigate, recentProducts = [], on
                 </span>
                 <div className="min-w-0">
                   <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Zeger Poin</p>
-                  <p className="cx-num truncate text-2xl font-extrabold leading-tight">{points.toLocaleString('id-ID')}</p>
+                  <p className="cx-num truncate text-xl font-bold leading-tight">{points.toLocaleString('id-ID')}</p>
                 </div>
               </div>
               <div className="flex -space-x-2">
@@ -210,7 +211,7 @@ export function CustomerHome({ customerUser, onNavigate, recentProducts = [], on
             </div>
             <button
               onClick={() => onNavigate('loyalty')}
-              className="flex w-full items-center justify-between border-t border-dashed border-[hsl(var(--cx-line))] px-4 py-3 text-left text-sm font-bold transition-colors active:bg-zeger-soft"
+              className="flex w-full items-center justify-between border-t border-dashed border-[hsl(var(--cx-line))] px-4 py-3 text-left text-[13px] font-semibold transition-colors active:bg-zeger-soft"
             >
               Tukarkan poinmu dengan hadiah menarik
               <ChevronRight className="h-[18px] w-[18px] text-zeger" />
@@ -222,6 +223,7 @@ export function CustomerHome({ customerUser, onNavigate, recentProducts = [], on
       {/* ---------- Subscription teaser ---------- */}
       {config.features.subscription && (
         <button
+          data-tour="plan"
           onClick={() => onNavigate('subscription')}
           className="cx-card mx-4 mt-3.5 flex w-[calc(100%-2rem)] items-center gap-3 overflow-hidden rounded-[22px] p-2.5 pr-3 transition-transform active:scale-[0.985]"
         >
@@ -229,7 +231,7 @@ export function CustomerHome({ customerUser, onNavigate, recentProducts = [], on
             <img src={cxArt.crown} alt="" aria-hidden className="cx-art cx-float h-9 w-9 object-contain" loading="lazy" width={640} height={640} />
           </span>
           <span className="flex-1 text-left">
-            <span className="block text-sm font-extrabold">MyZeger Plan</span>
+            <span className="block text-[13px] font-bold">MyZeger Plan</span>
             <span className="block text-xs text-muted-foreground">Berlangganan, jauh lebih untung tiap bulan</span>
           </span>
           <span className="cx-btn cx-btn-ghost px-4 py-1.5 text-xs">Lihat</span>
@@ -239,10 +241,10 @@ export function CustomerHome({ customerUser, onNavigate, recentProducts = [], on
       {/* ---------- Channel + order mode ---------- */}
       {config.sections.order_types && (
         <section className="px-4 pt-6">
-          <h2 className="text-lg font-bold">Hi {firstName}, pesan sekarang?</h2>
+          <h2 className="text-base font-bold tracking-tight">Hi {firstName}, pesan sekarang?</h2>
           <p className="mt-0.5 text-xs text-muted-foreground">Pilih layanan Zeger yang paling dekat denganmu</p>
 
-          <div className="cx-seg mt-3 grid grid-cols-3 gap-1">
+          <div data-tour="channels" className="cx-seg mt-3 grid grid-cols-3 gap-1">
             {CHANNELS.map((c) => (
               <button
                 key={c.id}
@@ -265,7 +267,7 @@ export function CustomerHome({ customerUser, onNavigate, recentProducts = [], on
               className="cx-card cx-ride-track mt-3 flex w-full items-center gap-3 overflow-hidden rounded-[26px] p-4 text-left transition-transform active:scale-[0.985]"
             >
               <span className="flex-1">
-                <span className="block text-xl font-extrabold text-zeger">Cari Rider</span>
+                <span className="block text-lg font-bold text-zeger">Cari Rider</span>
                 <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">
                   Lihat rider Zeger terdekat di peta, datangi langsung atau panggil lewat WhatsApp
                 </span>
@@ -273,12 +275,13 @@ export function CustomerHome({ customerUser, onNavigate, recentProducts = [], on
               <img src={cxArt.scooter} alt="" aria-hidden className="cx-art cx-ride h-20 w-24 shrink-0 object-contain" loading="lazy" width={896} height={752} />
             </button>
           ) : (
-            <div className="mt-3 grid grid-cols-2 gap-3">
+            <div data-tour="modes" className="mt-3 grid grid-cols-2 gap-3">
               <button
                 onClick={() => startOrder('pickup')}
                 className="cx-card cx-stage relative flex min-h-[154px] flex-col overflow-hidden rounded-[26px] p-4 text-left transition-transform active:scale-[0.97]"
               >
-                <span className="relative z-10 block text-lg font-extrabold">Pick Up</span>
+                <img src={cxArt.emblem} alt="" aria-hidden className="absolute right-3 top-3 z-10 h-6 w-6 object-contain drop-shadow" />
+                <span className="relative z-10 block text-base font-extrabold">Pick Up</span>
                 <span className="relative z-10 mt-0.5 block text-xs text-muted-foreground">
                   Ambil di {channel === 'street' ? 'booth' : 'store'} tanpa antre
                 </span>
@@ -296,7 +299,8 @@ export function CustomerHome({ customerUser, onNavigate, recentProducts = [], on
                 onClick={() => startOrder('delivery')}
                 className="cx-card cx-ride-track relative flex min-h-[154px] flex-col overflow-hidden rounded-[26px] bg-gradient-to-br from-zeger-soft to-white p-4 text-left transition-transform active:scale-[0.97]"
               >
-                <span className="relative z-10 block text-lg font-extrabold text-zeger">Delivery</span>
+                <img src={cxArt.emblem} alt="" aria-hidden className="absolute right-3 top-3 z-10 h-6 w-6 object-contain drop-shadow" />
+                <span className="relative z-10 block text-base font-extrabold text-zeger">Delivery</span>
                 <span className="relative z-10 mt-0.5 block text-xs text-muted-foreground">Diantar rider ke lokasimu</span>
                 <img
                   src={cxArt.scooter}
@@ -385,6 +389,7 @@ export function CustomerHome({ customerUser, onNavigate, recentProducts = [], on
         </div>
       </section>
       <div className="h-24" />
+      <CustomerAppTour />
     </div>
   );
 }
