@@ -1,3 +1,4 @@
+import { LegalFooter } from '@/pages/legal/LegalPages';
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
@@ -88,5 +89,6 @@ export default function MemberPortal() {
       {user && <Button variant="outline" onClick={() => supabase.auth.signOut({ scope: 'local' })}><LogOut />Keluar</Button>}
       <footer className="border-t pt-5 text-center text-xs text-muted-foreground">{brand.name} · Powered by Flow F&B</footer>
     </div>
+  <div className="mx-auto max-w-lg px-5"><LegalFooter /></div>
   </main>;
 }

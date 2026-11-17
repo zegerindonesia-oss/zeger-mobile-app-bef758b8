@@ -1,3 +1,4 @@
+import { FAQPage, TermsPage, RefundPolicyPage, ContactPage } from '@/pages/legal/LegalPages';
 import RiderLogin from './pages/RiderLogin';
 import { NativeSplash } from '@/components/NativeSplash';
 import Accounting from "@/pages/accounting/Accounting";
@@ -109,6 +110,10 @@ const App = () => (
             {import.meta.env.DEV && <Route path="/cx-lab" element={<CxLab />} />}
             <Route path="/r/:id" element={<DigitalReceipt />} />
             <Route path="/auth" element={<Auth />} />
+            <Route path="/faq" element={<FAQPage />} />
+            <Route path="/terms" element={<TermsPage />} />
+            <Route path="/refund-policy" element={<RefundPolicyPage />} />
+            <Route path="/kontak" element={<ContactPage />} />
             <Route path="/reset-password" element={<ResetPassword />} />
             <Route path="/landing" element={<FlowLanding />} />
             <Route path="/pitch" element={<FlowPitchDeck />} />
