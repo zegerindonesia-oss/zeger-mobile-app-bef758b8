@@ -504,7 +504,7 @@ export function CustomerAuth({ onAuthSuccess }: CustomerAuthProps) {
       : mode === 'forgot' ? 'Kami bantu pulihkan akunmu'
       : 'Supaya pesananmu sampai dengan tepat';
 
-  const canGoBack = !emailSent && (mode === 'register' || mode === 'forgot' || mode === 'login');
+  const canGoBack = !emailSent && (mode === 'register' || mode === 'forgot' || mode === 'login' || mode === 'phone');
 
   return (
     <div className="cx-app min-h-screen bg-[hsl(var(--cx-canvas))]">
