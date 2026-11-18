@@ -25,7 +25,7 @@ export default function CustomerOrderSuccess({
   const isDelivery = orderType === 'outlet_delivery';
 
   const share = async () => {
-    const text = `Pesanan Zeger ${orderNumber} lagi disiapkan ☕`;
+    const text = `Pesanan Zeger ${orderNumber} sudah terkirim ☕`;
     try {
       if (navigator.share) await navigator.share({ title: 'Zeger Coffee', text });
       else await navigator.clipboard.writeText(text);
@@ -50,9 +50,7 @@ export default function CustomerOrderSuccess({
 
           <h1 className="relative text-2xl font-extrabold tracking-tight">Pesanan berhasil!</h1>
           <p className="relative mt-1.5 text-sm text-white/85">
-            {isDelivery
-              ? 'Pesananmu sedang disiapkan dan akan segera diantar.'
-              : 'Pesananmu sedang disiapkan, tinggal diambil di outlet.'}
+            Pesanan terkirim ke outlet. Pantau konfirmasi kasir dan prosesnya di riwayat pesanan.
           </p>
 
           <div className="relative mt-5 cx-ride-track mx-auto w-full max-w-[16rem]">

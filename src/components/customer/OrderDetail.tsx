@@ -11,6 +11,7 @@ import { format } from "date-fns";
 import { artworkFor, formatRupiah, onArtError } from "@/lib/customer-art";
 import { describeCustomizations } from "@/lib/customer-pricing";
 import { cn } from "@/lib/utils";
+import { PaymentProof } from './PaymentProof';
 
 interface OrderDetailProps {
   orderId: string;
@@ -60,6 +61,7 @@ const statusConfig: Record<string, { label: string; tone: Tone; icon: any }> = {
   confirmed: { label: 'Dikonfirmasi', tone: 'move', icon: CheckCircle },
   in_progress: { label: 'Dalam Pengiriman', tone: 'move', icon: Navigation },
   preparing: { label: 'Sedang Diproses', tone: 'move', icon: Package },
+  ready: { label: 'Siap Diambil', tone: 'move', icon: Store },
   on_delivery: { label: 'Dalam Pengiriman', tone: 'move', icon: Navigation },
   delivered: { label: 'Pesanan Selesai', tone: 'done', icon: CheckCircle },
   completed: { label: 'Selesai', tone: 'done', icon: CheckCircle },
@@ -275,6 +277,10 @@ export const OrderDetail = ({ orderId, userRole, onBack }: OrderDetailProps) => 
         </section>
 
         {/* Items */}
+        {order.payment_method === 'qris_manual' && <div className="space-y-2">
+          <PaymentProof orderId={order.id} />
+          {order.status === 'pending' && <p className="text-xs text-muted-foreground">Bukti terkirim. Menunggu pemeriksaan pembayaran oleh kasir.</p>}
+        </div>}
         <section className="cx-card cx-rise rounded-[26px] p-5">
           <h2 className="mb-3 flex items-center gap-2 text-sm font-extrabold">
             <Package className="h-4 w-4 text-zeger" /> Item pesanan

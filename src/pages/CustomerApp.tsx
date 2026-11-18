@@ -720,8 +720,8 @@ function CustomerAppInner() {
       setActiveView('order-success');
 
       toast({
-        title: "✅ Pembayaran Berhasil!",
-        description: "Pesanan Anda sedang diproses",
+        title: paymentMethod === 'qris_manual' ? 'Bukti bayar terkirim' : '✅ Pembayaran Berhasil!',
+        description: paymentMethod === 'qris_manual' ? 'Kasir akan memeriksa pembayaran lalu menerima pesanan Anda.' : 'Pesanan Anda sedang diproses',
       });
 
     } catch (error) {

@@ -11,6 +11,7 @@ import { describeCustomizations } from '@/lib/customer-pricing';
 import { normalizeImageUrl } from '@/lib/image-url';
 import { cn } from '@/lib/utils';
 import CustomerOrderTracking from './CustomerOrderTracking';
+import { PaymentProof } from './PaymentProof';
 
 export interface ReorderItem {
   product_id: string;
@@ -282,6 +283,7 @@ export function CustomerOrders({ customerUser, onReorder }: CustomerOrdersProps)
 
         {/* actions */}
         <div className="flex flex-wrap gap-2 p-4 pt-3">
+          {order.payment_method === 'qris_manual' && <PaymentProof orderId={order.id} />}
           <button
             onClick={() => setSearchParams({ tab: 'order-detail', id: order.id })}
             className="cx-btn cx-btn-ghost flex-1 justify-between px-4 py-2.5 text-xs"

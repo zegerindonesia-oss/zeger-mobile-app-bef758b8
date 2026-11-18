@@ -6,8 +6,7 @@ import { useToast } from '@/hooks/use-toast';
 import { formatRupiah } from '@/lib/customer-art';
 import { cn } from '@/lib/utils';
 import qrisAsset from '@/assets/qris-zeger-kemiri.jpeg.asset.json';
-
-const ZEGER_WA = '628133180488';
+import { Button } from '@/components/ui/button';
 
 interface CustomerPaymentMethodProps {
   orderId: string;
@@ -43,10 +42,10 @@ export default function CustomerPaymentMethod({
   const [showStatic, setShowStatic] = useState(false);
   const [proof, setProof] = useState<File | null>(null);
   const [sending, setSending] = useState(false);
-  const shortId = orderId.slice(0, 6).toUpperCase();
-  const waText = encodeURIComponent(`Halo Zeger, saya sudah bayar QRIS untuk pesanan #${shortId} sebesar ${formatRupiah(totalAmount)}. Berikut bukti bayarnya.`);
+  const proofInput = useRef<HTMLInputElement>(null);
 
   const confirmPaid = async () => {
+    if (sending || doneRef.current) return;
     if (!proof) { toast({ title: 'Upload bukti bayar dulu', description: 'Lampirkan screenshot pembayaran ya.', variant: 'destructive' }); return; }
     setSending(true);
     const { error } = await supabase.storage.from('payment-proofs').upload(`app-orders/${orderId}.jpg`, proof, { upsert: true, contentType: proof.type || 'image/jpeg' });
@@ -258,14 +257,14 @@ export default function CustomerPaymentMethod({
               <li>2. Masukkan nominal <b>{formatRupiah(totalAmount)}</b> lalu bayar.</li>
               <li>3. Upload screenshot bukti bayar di bawah.</li>
             </ol>
-            <label className="flex cursor-pointer flex-col items-center justify-center gap-1 rounded-[22px] border-2 border-dashed border-[hsl(var(--cx-line))] p-5 text-center text-sm">
-              <input type="file" accept="image/*" className="hidden" onChange={(e) => setProof(e.target.files?.[0] || null)} />
-              {proof ? <><Check className="h-5 w-5 text-zeger" /><span className="font-bold">{proof.name}</span><span className="text-[11px] text-muted-foreground">Ketuk untuk ganti</span></> : <><span className="font-bold">Upload bukti bayar</span><span className="text-[11px] text-muted-foreground">Screenshot dari galeri</span></>}
-            </label>
-            <button onClick={confirmPaid} disabled={sending || !proof} className="cx-btn cx-btn-primary w-full py-4 text-sm">
-              {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Saya Sudah Bayar'}
-            </button>
-            <a href={`https://wa.me/${ZEGER_WA}?text=${waText}`} target="_blank" rel="noreferrer" className="block text-center text-xs font-semibold text-zeger underline">Ada kendala? Kirim bukti via WhatsApp</a>
+            <input ref={proofInput} type="file" accept="image/*" className="hidden" onChange={(e) => setProof(e.target.files?.[0] || null)} />
+            <Button variant="outline" disabled={sending} onClick={() => proofInput.current?.click()} className="h-auto w-full flex-col gap-1 border-2 border-dashed p-5 text-center text-sm">
+              {proof ? <><Check className="h-5 w-5 text-zeger" /><span className="max-w-full break-all whitespace-normal font-bold">{proof.name}</span><span className="text-[11px] text-muted-foreground">Ketuk untuk ganti</span></> : <><span className="font-bold">Upload bukti bayar</span><span className="text-[11px] text-muted-foreground">Screenshot dari galeri</span></>}
+            </Button>
+            <Button onClick={confirmPaid} disabled={sending || !proof} className="cx-btn cx-btn-primary h-auto w-full py-4 text-sm">
+              {sending ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Mengirim bukti…</> : 'Kirim bukti & pesanan'}
+            </Button>
+            <p className="text-center text-xs text-muted-foreground">Menunggu pemeriksaan pembayaran oleh kasir.</p>
           </div>
         </div>
       )}

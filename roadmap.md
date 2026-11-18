@@ -1,4 +1,6 @@
 # Roadmap
+- [x] Pembayaran QRIS tanpa WhatsApp: pop-up otomatis di kasir termasuk pesanan saat POS dibuka, terima/cetak stiker, bukti bayar pada riwayat pelanggan; tiga uji lulus dan alur layar diuji dengan data simulasi.
+- [ ] Uji pembayaran QRIS sampai cetak fisik melalui akun pelanggan/kasir asli — sesi Supabase eksternal dan printer fisik tidak tersedia.
 - [x] Menu Pick Up/Delivery memakai katalog publik terbatas per outlet dan dimuat ulang setelah login/pilih outlet; 14 uji lulus, 121 menu riil tampil di browser desktop/ponsel.
 - [ ] Uji Pick Up/Delivery setelah login pelanggan asli — sesi pengujian Supabase eksternal tidak tersedia.
 - [x] Perbesar ikon member iPhone; pemasangan baru membuka /customer-app, bukan FlowF&B. Enam uji lulus, ikon termuat, layar pembuka → login diuji di browser; pemasangan iPhone fisik belum diuji.
