@@ -5766,6 +5766,7 @@ export type Database = {
         | { Args: { table_name: string }; Returns: string }
       enablelongtransactions: { Args: never; Returns: string }
       ensure_phone_customer: { Args: { _name?: string }; Returns: string }
+      ensure_pin_customer: { Args: { _name?: string }; Returns: string }
       ensure_portal_phone_customer: {
         Args: { _name?: string; _slug: string }
         Returns: string
