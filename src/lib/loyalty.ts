@@ -67,6 +67,7 @@ export const CHANNEL_LABELS: Record<string, string> = {
   pos: "Outlet / Kasir",
   app: "App Customer",
   order: "App Customer",
+  customer_app_order: "App Customer",
   redeem: "Tukar Poin",
   expiry: "Poin Hangus",
 };

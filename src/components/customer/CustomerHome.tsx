@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bell, ChevronRight, Store, MapPinned, Bike, Share2, Crown, Gift,
-  MessageCircle, ShieldCheck, BadgeCheck, Search, X, Check,
+  MessageCircle, ShieldCheck, BadgeCheck, QrCode, X, Check,
 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useCustomerAppConfig } from '@/hooks/useCustomerAppConfig';
@@ -10,6 +10,8 @@ import { artworkFor, cxArt, formatRupiah, onArtError } from '@/lib/customer-art'
 import zegerPromo from '@/assets/flow/zeger-promo.png.asset.json';
 import { cn } from '@/lib/utils';
 import { CustomerAppTour } from './CustomerAppTour';
+import { MemberQrSheet } from './MemberQrSheet';
+import { CustomerPromoPopup } from './CustomerPromoPopup';
 
 export type CustomerChannel = 'branch' | 'street' | 'wheels';
 export type CustomerOrderMode = 'pickup' | 'delivery';
@@ -37,6 +39,7 @@ export function CustomerHome({ customerUser, onNavigate, recentProducts = [], on
   const [slide, setSlide] = useState(0);
   const [channel, setChannel] = useState<CustomerChannel>('branch');
   const [unread, setUnread] = useState(0);
+  const [qrOpen, setQrOpen] = useState(false);
   const touchX = useRef<number | null>(null);
 
   useEffect(() => {
@@ -125,8 +128,7 @@ export function CustomerHome({ customerUser, onNavigate, recentProducts = [], on
           <div className="absolute inset-0 bg-gradient-to-br from-zeger-dark via-zeger to-zeger-dark" />
           <div className="pointer-events-none absolute -right-10 -top-10 h-56 w-56 rounded-full bg-white/10 blur-2xl" />
           <div className="pointer-events-none absolute inset-x-0 bottom-[86px] flex flex-col items-center px-8 text-center">
-            <p className="text-[13px] font-semibold uppercase tracking-[0.3em] text-white/70">Zeger Coffee</p>
-            <p className="mt-1 text-lg font-bold leading-tight text-white drop-shadow-sm">
+                        <p className="mt-1 text-lg font-bold leading-tight text-white drop-shadow-sm">
               {banners[slide]?.title || 'Ngopi enak, poinnya ikut'}
             </p>
           </div>
@@ -142,12 +144,10 @@ export function CustomerHome({ customerUser, onNavigate, recentProducts = [], on
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[hsl(var(--cx-shadow)/0.45)] via-transparent to-[hsl(var(--cx-shadow)/0.55)]" />
 
           <div className="absolute inset-x-0 top-0 flex items-start justify-between p-4 pt-safe">
-            <div className="cx-card-glass rounded-full px-3.5 py-1.5">
-              <p className="text-[11px] font-bold tracking-[0.18em] text-zeger">ZEGER COFFEE</p>
-            </div>
+            <span />
             <div className="flex gap-2">
-            <button onClick={() => startOrder('pickup')} aria-label="Cari menu" className="cx-icon-btn h-11 w-11">
-              <Search className="h-[18px] w-[18px]" />
+            <button onClick={() => setQrOpen(true)} aria-label="QR Member" className="cx-icon-btn h-11 w-11">
+              <QrCode className="h-[18px] w-[18px]" />
             </button>
             {config.features.notifications && (
               <button
@@ -180,7 +180,9 @@ export function CustomerHome({ customerUser, onNavigate, recentProducts = [], on
           )}
         </div>
 
-        {/* ---------- Floating points card ---------- */}
+        <MemberQrSheet open={qrOpen} onClose={() => setQrOpen(false)} customerUser={customerUser} />
+      <CustomerPromoPopup />
+      {/* ---------- Floating points card ---------- */}
         {config.features.loyalty && (
           <div data-tour="points" className="cx-card cx-rise relative -mt-12 mx-4 overflow-hidden rounded-[26px]">
             <div className="flex items-center justify-between gap-3 p-3.5">

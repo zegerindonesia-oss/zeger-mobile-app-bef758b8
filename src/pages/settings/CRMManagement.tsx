@@ -19,6 +19,7 @@ import { segmentOf, SEGMENT_LABEL, daysToBirthday, waPhone, type Segment } from 
 import { BlastDialog } from "@/components/crm/BlastDialog";
 import { PointsHistoryList } from "@/components/loyalty/PointsHistoryList";
 import { ThankYouSettings } from '@/components/crm/ThankYouSettings';
+import { PushBroadcast } from '@/components/crm/PushBroadcast';
 import { ThankYouDialog } from '@/components/crm/ThankYouDialog';
 import { thankYouMessage, type MessageContext } from '@/lib/member-marketing';
 
@@ -216,6 +217,7 @@ export default function CRMManagement() {
           {birthdays.map(({ r, d }) => <div key={r.id} className="border-b py-3 flex flex-wrap justify-between gap-3"><div><p className="font-medium">{r.name}</p><p className="text-xs text-muted-foreground">{d === 0 ? 'Hari ini' : `${d} hari lagi`} · {r.branch_name || 'Tanpa cabang'} · {r.phone || 'Tanpa nomor HP'}</p></div><Button variant="outline" disabled={!r.phone} onClick={() => sendBirthday(r)}><MessageCircle className="w-4 h-4 mr-2" />Buka WhatsApp</Button></div>)}
         </TabsContent>
         <TabsContent value="campaigns" className="space-y-4">
+          <PushBroadcast />
           <ThankYouSettings />
           <h2 className="text-lg font-semibold">Kampanye WhatsApp & Email</h2>
           <div className="flex flex-wrap items-center gap-3"><Select value={seg} onValueChange={v => setSeg(v as Segment | 'all')}><SelectTrigger className="w-56"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Semua Segmen</SelectItem>{(Object.keys(SEGMENT_LABEL) as Segment[]).map(s => <SelectItem value={s} key={s}>{SEGMENT_LABEL[s]}</SelectItem>)}</SelectContent></Select><Badge variant="secondary">{filtered.length} pelanggan</Badge><Button disabled={!filtered.length} onClick={() => setBlastOpen(true)}><MessageCircle className="w-4 h-4 mr-2" />Susun Pesan</Button><Button variant="outline" disabled={!filtered.length} onClick={exportXlsx}><Download className="w-4 h-4 mr-2" />Export Audiens</Button></div>

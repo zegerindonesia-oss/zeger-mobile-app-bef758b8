@@ -729,8 +729,10 @@ export type Database = {
           created_at: string
           created_by: string | null
           id: string
+          image_url: string | null
           link: string | null
           read_at: string | null
+          show_popup: boolean
           title: string
           user_id: string | null
         }
@@ -739,8 +741,10 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           id?: string
+          image_url?: string | null
           link?: string | null
           read_at?: string | null
+          show_popup?: boolean
           title: string
           user_id?: string | null
         }
@@ -749,8 +753,10 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           id?: string
+          image_url?: string | null
           link?: string | null
           read_at?: string | null
+          show_popup?: boolean
           title?: string
           user_id?: string | null
         }

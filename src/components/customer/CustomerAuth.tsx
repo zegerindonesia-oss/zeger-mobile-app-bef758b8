@@ -653,9 +653,9 @@ export function CustomerAuth({ onAuthSuccess }: CustomerAuthProps) {
           </div>
 
           <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-8 flex items-end justify-center">
-            <img src={cupMatcha} alt="" className="cx-art h-28 w-auto -mr-5" />
-            <img src={cupAren} alt="" className="cx-art cx-float relative z-10 h-36 w-auto" />
-            <img src={cupPeach} alt="" className="cx-art h-28 w-auto -ml-5" />
+            <img src={cupMatcha} alt="" className="h-28 w-auto -mr-5 drop-shadow-[0_14px_14px_rgba(0,0,0,0.35)]" />
+            <img src={cupAren} alt="" className="relative z-10 h-36 w-auto drop-shadow-[0_18px_18px_rgba(0,0,0,0.4)]" />
+            <img src={cupPeach} alt="" className="h-28 w-auto -ml-5 drop-shadow-[0_14px_14px_rgba(0,0,0,0.35)]" />
           </div>
         </header>
 
