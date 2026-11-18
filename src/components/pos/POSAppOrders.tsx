@@ -88,10 +88,16 @@ export const POSAppOrders = ({ branchId, printSettings }: { branchId: string | n
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <div className="font-bold">{o.customer_name || 'Pelanggan'} <span className="font-mono text-xs text-muted-foreground">#{o.id.slice(0, 6).toUpperCase()}</span></div>
-                      <div className="text-xs text-muted-foreground">{o.order_type === 'outlet_delivery' ? 'Delivery' : 'Pick Up'} · {new Date(o.created_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })} · {o.payment_method === 'mayar' ? 'Lunas (Online)' : o.payment_method}</div>
+                      <div className="text-xs text-muted-foreground">{o.order_type === 'outlet_delivery' ? 'Delivery' : 'Pick Up'} · {new Date(o.created_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })} · {o.payment_method === 'mayar' ? 'Lunas (Online)' : o.payment_method === 'qris_manual' ? 'QRIS – cek bukti' : o.payment_method}</div>
                     </div>
                     <span className="text-xs font-semibold rounded-full bg-primary/10 text-primary px-2 py-1">{s.label}</span>
                   </div>
+                  {o.payment_method === 'qris_manual' && (
+                    <a href={supabase.storage.from('payment-proofs').getPublicUrl(`app-orders/${o.id}.jpg`).data.publicUrl} target="_blank" rel="noreferrer" className="mt-2 block">
+                      <img src={supabase.storage.from('payment-proofs').getPublicUrl(`app-orders/${o.id}.jpg`).data.publicUrl} alt="Bukti bayar" className="max-h-48 w-full rounded-xl border object-contain bg-muted" />
+                      <span className="text-xs font-semibold text-primary">Bukti bayar QRIS – cocokkan dengan mutasi bank sebelum terima</span>
+                    </a>
+                  )}
                   <ul className="mt-2 space-y-1 text-sm">
                     {o.items.map((i, k) => (
                       <li key={k}><b>{i.qty}×</b> {i.name}{describeCustomizations(i.options) && <div className="text-xs text-muted-foreground pl-5">{describeCustomizations(i.options)}</div>}</li>

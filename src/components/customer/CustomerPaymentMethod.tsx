@@ -5,6 +5,9 @@ import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { formatRupiah } from '@/lib/customer-art';
 import { cn } from '@/lib/utils';
+import qrisAsset from '@/assets/qris-zeger-kemiri.jpeg.asset.json';
+
+const ZEGER_WA = '628133180488';
 
 interface CustomerPaymentMethodProps {
   orderId: string;
@@ -37,6 +40,21 @@ export default function CustomerPaymentMethod({
   const doneRef = useRef(false);
   const [payUrl, setPayUrl] = useState('');
   const [payId, setPayId] = useState('');
+  const [showStatic, setShowStatic] = useState(false);
+  const [proof, setProof] = useState<File | null>(null);
+  const [sending, setSending] = useState(false);
+  const shortId = orderId.slice(0, 6).toUpperCase();
+  const waText = encodeURIComponent(`Halo Zeger, saya sudah bayar QRIS untuk pesanan #${shortId} sebesar ${formatRupiah(totalAmount)}. Berikut bukti bayarnya.`);
+
+  const confirmPaid = async () => {
+    if (!proof) { toast({ title: 'Upload bukti bayar dulu', description: 'Lampirkan screenshot pembayaran ya.', variant: 'destructive' }); return; }
+    setSending(true);
+    const { error } = await supabase.storage.from('payment-proofs').upload(`app-orders/${orderId}.jpg`, proof, { upsert: true, contentType: proof.type || 'image/jpeg' });
+    if (error) { setSending(false); toast({ title: 'Upload gagal', description: error.message, variant: 'destructive' }); return; }
+    doneRef.current = true;
+    setShowStatic(false);
+    onSuccess('qris_manual');
+  };
 
   // While the in-app checkout is open, confirm payment server-side and continue automatically.
   useEffect(() => {
@@ -105,7 +123,8 @@ export default function CustomerPaymentMethod({
       return;
     }
 
-    if (selectedMethod === 'QRIS') {
+    if (selectedMethod === 'QRIS') { setShowStatic(true); return; }
+    if (selectedMethod === 'MAYAR') {
       // Mayar hosted checkout: QRIS, e-wallet & VA; paid status confirmed server-side via webhook.
       setLoading(true);
       const { data, error } = await supabase.functions.invoke('mayar-payment', {
@@ -189,8 +208,8 @@ export default function CustomerPaymentMethod({
                 <QrCode className="h-5 w-5" />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block text-sm font-bold">Bayar Online (QRIS / E-Wallet / VA)</span>
-                <span className="block text-[11px] opacity-70">Semua e-wallet & mobile banking</span>
+                <span className="block text-sm font-bold">Scan QRIS Zeger</span>
+                <span className="block text-[11px] opacity-70">BCA, Livin, GoPay, OVO, ShopeePay, dll. Tanpa biaya tambahan</span>
               </span>
               <span className={cn(
                 'flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 transition',
@@ -219,6 +238,37 @@ export default function CustomerPaymentMethod({
           </button>
         </footer>
       </div>
+
+      {showStatic && (
+        <div className="fixed inset-0 z-[70] flex flex-col overflow-y-auto bg-background">
+          <div className="cx-bar sticky top-0 z-10 flex items-center gap-3 px-4 py-3">
+            <button onClick={() => setShowStatic(false)} aria-label="Tutup" className="cx-icon-btn h-9 w-9"><X className="h-4 w-4" /></button>
+            <p className="flex-1 text-sm font-extrabold">Bayar dengan QRIS</p>
+          </div>
+          <div className="mx-auto w-full max-w-md space-y-4 p-5 pb-[calc(env(safe-area-inset-bottom)+24px)]">
+            <div className="rounded-[22px] bg-[hsl(var(--cx-rail))] p-4 text-center">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Transfer tepat</p>
+              <p className="cx-num mt-1 text-3xl font-extrabold text-zeger">{formatRupiah(totalAmount)}</p>
+              <button onClick={() => { navigator.clipboard?.writeText(String(Math.round(totalAmount))); toast({ title: 'Nominal disalin' }); }} className="cx-btn cx-btn-ghost mt-2 px-4 py-1.5 text-xs">Salin nominal</button>
+            </div>
+            <img src={qrisAsset.url} alt="QRIS Zeger Coffee" className="w-full rounded-[22px] border" />
+            <a href={qrisAsset.url} download="QRIS-Zeger.jpeg" className="cx-btn cx-btn-ghost w-full py-3 text-sm">Simpan gambar QR</a>
+            <ol className="space-y-1.5 text-xs text-muted-foreground">
+              <li>1. Scan / pilih gambar QR dari galeri di aplikasi bank atau e-wallet.</li>
+              <li>2. Masukkan nominal <b>{formatRupiah(totalAmount)}</b> lalu bayar.</li>
+              <li>3. Upload screenshot bukti bayar di bawah.</li>
+            </ol>
+            <label className="flex cursor-pointer flex-col items-center justify-center gap-1 rounded-[22px] border-2 border-dashed border-[hsl(var(--cx-line))] p-5 text-center text-sm">
+              <input type="file" accept="image/*" className="hidden" onChange={(e) => setProof(e.target.files?.[0] || null)} />
+              {proof ? <><Check className="h-5 w-5 text-zeger" /><span className="font-bold">{proof.name}</span><span className="text-[11px] text-muted-foreground">Ketuk untuk ganti</span></> : <><span className="font-bold">Upload bukti bayar</span><span className="text-[11px] text-muted-foreground">Screenshot dari galeri</span></>}
+            </label>
+            <button onClick={confirmPaid} disabled={sending || !proof} className="cx-btn cx-btn-primary w-full py-4 text-sm">
+              {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Saya Sudah Bayar'}
+            </button>
+            <a href={`https://wa.me/${ZEGER_WA}?text=${waText}`} target="_blank" rel="noreferrer" className="block text-center text-xs font-semibold text-zeger underline">Ada kendala? Kirim bukti via WhatsApp</a>
+          </div>
+        </div>
+      )}
 
       {payUrl && (
         <div className="fixed inset-0 z-[70] flex flex-col bg-background">
