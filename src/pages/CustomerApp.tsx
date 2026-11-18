@@ -385,12 +385,16 @@ function CustomerAppInner() {
   };
 
   const fetchCustomerProfile = async () => {
+    if (!user?.id) return;
     try {
-      const { data, error } = await supabase
-        .from('customer_users')
-        .select('*')
-        .eq('user_id', user?.id)
-        .single();
+      const load = () => supabase.from('customer_users').select('*').eq('user_id', user?.id).maybeSingle();
+      let { data, error }: any = await load();
+      // PIN sign-ups create their member row right after sign-in; link and retry once.
+      if ((!data || error) && user?.email?.endsWith('@member.zegercoffee.com')) {
+        await supabase.rpc('ensure_pin_customer' as any, { _name: 'Member' });
+        ({ data, error } = await load());
+      }
+      if (!error && !data) error = { code: 'PGRST116' };
 
       if (error && error.code === 'PGRST116') {
         // No profile exists, user needs to complete registration

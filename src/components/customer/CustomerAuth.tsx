@@ -6,7 +6,12 @@ import { cxArt } from '@/lib/customer-art';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { normalizeCustomerPhone } from '@/lib/customer-entry';
-import { PinPad } from './PinPad';
+import { PinInput } from './PinInput';
+import { BUSINESS } from '@/pages/legal/BusinessInfo';
+import emblemImg from '@/assets/customer/zeger-emblem.png';
+import cupAren from '@/assets/customer/cup-aren.png';
+import cupMatcha from '@/assets/customer/cup-matcha.png';
+import cupPeach from '@/assets/customer/cup-peach.png';
 import { passwordResetRedirectUrl } from '@/lib/password-recovery';
 import {
   Eye, EyeOff, Mail, Lock, User, Phone, MapPin, ArrowLeft, Loader2,
@@ -17,7 +22,27 @@ interface CustomerAuthProps {
   onAuthSuccess: () => void;
 }
 
-type AuthMode = 'phone' | 'pin' | 'set-pin' | 'otp' | 'login' | 'register' | 'complete-profile' | 'forgot';
+type AuthMode = 'phone' | 'pin' | 'pin-register' | 'set-pin' | 'otp' | 'login' | 'register' | 'complete-profile' | 'forgot';
+
+const COUNTRIES = [
+  { code: '62', flag: '🇮🇩', name: 'Indonesia' },
+  { code: '60', flag: '🇲🇾', name: 'Malaysia' },
+  { code: '65', flag: '🇸🇬', name: 'Singapore' },
+  { code: '66', flag: '🇹🇭', name: 'Thailand' },
+  { code: '63', flag: '🇵🇭', name: 'Philippines' },
+  { code: '84', flag: '🇻🇳', name: 'Vietnam' },
+  { code: '61', flag: '🇦🇺', name: 'Australia' },
+];
+/** Phone digits in international form (e.g. 6281234567890) or null. */
+export function intlPhoneDigits(country: string, local: string): string | null {
+  let d = local.replace(/\D/g, '');
+  if (d.startsWith(country)) d = d.slice(country.length);
+  d = d.replace(/^0+/, '');
+  if (d.length < 7 || d.length > 12) return null;
+  if (country === '62' && !d.startsWith('8')) return null;
+  return country + d;
+}
+const pinEmail = (digits: string) => `${digits}@member.zegercoffee.com`;
 
 const PERKS = [
   { icon: Coffee, label: 'Pesan di semua kanal Zeger' },
@@ -114,18 +139,66 @@ export function CustomerAuth({ onAuthSuccess }: CustomerAuthProps) {
     finally { setLoading(false); }
   };
 
+  const [country, setCountry] = useState('62');
+  const [pin2, setPin2] = useState('');
+  const linkMember = async () => {
+    const { error } = await supabase.rpc('ensure_pin_customer' as any, { _name: 'Member' });
+    if (error) { await supabase.auth.signOut(); throw error; }
+  };
   const loginWithPin = async (e?: React.FormEvent) => {
     e?.preventDefault();
-    const phone = normalizeCustomerPhone(formData.phone);
-    if (!phone || pin.length !== 6) { toast({ title: 'Lengkapi nomor HP & 6 digit PIN', variant: 'destructive' }); return; }
+    const digits = intlPhoneDigits(country, formData.phone);
+    if (!digits || pin.length !== 6) { toast({ title: 'Lengkapi nomor HP & 6 digit PIN', variant: 'destructive' }); return; }
     setLoading(true);
     try {
-      const { error } = await supabase.auth.signInWithPassword({ phone, password: pin });
-      if (error) throw error;
+      const r = await supabase.auth.signInWithPassword({ email: pinEmail(digits), password: pin });
+      if (r.error) {
+        // Older accounts created via SMS OTP sign in with their verified phone.
+        const legacy = await supabase.auth.signInWithPassword({ phone: `+${digits}`, password: pin });
+        if (legacy.error) throw r.error;
+      } else await linkMember();
       onAuthSuccess();
-    } catch { toast({ title: 'Nomor HP atau PIN salah', description: 'Belum punya PIN? Masuk dengan kode OTP lalu buat PIN.', variant: 'destructive' }); setPin(''); }
-    finally { setLoading(false); }
+    } catch (err: any) {
+      const wrong = /invalid login/i.test(err?.message || '');
+      toast({ title: wrong ? 'Nomor HP atau PIN salah' : 'Belum bisa masuk', description: wrong ? 'Belum punya akun? Tekan "Daftar sekarang".' : err.message, variant: 'destructive' });
+      setPin('');
+    } finally { setLoading(false); }
   };
+  const registerWithPin = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    const digits = intlPhoneDigits(country, formData.phone);
+    if (!digits) { toast({ title: 'Nomor HP tidak valid', variant: 'destructive' }); return; }
+    if (pin.length !== 6 || pin !== pin2) { toast({ title: 'PIN harus 6 digit dan sama', variant: 'destructive' }); return; }
+    setLoading(true);
+    try {
+      const { data, error } = await supabase.auth.signUp({ email: pinEmail(digits), password: pin, options: { data: { phone: digits, pin_set: true } } });
+      if (error) throw error;
+      if (!data.session) throw new Error('Akun dibuat, silakan masuk.');
+      await linkMember();
+      toast({ title: 'Selamat datang di Zeger!', description: 'Lengkapi profilmu nanti di menu Akun.' });
+      onAuthSuccess();
+    } catch (err: any) {
+      toast({ title: 'Gagal mendaftar', description: /already|registered/i.test(err?.message || '') ? 'Nomor ini sudah terdaftar. Silakan masuk.' : err.message, variant: 'destructive' });
+    } finally { setLoading(false); }
+  };
+  const forgotPinUrl = () => {
+    const d = intlPhoneDigits(country, formData.phone);
+    return `https://wa.me/${BUSINESS.wa}?text=${encodeURIComponent(`Halo Zeger Care, saya lupa PIN akun member${d ? ` dengan nomor +${d}` : ''}. Mohon bantu reset PIN.`)}`;
+  };
+  const phoneRow = (
+    <div className="space-y-1.5">
+      <label htmlFor="pin-phone" className="block pl-1 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Nomor HP</label>
+      <div className="flex gap-2">
+        <select aria-label="Kode negara" value={country} onChange={e => setCountry(e.target.value)}
+          className="h-12 rounded-2xl border border-[hsl(var(--cx-line))] bg-white px-2 text-sm font-semibold outline-none focus:border-zeger">
+          {COUNTRIES.map(c => <option key={c.code} value={c.code}>{c.flag} +{c.code}</option>)}
+        </select>
+        <input id="pin-phone" type="tel" inputMode="tel" autoComplete="tel-national" placeholder="812xxxxxxx" value={formData.phone}
+          onChange={e => handleInputChange('phone', e.target.value)} required
+          className="h-12 min-w-0 flex-1 rounded-2xl border border-[hsl(var(--cx-line))] bg-white px-4 text-sm font-semibold outline-none focus:border-zeger" />
+      </div>
+    </div>
+  );
   const savePin = async () => {
     if (pin.length !== 6) return;
     setLoading(true);
@@ -136,17 +209,31 @@ export function CustomerAuth({ onAuthSuccess }: CustomerAuthProps) {
   };
   const renderPin = () => (
     <form onSubmit={loginWithPin} className="space-y-4">
-      <Field id="pin-phone" label="Nomor HP" icon={Phone} type="tel" autoComplete="tel" inputMode="tel" placeholder="08xxxxxxxxxx" value={formData.phone} onChange={e => handleInputChange('phone', e.target.value)} required />
+      {phoneRow}
       <p className="pl-1 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">PIN (6 digit)</p>
-      <PinPad value={pin} onChange={setPin} />
+      <PinInput value={pin} onChange={setPin} />
       <Button type="submit" disabled={loading || pin.length !== 6} className="cx-btn cx-btn-primary h-12 w-full">{loading ? 'Masuk…' : 'Masuk'}</Button>
-      <Button type="button" variant="link" className="w-full" onClick={() => setMode('phone')}>Belum punya PIN / Lupa PIN? Masuk dengan OTP</Button>
+      <a href={forgotPinUrl()} target="_blank" rel="noreferrer" className="block text-center text-xs font-bold text-zeger">Lupa PIN?</a>
+      <p className="text-center text-xs text-muted-foreground">Belum punya akun?{' '}
+        <button type="button" onClick={() => { setPin(''); setPin2(''); setMode('pin-register'); }} className="font-bold text-zeger">Daftar sekarang</button></p>
+    </form>
+  );
+  const renderPinRegister = () => (
+    <form onSubmit={registerWithPin} className="space-y-4">
+      {phoneRow}
+      <p className="pl-1 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Buat PIN (6 digit)</p>
+      <PinInput value={pin} onChange={setPin} />
+      <p className="pl-1 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Ulangi PIN</p>
+      <PinInput value={pin2} onChange={setPin2} />
+      <Button type="submit" disabled={loading || pin.length !== 6 || pin2.length !== 6} className="cx-btn cx-btn-primary h-12 w-full">{loading ? 'Mendaftarkan…' : 'Daftar & Masuk'}</Button>
+      <p className="text-center text-xs text-muted-foreground">Sudah punya akun?{' '}
+        <button type="button" onClick={() => { setPin(''); setMode('pin'); }} className="font-bold text-zeger">Masuk</button></p>
     </form>
   );
   const renderSetPin = () => (
     <div className="space-y-4">
       <p className="text-center text-sm text-muted-foreground">Buat 6 digit PIN untuk masuk berikutnya</p>
-      <PinPad value={pin} onChange={setPin} />
+      <PinInput value={pin} onChange={setPin} autoFocus />
       <Button type="button" onClick={savePin} disabled={loading || pin.length !== 6} className="cx-btn cx-btn-primary h-12 w-full">{loading ? 'Menyimpan…' : 'Simpan PIN'}</Button>
     </div>
   );
@@ -488,7 +575,7 @@ export function CustomerAuth({ onAuthSuccess }: CustomerAuthProps) {
 
   const heading =
     emailSent ? 'Verifikasi email'
-      : mode === 'pin' ? 'Masuk ke Zeger' : mode === 'set-pin' ? 'Buat PIN Zeger' : mode === 'phone' ? 'Masuk dengan OTP'
+      : mode === 'pin' ? 'Masuk ke Zeger' : mode === 'pin-register' ? 'Daftar Member' : mode === 'set-pin' ? 'Buat PIN Zeger' : mode === 'phone' ? 'Masuk dengan OTP'
       : mode === 'otp' ? 'Verifikasi nomor HP'
       : mode === 'login' ? 'Selamat datang kembali'
       : mode === 'register' ? 'Gabung Zeger'
@@ -497,14 +584,14 @@ export function CustomerAuth({ onAuthSuccess }: CustomerAuthProps) {
 
   const subheading =
     emailSent ? 'Satu langkah lagi'
-      : mode === 'pin' ? 'Masukkan nomor HP dan PIN kamu' : mode === 'set-pin' ? 'PIN dipakai setiap kali masuk' : mode === 'phone' ? 'Nomor HP kamu, satu langkah untuk masuk'
+      : mode === 'pin' ? 'Masukkan nomor HP dan PIN kamu' : mode === 'pin-register' ? 'Cukup nomor HP & PIN, selesai' : mode === 'set-pin' ? 'PIN dipakai setiap kali masuk' : mode === 'phone' ? 'Nomor HP kamu, satu langkah untuk masuk'
       : mode === 'otp' ? 'Masukkan kode dari SMS'
       : mode === 'login' ? 'Masuk untuk pesan & kumpulkan poin'
       : mode === 'register' ? 'Buat akun dalam satu menit'
       : mode === 'forgot' ? 'Kami bantu pulihkan akunmu'
       : 'Supaya pesananmu sampai dengan tepat';
 
-  const canGoBack = !emailSent && (mode === 'register' || mode === 'forgot' || mode === 'login' || mode === 'phone');
+  const canGoBack = !emailSent && (mode === 'register' || mode === 'pin-register' || mode === 'forgot' || mode === 'login' || mode === 'phone');
 
   return (
     <div className="cx-app min-h-screen bg-[hsl(var(--cx-canvas))]">
@@ -526,20 +613,19 @@ export function CustomerAuth({ onAuthSuccess }: CustomerAuthProps) {
 
           <div className="relative flex items-center gap-4">
             <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-3xl bg-white shadow-[0_12px_24px_-10px_rgba(0,0,0,.5)]">
-              <ZegerLogo size="sm" className="w-11" />
+              <img src={emblemImg} alt="Zeger Coffee" className="h-11 w-11 object-contain" />
             </div>
-            <div className="min-w-0">
+            <div className="min-w-0 pr-24">
               <h1 className="cx-display text-2xl font-extrabold leading-tight">{heading}</h1>
               <p className="mt-0.5 text-xs text-white/85">{subheading}</p>
             </div>
           </div>
 
-          <img
-            src={cxArt.cupIced}
-            alt=""
-            aria-hidden
-            className="cx-art cx-float pointer-events-none absolute -bottom-2 right-3 h-28 w-28 opacity-95"
-          />
+          <div aria-hidden className="pointer-events-none absolute -bottom-2 right-1 flex items-end opacity-90">
+            <img src={cupMatcha} alt="" className="cx-art h-14 w-auto -mr-3 opacity-95" />
+            <img src={cupAren} alt="" className="cx-art cx-float relative z-10 h-20 w-auto" />
+            <img src={cupPeach} alt="" className="cx-art h-14 w-auto -ml-3 opacity-95" />
+          </div>
         </header>
 
         {/* Form card */}
@@ -548,6 +634,7 @@ export function CustomerAuth({ onAuthSuccess }: CustomerAuthProps) {
             {emailSent ? renderEmailSent() : (
               <>
                 {mode === 'pin' && renderPin()}
+                {mode === 'pin-register' && renderPinRegister()}
                 {mode === 'set-pin' && renderSetPin()}
                 {mode === 'phone' && renderPhone()}
                 {mode === 'otp' && renderOtp()}

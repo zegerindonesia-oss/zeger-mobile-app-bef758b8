@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { ArrowLeft, Check, ChevronRight, Wallet, CreditCard, Search, Loader2 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
-import { PinPad } from './PinPad';
+import { PinInput } from './PinInput';
 import { getLang, setLang, type CxLang } from '@/lib/customer-lang';
 
 export type AccountScreen = 'settings' | 'payment' | 'help' | null;
@@ -75,7 +75,7 @@ export function CustomerAccountSettings({ screen, onClose, customerUser, waNumbe
     <div className="space-y-6 p-5 text-center">
       <div><h2 className="text-lg font-bold text-zeger">{pinStep === 'new' ? 'BUAT PIN BARU' : 'KONFIRMASI PIN'}</h2>
         <p className="text-sm text-muted-foreground">{pinStep === 'new' ? 'Masukkan 6 digit PIN untuk masuk aplikasi' : 'Masukkan ulang PIN kamu'}</p></div>
-      {saving ? <Loader2 className="mx-auto h-8 w-8 animate-spin text-zeger" /> : <PinPad value={pin} onChange={onPin} />}
+      {saving ? <Loader2 className="mx-auto h-8 w-8 animate-spin text-zeger" /> : <PinInput value={pin} onChange={onPin} autoFocus />}
     </div>); }
   if (screen === 'settings' && sub === 'notif') { title = 'Atur Notifikasi'; body = (<>
     <div className="px-5 py-4"><h2 className="font-bold text-zeger">Tempat Notifikasi Dikirimkan</h2><p className="text-sm text-muted-foreground">Atur tempat kamu menerima info terkini dari Zeger.</p></div>
