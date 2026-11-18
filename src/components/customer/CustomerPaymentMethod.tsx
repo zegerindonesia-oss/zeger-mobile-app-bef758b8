@@ -1,3 +1,4 @@
+import { compressImage } from '@/lib/compress-image';
 import { useEffect, useRef, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { ArrowLeft, Check, Loader2, QrCode, ShieldCheck, Wallet, X } from 'lucide-react';
@@ -65,7 +66,8 @@ export default function CustomerPaymentMethod({
     if (sending || doneRef.current) return;
     if (!proof) { toast({ title: 'Upload bukti bayar dulu', description: 'Lampirkan screenshot pembayaran ya.', variant: 'destructive' }); return; }
     setSending(true);
-    const { error } = await supabase.storage.from('payment-proofs').upload(`app-orders/${orderId}.jpg`, proof, { upsert: true, contentType: proof.type || 'image/jpeg' });
+    const small = await compressImage(proof).catch(() => proof);
+    const { error } = await supabase.storage.from('payment-proofs').upload(`app-orders/${orderId}.jpg`, small, { upsert: true, contentType: 'image/jpeg' });
     if (error) { setSending(false); toast({ title: 'Upload gagal', description: error.message, variant: 'destructive' }); return; }
     const { error: submitError } = await supabase.rpc('submit_customer_qris_proof', { _order: orderId });
     if (submitError) { setSending(false); toast({ title: 'Pesanan belum terkirim', description: submitError.message, variant: 'destructive' }); return; }

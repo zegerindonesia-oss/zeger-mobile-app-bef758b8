@@ -5,10 +5,12 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { supabase } from '@/integrations/supabase/client';
 
 /** Same persisted proof used by cashier review and customer order history. */
-export function PaymentProof({ orderId }: { orderId: string }) {
+export function PaymentProof({ orderId, inline }: { orderId: string; inline?: boolean }) {
   const [open, setOpen] = useState(false);
   const [failed, setFailed] = useState(false);
   const url = supabase.storage.from('payment-proofs').getPublicUrl(`app-orders/${orderId}.jpg`).data.publicUrl;
+  if (inline) return failed ? <p className="text-sm text-destructive p-4">Bukti belum dapat dimuat.</p> :
+    <a href={url} target="_blank" rel="noreferrer" className="block w-full"><img src={url} alt="Bukti bayar QRIS" className="max-h-[65dvh] w-full object-contain" onError={() => setFailed(true)} /></a>;
   return (
     <>
       <Button variant="outline" size="sm" onClick={() => { setFailed(false); setOpen(true); }}>

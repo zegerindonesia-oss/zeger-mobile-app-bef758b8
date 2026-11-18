@@ -1036,3 +1036,9 @@ button[class*="bg-red-"]:not(:disabled):active { transform: translateY(1px); }
   html, body { margin: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .pitch-glass, .pitch-pill { backdrop-filter: none; -webkit-backdrop-filter: none; }
 }
+
+@layer components {
+  .pos-badge-shopee { background-color: hsl(16 100% 50%); color: hsl(0 0% 100%); }
+  .pos-badge-grab { background-color: hsl(145 100% 33%); color: hsl(0 0% 100%); }
+  .pos-badge-gojek { background-color: hsl(354 85% 45%); color: hsl(0 0% 100%); }
+}

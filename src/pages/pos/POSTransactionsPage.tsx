@@ -25,12 +25,25 @@ const payLabel = (k?: string | null) => (k ? PAY[k] || k.replace(/_/g, ' ').repl
 const typeKind = (t: string) => {
   const s = (t || '').toLowerCase();
   if (s.includes('dine')) return 'dine';
+  if (s.includes('zeger')) return 'other';
   if (s.includes('take') || s.includes('pick')) return 'take';
   if (s.includes('deliv') || s.includes('food') || s.includes('grab') || s.includes('gojek') || s.includes('shopee')) return 'delivery';
   return 'other';
 };
 const TYPE_ICON: Record<string, any> = { dine: Utensils, take: ShoppingBag, delivery: Bike, other: Store };
 const timeFmt = (iso: string) => new Date(iso).toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+const CHANNEL: Record<string, [string, string]> = {
+  zeger_app: ['Zeger App', 'bg-primary text-primary-foreground'],
+  dine_in: ['Dine In', 'bg-secondary text-secondary-foreground'],
+  take_away: ['Take Away', 'bg-accent text-accent-foreground'],
+  shopeefood: ['ShopeeFood', 'pos-badge-shopee'],
+  grabfood: ['GrabFood', 'pos-badge-grab'],
+  gofood: ['GoFood', 'pos-badge-gojek'],
+};
+const ChannelBadge = ({ t }: { t: string }) => {
+  const [l, c] = CHANNEL[t] || [(t || '-').replace(/_/g, ' '), 'bg-muted text-muted-foreground'];
+  return <span className={cn('text-[10px] font-bold uppercase px-2 py-0.5 rounded-full', c)}>{l}</span>;
+};
 const isVoid = (s: string) => s === 'void' || s === 'voided';
 
 const Chip = ({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) => (
@@ -160,6 +173,7 @@ function TxHistory({ branchId, branchName }: { branchId: string | null; branchNa
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       <span className={cn('font-bold text-base tabular-nums', v && 'line-through')}>{rp(t.total)}</span>
+                      <ChannelBadge t={t.order_type} />
                       {v && <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-destructive/10 text-destructive">Dibatalkan</span>}
                     </div>
                     <div className="text-sm text-foreground/80 truncate">{payLabel(t.payment_method_1)}{t.payment_method_2 ? ` + ${payLabel(t.payment_method_2)}` : ''} · {t.customer_name || 'Pelanggan umum'}</div>
@@ -167,7 +181,6 @@ function TxHistory({ branchId, branchName }: { branchId: string | null; branchNa
                   </div>
                   <div className="hidden sm:flex flex-col items-end gap-1 shrink-0">
                     <span className="text-[11px] font-mono px-2 py-1 rounded-lg bg-muted text-muted-foreground">{t.transaction_number}</span>
-                    <span className="text-[11px] text-muted-foreground capitalize">{t.order_type?.replace(/_/g, ' ')}</span>
                   </div>
                   <ChevronRight className="h-5 w-5 text-muted-foreground shrink-0" />
                 </button>

@@ -23,7 +23,7 @@ const STEP: Record<string, { label: string; next?: string; action?: string }> = 
   pending: { label: 'Baru masuk', next: 'preparing', action: 'Terima & Cetak Stiker' },
   accepted: { label: 'Diterima', next: 'preparing', action: 'Terima & Cetak Stiker' },
   preparing: { label: 'Sedang dibuat', next: 'ready', action: 'Tandai Siap' },
-  ready: { label: 'Siap diambil', next: 'completed', action: 'Sudah Diambil' },
+  ready: { label: 'Siap diambil', next: 'completed', action: 'Selesai (masuk riwayat)' },
 };
 
 export const POSAppOrders = ({ branchId, printSettings }: { branchId: string | null; printSettings: PrintSettings }) => {
@@ -108,19 +108,19 @@ export const POSAppOrders = ({ branchId, printSettings }: { branchId: string | n
         items: o.items.map(i => ({ product_name: i.name, qty: i.qty, category: i.category, notes: describeCustomizations(i.options) })),
       }).catch(() => toast.error('Pesanan diterima, tetapi stiker gagal dicetak. Gunakan cetak ulang.'));
     }
-    toast.success(status === 'ready' ? 'Pelanggan diberi tahu pesanan siap' : status === 'cancelled' ? 'Pesanan dibatalkan' : 'Status diperbarui');
+    toast.success(status === 'completed' ? 'Pesanan selesai & masuk riwayat transaksi' : status === 'ready' ? 'Pelanggan diberi tahu pesanan siap' : status === 'cancelled' ? 'Pesanan dibatalkan' : 'Status diperbarui');
     load();
   };
 
   return (
     <>
-      <Button variant="outline" size="icon" onClick={() => { unlockAudio(); setOpen(true); void load(); }} title="Pesanan Zeger App" aria-label="Pesanan Zeger App"
-        className={`pos-raised-control relative h-10 w-10 shrink-0 rounded-xl flex items-center justify-center ${waiting ? 'text-destructive' : ''}`}>
-        <Smartphone className={`h-5 w-5 ${waiting ? 'animate-bounce' : ''}`} />
+      <Button variant="outline" onClick={() => { unlockAudio(); setOpen(true); void load(); }} title="Pesanan Zeger App" aria-label="Pesanan Zeger App"
+        className={`pos-raised-control relative h-10 px-3 gap-1.5 shrink-0 rounded-xl flex items-center justify-center font-semibold ${waiting ? 'text-destructive' : ''}`}>
+        <Smartphone className={`h-5 w-5 ${waiting ? 'animate-bounce' : ''}`} /><span className="hidden sm:inline">Zeger App</span>
         {(orders.length > 0 || loadError || !effectiveBranch) && <span className="absolute -top-1 -right-1 min-w-5 h-5 px-1 rounded-full bg-destructive text-destructive-foreground text-[11px] font-bold flex items-center justify-center">{loadError || !effectiveBranch ? '!' : orders.length}</span>}
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-h-[90dvh] w-[calc(100%-2rem)] max-w-xl overflow-y-auto">
+        <DialogContent className="h-[85dvh] w-[92vw] max-w-[80vw] overflow-y-auto">
           <DialogHeader><DialogTitle>Pesanan Zeger App</DialogTitle><DialogDescription>{waiting ? `${waiting} pesanan menunggu diterima` : 'Pesanan aktif cabang ini'}</DialogDescription></DialogHeader>
           {!branchId && <Select value={chosenBranch} onValueChange={setChosenBranch}><SelectTrigger aria-label="Cabang pesanan app"><SelectValue placeholder="Pilih cabang pesanan" /></SelectTrigger><SelectContent>{branches.map(b => <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>)}</SelectContent></Select>}
           {effectiveBranch && <p className="text-xs font-semibold text-muted-foreground">{branches.find(b => b.id === effectiveBranch)?.name || 'Cabang kasir'} · <Button variant="ghost" size="sm" onClick={() => void load()}><RefreshCw className="mr-1 h-3 w-3" />Perbarui</Button></p>}
@@ -130,7 +130,8 @@ export const POSAppOrders = ({ branchId, printSettings }: { branchId: string | n
             {orders.map((o) => {
               const s = STEP[o.status] || { label: o.status };
               return (
-                <div key={o.id} className={`rounded-2xl border p-3 ${o.status === 'pending' ? 'border-destructive ring-2 ring-destructive/20' : ''}`}>
+                <div key={o.id} className={`rounded-2xl border p-4 grid gap-4 md:grid-cols-[1.2fr_1fr] ${o.status === 'pending' ? 'border-destructive ring-2 ring-destructive/20' : ''}`}>
+                  <div>
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <div className="font-bold">{o.customer_name || 'Pelanggan'} <span className="font-mono text-xs text-muted-foreground">#{o.id.slice(0, 8).toUpperCase()}</span></div>
@@ -139,7 +140,7 @@ export const POSAppOrders = ({ branchId, printSettings }: { branchId: string | n
                     <span className="text-xs font-semibold rounded-full bg-primary/10 text-primary px-2 py-1">{s.label}</span>
                   </div>
                   {o.payment_method === 'qris_manual' && <p className="mt-2 text-xs font-semibold text-primary">Cocokkan bukti bayar dengan mutasi bank sebelum terima.</p>}
-                  {o.payment_method === 'qris_manual' && <div className="mt-2"><PaymentProof orderId={o.id} /></div>}
+                  
                   <ul className="mt-2 space-y-1 text-sm">
                     {o.items.map((i, k) => (
                       <li key={k}><b>{i.qty}×</b> {i.name}{describeCustomizations(i.options) && <div className="text-xs text-muted-foreground pl-5">{describeCustomizations(i.options)}</div>}</li>
@@ -155,6 +156,10 @@ export const POSAppOrders = ({ branchId, printSettings }: { branchId: string | n
                     )}
                     {o.status !== 'pending' && <Button variant="outline" size="icon" title="Cetak ulang stiker" onClick={() => printFor(o)}><Printer className="h-4 w-4" /></Button>}
                     {o.status === 'pending' && <Button variant="outline" size="icon" title="Tolak" onClick={() => confirm('Tolak pesanan ini?') && advance(o, 'cancelled')}><X className="h-4 w-4" /></Button>}
+                  </div>
+                  </div>
+                  <div className="rounded-xl bg-muted/50 min-h-48 flex items-center justify-center overflow-hidden">
+                    {o.payment_method === 'qris_manual' ? <PaymentProof orderId={o.id} inline /> : <p className="text-sm text-muted-foreground p-4 text-center">{o.payment_method === 'mayar' ? 'Lunas online — terverifikasi otomatis' : 'Tidak ada bukti bayar'}</p>}
                   </div>
                 </div>
               );
