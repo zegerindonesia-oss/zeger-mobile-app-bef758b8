@@ -6206,6 +6206,10 @@ export type Database = {
         Args: { order_uuid: string }
         Returns: boolean
       }
+      reset_customer_pin: {
+        Args: { _phone: string; _pin: string }
+        Returns: boolean
+      }
       resolve_stock_alert: { Args: { alert_uuid: string }; Returns: boolean }
       set_cashier_pin: {
         Args: { _pin: string; _profile_id: string }
