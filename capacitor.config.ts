@@ -10,7 +10,7 @@ const DOMAIN = 'https://flowfnb.flowsstack.com';
 const targets = {
   pos: { appId: 'com.flowfnb.pos', appName: 'Flow F&B POS', path: '/pos', dir: 'native/pos' },
   rider: { appId: 'com.zeger.rider', appName: 'Zeger Rider', path: '/mobile-seller', dir: 'native/rider' },
-  customer: { appId: 'com.zeger.customer', appName: 'Zeger', path: '/customer-app', dir: 'native/customer' },
+  customer: { appId: 'com.zeger.customer', appName: 'Zeger Coffee', path: '/customer-app', dir: 'native/customer' },
 } as const;
 
 const key = (process.env.APP_TARGET || 'pos') as keyof typeof targets;
