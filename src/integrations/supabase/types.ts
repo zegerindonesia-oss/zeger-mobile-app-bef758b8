@@ -6084,6 +6084,13 @@ export type Database = {
       populate_geometry_columns:
         | { Args: { tbl_oid: unknown; use_typmod?: boolean }; Returns: number }
         | { Args: { use_typmod?: boolean }; Returns: string }
+      pos_app_order_branches: {
+        Args: never
+        Returns: {
+          id: string
+          name: string
+        }[]
+      }
       pos_app_order_set_status: {
         Args: { _order: string; _status: string }
         Returns: boolean
@@ -6826,6 +6833,7 @@ export type Database = {
         Args: { geom: unknown; move: number; wrap: number }
         Returns: unknown
       }
+      submit_customer_qris_proof: { Args: { _order: string }; Returns: boolean }
       submit_table_guest_order: {
         Args: {
           _branch_id: string

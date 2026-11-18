@@ -1,4 +1,7 @@
 # Roadmap
+- [x] Perbaiki Pick Up: status tanpa rider, unduh QR tanpa navigasi, pesanan/bukti bayar di POS cabang; 12 uji lulus dan layar ponsel/kasir diuji dengan pesanan simulasi. Satu pesanan riil yang tertahan dipulihkan menjadi pending.
+- [ ] Uji alur baru dengan akun pelanggan/kasir asli, simpan QR ke Foto iPhone, suara dan cetak stiker fisik — sesi Supabase eksternal dan perangkat fisik tidak tersedia.
+- [ ] Audit temuan keamanan lama — 124 temuan sebelum perubahan ini; dua RPC baru sengaja memerlukan SECURITY DEFINER dengan pemeriksaan pemilik/cabang dan tanpa akses anonim.
 - [x] Pembayaran QRIS tanpa WhatsApp: pop-up otomatis di kasir termasuk pesanan saat POS dibuka, terima/cetak stiker, bukti bayar pada riwayat pelanggan; tiga uji lulus dan alur layar diuji dengan data simulasi.
 - [ ] Uji pembayaran QRIS sampai cetak fisik melalui akun pelanggan/kasir asli — sesi Supabase eksternal dan printer fisik tidak tersedia.
 - [x] Menu Pick Up/Delivery memakai katalog publik terbatas per outlet dan dimuat ulang setelah login/pilih outlet; 14 uji lulus, 121 menu riil tampil di browser desktop/ponsel.

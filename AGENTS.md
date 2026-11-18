@@ -1,4 +1,5 @@
 # Project Architecture Rules
+- Pick Up never uses rider tracking; QRIS proofs submit through an owner-scoped RPC.
 - Tenant member URLs resolve only public brand fields and use server-scoped profile/phone-link RPCs; keep the legacy ordering app separate until its queries are tenant-safe. Global unique customer identifiers currently prevent one auth identity joining multiple businesses; never silently move a member to another tenant.
 - Manual thank-you messages share tenant CRM settings and use recorded transaction points; opening WhatsApp is a draft, never a confirmed send. Review requests are neutral and never gate public reviews on a rating.
 - Self-service recovery links use the shared public-origin redirect helper; the public reset page waits for initialization and requires recovery intent plus getUser validation, so preview links and ordinary sign-in sessions cannot masquerade as recovery.

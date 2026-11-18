@@ -12,6 +12,8 @@ import { normalizeImageUrl } from '@/lib/image-url';
 import { cn } from '@/lib/utils';
 import CustomerOrderTracking from './CustomerOrderTracking';
 import { PaymentProof } from './PaymentProof';
+import CustomerPickupTracking from './CustomerPickupTracking';
+import { Button } from '@/components/ui/button';
 
 export interface ReorderItem {
   product_id: string;
@@ -109,7 +111,7 @@ export function CustomerOrders({ customerUser, onReorder }: CustomerOrdersProps)
     fetchOrders();
 
     const channel = supabase
-      .channel('customer_orders_changes')
+      .channel(`customer-orders-${customerUser.id}-${crypto.randomUUID()}`)
       .on(
         'postgres_changes',
         { event: 'UPDATE', schema: 'public', table: 'customer_orders', filter: `user_id=eq.${customerUser.id}` },
@@ -124,7 +126,8 @@ export function CustomerOrders({ customerUser, onReorder }: CustomerOrdersProps)
       )
       .subscribe();
 
-    return () => { supabase.removeChannel(channel); };
+    const timer = setInterval(fetchOrders, 5000);
+    return () => { clearInterval(timer); supabase.removeChannel(channel); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [customerUser?.id]);
 
@@ -182,6 +185,7 @@ export function CustomerOrders({ customerUser, onReorder }: CustomerOrdersProps)
 
   if (currentTab === 'tracking' && trackingOrderId && !loading) {
     const t = orders.find(o => o.id === trackingOrderId);
+    if (t?.order_type === 'outlet_pickup') return <CustomerPickupTracking orderId={t.id} onBack={() => setSearchParams({ tab: 'orders' })} />;
     if (t && t.rider && t.latitude && t.longitude) {
       return (
         <CustomerOrderTracking
@@ -198,11 +202,11 @@ export function CustomerOrders({ customerUser, onReorder }: CustomerOrdersProps)
 
   /* ---------------- card ---------------- */
   const OrderCard = ({ order }: { order: Order }) => {
-    const meta = STATUS[order.status] || { label: order.status, tone: 'wait' as Tone, icon: Clock };
+    const meta = (order.order_type === 'outlet_pickup' && order.status === 'accepted' ? { ...STATUS.accepted, label: 'Diterima kasir' } : STATUS[order.status]) || { label: order.status, tone: 'wait' as Tone, icon: Clock };
     const StatusIcon = meta.icon;
     const wheels = order.order_type === 'on_the_wheels';
     const canTrack = wheels && order.rider_profile_id && ['accepted', 'in_progress', 'on_the_way', 'on_delivery'].includes(order.status);
-    const canCallRider = !!order.rider && ACTIVE.includes(order.status);
+    const canCallRider = wheels && !!order.rider && ACTIVE.includes(order.status);
     const closed = CLOSED.includes(order.status);
     const items = order.order_items || [];
 
@@ -292,6 +296,7 @@ export function CustomerOrders({ customerUser, onReorder }: CustomerOrdersProps)
             <ChevronRight className="h-4 w-4" />
           </button>
 
+          {order.order_type === 'outlet_pickup' && !closed && <Button className="w-full" onClick={() => setSearchParams({ tab: 'tracking', orderId: order.id })}><Store className="mr-2 h-4 w-4" />Pantau Pick Up</Button>}
           {canTrack && (
             <button
               onClick={() => setSearchParams({ tab: 'tracking', orderId: order.id })}

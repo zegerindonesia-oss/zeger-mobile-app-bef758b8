@@ -47,6 +47,8 @@ import CustomerCheckout from '@/components/customer/CustomerCheckout';
 import CustomerOrderSuccess from '@/components/customer/CustomerOrderSuccess';
 import CustomerOrderWaiting from '@/components/customer/CustomerOrderWaiting';
 import CustomerOrderTracking from '@/components/customer/CustomerOrderTracking';
+import CustomerPickupTracking from '@/components/customer/CustomerPickupTracking';
+import { orderTrackingView } from '@/lib/customer-order-flow';
 import CustomerCourierTracking from '@/components/customer/CustomerCourierTracking';
 import CustomerPaymentMethod from '@/components/customer/CustomerPaymentMethod';
 import { CustomerSubscription } from '@/components/customer/CustomerSubscription';
@@ -84,7 +86,7 @@ interface CartItem extends Product {
   customizations: any;
 }
 
-type View = 'home' | 'loyalty' | 'promo-reward' | 'vouchers' | 'orders' | 'profile' | 'map' | 'menu' | 'product-detail' | 'cart' | 'outlets' | 'checkout' | 'payment' | 'order-success' | 'waiting' | 'order-tracking' | 'courier-tracking' | 'guest-success' | 'street' | 'subscription' | 'referral' | 'care' | 'notifications';
+type View = 'home' | 'loyalty' | 'promo-reward' | 'vouchers' | 'orders' | 'profile' | 'map' | 'menu' | 'product-detail' | 'cart' | 'outlets' | 'checkout' | 'payment' | 'order-success' | 'waiting' | 'order-tracking' | 'courier-tracking' | 'pickup-tracking' | 'guest-success' | 'street' | 'subscription' | 'referral' | 'care' | 'notifications';
 
 /** Screens that keep the floating bottom dock visible. */
 const DOCK_VIEWS: View[] = ['home', 'vouchers', 'promo-reward', 'orders', 'profile', 'loyalty', 'map'];
@@ -153,6 +155,8 @@ function CustomerAppInner() {
   const tab = searchParams.get('tab');
   const orderId = searchParams.get('id');
 
+  useEffect(() => { if (tab === 'orders' || tab === 'tracking') setActiveView('orders'); }, [tab]);
+
   // Check authentication and fetch customer profile
   useEffect(() => {
     if (user) {
@@ -192,7 +196,10 @@ function CustomerAppInner() {
         }
 
         if (orderData) {
-          if (orderData.status === 'accepted' || orderData.status === 'on_the_way') {
+          if (orderData.order_type === 'outlet_pickup' && ['pending','accepted','preparing','ready'].includes(orderData.status)) {
+            setTrackingOrderId(savedOrderId);
+            setActiveView('pickup-tracking');
+          } else if (orderData.status === 'accepted' || orderData.status === 'on_the_way') {
             // Redirect to tracking
             setTrackingOrderId(savedOrderId);
             setTrackingRider(orderData.rider);
@@ -250,7 +257,7 @@ function CustomerAppInner() {
         .from('customer_orders')
         .select('*', { count: 'exact', head: true })
         .eq('user_id', customerUser.id)
-        .in('status', ['pending', 'accepted', 'on_the_way']);
+        .in('status', ['pending', 'accepted', 'preparing', 'ready', 'on_the_way']);
       
       setActiveOrdersCount(count || 0);
     };
@@ -259,7 +266,7 @@ function CustomerAppInner() {
 
     // Subscribe to order changes
     const channel = supabase
-      .channel('customer_active_orders')
+      .channel(`customer-active-${customerUser.id}-${crypto.randomUUID()}`)
       .on(
         'postgres_changes',
         {
@@ -286,7 +293,7 @@ function CustomerAppInner() {
               if (newStatus === 'accepted') {
                 toast({
                   title: "✅ Pesanan Diterima!",
-                  description: "Rider telah menerima pesanan Anda",
+                  description: (payload.new as any).order_type === 'outlet_pickup' ? "Kasir telah menerima pesanan Anda" : "Pesanan Anda telah diterima",
                 });
                 
                 // Auto-redirect to tracking if it's the last pending order
@@ -294,6 +301,8 @@ function CustomerAppInner() {
                 if (savedOrderId === (payload.new as any).id) {
                   fetchOrderForTracking(savedOrderId);
                 }
+              } else if (newStatus === 'preparing' || newStatus === 'ready') {
+                toast({ title: newStatus === 'ready' ? 'Pesanan siap!' : 'Pesanan diterima & sedang dibuat', description: newStatus === 'ready' ? 'Cek status pesanan untuk pengambilan.' : 'Barista sedang menyiapkan pesananmu.' });
               } else if (newStatus === 'on_the_way') {
                 toast({
                   title: "🚗 Rider Dalam Perjalanan!",
@@ -374,7 +383,12 @@ function CustomerAppInner() {
         return;
       }
 
-      if (orderData && (orderData as any).order_type === 'outlet_delivery' && (orderData as any).courier_code) {
+      if (orderData && orderTrackingView(orderData) === 'pickup-tracking') {
+        setTrackingOrderId(orderId);
+        setActiveView('pickup-tracking');
+        return;
+      }
+      if (orderData && orderTrackingView(orderData) === 'courier-tracking') {
         setTrackingOrderId(orderId);
         setActiveView('courier-tracking');
         return;
@@ -655,23 +669,14 @@ function CustomerAppInner() {
     try {
       console.log('✅ Payment confirmed, processing order:', pendingOrderData.orderId);
 
-      // Update order status from pending_payment to pending (waiting for rider)
-      const { error: updateError } = await supabase
-        .from('customer_orders')
-        .update({
-          payment_method: paymentMethod || 'qris',
-          status: 'pending', // Change to pending (waiting for rider)
-          ...(pendingOrderData.orderType === 'outlet_delivery' && pendingOrderData.courier ? {
-            courier_code: pendingOrderData.courier.courier_code,
-            courier_service_code: pendingOrderData.courier.service_code,
-            courier_name: pendingOrderData.courier.name,
-          } : {}),
-        } as any)
-        .eq('id', pendingOrderData.orderId);
-
-      if (updateError) {
-        console.error('❌ Order update error:', updateError);
-        throw updateError;
+      // Manual proof submission is server-scoped; no client UPDATE policy is needed.
+      // Online gateways already confirm payment server-side; never regress their status.
+      if (paymentMethod === 'qris_manual') {
+        const { error } = await supabase.rpc('submit_customer_qris_proof', { _order: pendingOrderData.orderId });
+        if (error) throw error;
+      } else {
+        const { data: confirmed, error } = await supabase.from('customer_orders').select('status').eq('id', pendingOrderData.orderId).single();
+        if (error || !confirmed || confirmed.status === 'pending_payment') throw new Error('Pembayaran belum terkonfirmasi');
       }
 
       // Call the courier automatically for delivery orders (customer never deals with it)
@@ -717,7 +722,9 @@ function CustomerAppInner() {
       );
       
       setPendingOrderData(null);
-      setActiveView('order-success');
+      localStorage.setItem('zeger-last-pending-order', pendingOrderData.orderId);
+      setTrackingOrderId(pendingOrderData.orderId);
+      setActiveView(pendingOrderData.orderType === 'outlet_pickup' ? 'pickup-tracking' : 'order-success');
 
       toast({
         title: paymentMethod === 'qris_manual' ? 'Bukti bayar terkirim' : '✅ Pembayaran Berhasil!',
@@ -728,7 +735,7 @@ function CustomerAppInner() {
       console.error('Error confirming order:', error);
       toast({
         title: "Error",
-        description: "Gagal konfirmasi pembayaran",
+        description: error instanceof Error ? error.message : "Gagal mengirim pesanan. Coba kirim bukti lagi.",
         variant: "destructive"
       });
     }
@@ -1028,6 +1035,7 @@ function CustomerAppInner() {
                 }}
               />
             )}
+            {activeView === 'pickup-tracking' && trackingOrderId && <CustomerPickupTracking orderId={trackingOrderId} onBack={() => { setActiveView('orders'); setTrackingOrderId(null); }} />}
             {activeView === 'courier-tracking' && trackingOrderId && (
               <CustomerCourierTracking
                 orderId={trackingOrderId}

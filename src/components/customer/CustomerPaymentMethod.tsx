@@ -7,13 +7,14 @@ import { formatRupiah } from '@/lib/customer-art';
 import { cn } from '@/lib/utils';
 import qrisAsset from '@/assets/qris-zeger-kemiri.jpeg.asset.json';
 import { Button } from '@/components/ui/button';
+import { prepareQrImage, saveQrImage } from '@/lib/save-qr-image';
 
 interface CustomerPaymentMethodProps {
   orderId: string;
   totalAmount: number;
   orderType?: string;
   onBack: () => void;
-  onSuccess: (paymentMethod?: string, invoiceUrl?: string) => void;
+  onSuccess: (paymentMethod?: string, invoiceUrl?: string) => void | Promise<void>;
 }
 
 const E_WALLETS = [
@@ -42,6 +43,22 @@ export default function CustomerPaymentMethod({
   const [showStatic, setShowStatic] = useState(false);
   const [proof, setProof] = useState<File | null>(null);
   const [sending, setSending] = useState(false);
+  const [qrFile, setQrFile] = useState<File | null>(null);
+  const [savingQr, setSavingQr] = useState(false);
+  const [qrRetry, setQrRetry] = useState(0);
+  useEffect(() => {
+    if (!showStatic) return;
+    let cancelled = false;
+    prepareQrImage(qrisAsset.url).then(file => { if (!cancelled) setQrFile(file); }).catch(() => { if (!cancelled) toast({ title: 'Gambar QR belum dapat diunduh', variant: 'destructive' }); });
+    return () => { cancelled = true; };
+  }, [showStatic, qrRetry]);
+  const downloadQr = async () => {
+    if (!qrFile) { setQrRetry(n => n + 1); return; }
+    setSavingQr(true);
+    try { await saveQrImage(qrFile); } catch (error) {
+      if (!(error instanceof Error && error.name === 'AbortError')) toast({ title: 'Gambar QR gagal disimpan', description: 'Coba lagi.', variant: 'destructive' });
+    } finally { setSavingQr(false); }
+  };
   const proofInput = useRef<HTMLInputElement>(null);
 
   const confirmPaid = async () => {
@@ -50,9 +67,12 @@ export default function CustomerPaymentMethod({
     setSending(true);
     const { error } = await supabase.storage.from('payment-proofs').upload(`app-orders/${orderId}.jpg`, proof, { upsert: true, contentType: proof.type || 'image/jpeg' });
     if (error) { setSending(false); toast({ title: 'Upload gagal', description: error.message, variant: 'destructive' }); return; }
+    const { error: submitError } = await supabase.rpc('submit_customer_qris_proof', { _order: orderId });
+    if (submitError) { setSending(false); toast({ title: 'Pesanan belum terkirim', description: submitError.message, variant: 'destructive' }); return; }
     doneRef.current = true;
+    await onSuccess('qris_manual');
     setShowStatic(false);
-    onSuccess('qris_manual');
+    setSending(false);
   };
 
   // While the in-app checkout is open, confirm payment server-side and continue automatically.
@@ -251,7 +271,7 @@ export default function CustomerPaymentMethod({
               <button onClick={() => { navigator.clipboard?.writeText(String(Math.round(totalAmount))); toast({ title: 'Nominal disalin' }); }} className="cx-btn cx-btn-ghost mt-2 px-4 py-1.5 text-xs">Salin nominal</button>
             </div>
             <img src={qrisAsset.url} alt="QRIS Zeger Coffee" className="w-full rounded-[22px] border" />
-            <a href={qrisAsset.url} download="QRIS-Zeger.jpeg" className="cx-btn cx-btn-ghost w-full py-3 text-sm">Simpan gambar QR</a>
+            <Button variant="outline" onClick={downloadQr} disabled={savingQr} className="h-auto w-full py-3 text-sm">{savingQr ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}{qrFile ? 'Simpan gambar QR' : 'Siapkan unduhan QR'}</Button>
             <ol className="space-y-1.5 text-xs text-muted-foreground">
               <li>1. Scan / pilih gambar QR dari galeri di aplikasi bank atau e-wallet.</li>
               <li>2. Masukkan nominal <b>{formatRupiah(totalAmount)}</b> lalu bayar.</li>
