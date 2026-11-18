@@ -1,4 +1,6 @@
 # Roadmap
+- [x] Menu Pick Up/Delivery memakai katalog publik terbatas per outlet dan dimuat ulang setelah login/pilih outlet; 14 uji lulus, 121 menu riil tampil di browser desktop/ponsel.
+- [ ] Uji Pick Up/Delivery setelah login pelanggan asli — sesi pengujian Supabase eksternal tidak tersedia.
 - [x] Perbesar ikon member iPhone; pemasangan baru membuka /customer-app, bukan FlowF&B. Enam uji lulus, ikon termuat, layar pembuka → login diuji di browser; pemasangan iPhone fisik belum diuji.
 - [x] Halaman member per bisnis /c/:slug dan /customer-app/:slug: nama/logo, profil dan riwayat poin server-scoped; Zeger, bisnis kedua, slug tidak valid dan HP diverifikasi.
 - [x] Tombol pesan WhatsApp nota, poin dan review manual di POS/CRM; template dan link Google Review per tenant pada Kampanye; 12 uji lulus.

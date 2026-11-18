@@ -55,6 +55,7 @@ import { CustomerCare } from '@/components/customer/CustomerCare';
 import { CustomerNotifications } from '@/components/customer/CustomerNotifications';
 import { useToast } from '@/hooks/use-toast';
 import { cartSubtotal, cartItemCount, unitPrice } from '@/lib/customer-pricing';
+import { loadCustomerMenu } from '@/lib/customer-menu-loader';
 
 interface CustomerUser {
   id: string;
@@ -101,6 +102,9 @@ function CustomerAppInner() {
   const tableCtx = useMemo(() => readTableContext(), []);
   const [activeView, setActiveView] = useState<View>(tableCtx ? ('menu' as View) : 'home');
   const [products, setProducts] = useState<Product[]>([]);
+  const [productsLoading, setProductsLoading] = useState(false);
+  const [productsError, setProductsError] = useState(false);
+  const [menuRetry, setMenuRetry] = useState(0);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [guestSubmitting, setGuestSubmitting] = useState(false);
@@ -217,10 +221,25 @@ function CustomerAppInner() {
     restorePendingOrder();
   }, [customerUser]);
 
-  // Fetch products on mount
+  // Reload after sign-in, selecting an outlet, and opening the menu.
+  // Ignore stale requests when the customer changes branch or session.
   useEffect(() => {
-    fetchProducts();
-  }, [tableCtx?.branchId]);
+    let cancelled = false;
+    setProducts([]);
+    setProductsLoading(true);
+    setProductsError(false);
+    loadCustomerMenu<Product>(tableCtx?.branchId || selectedOutlet?.id, (branchId) =>
+      supabase.rpc('get_table_guest_menu', { _branch_id: branchId }),
+    ).then((data) => {
+      if (!cancelled) setProducts(data);
+    }).catch((error) => {
+      console.error('Error fetching customer menu:', error);
+      if (!cancelled) setProductsError(true);
+    }).finally(() => {
+      if (!cancelled) setProductsLoading(false);
+    });
+    return () => { cancelled = true; };
+  }, [tableCtx?.branchId, selectedOutlet?.id, user?.id, isAuthenticated, activeView === 'menu', menuRetry]);
 
   // Real-time subscription for active orders
   useEffect(() => {
@@ -414,27 +433,6 @@ function CustomerAppInner() {
       });
     } finally {
       setLoading(false);
-    }
-  };
-
-  const fetchProducts = async () => {
-    try {
-      if (tableCtx) {
-        const { data, error } = await supabase.rpc('get_table_guest_menu', { _branch_id: tableCtx.branchId });
-        if (error) throw error;
-        setProducts((Array.isArray(data) ? data : []) as unknown as Product[]);
-        return;
-      }
-      const { data, error } = await supabase
-        .from('products')
-        .select('*')
-        .eq('is_active', true)
-        .eq('show_in_customer_app', true);
-
-      if (error) throw error;
-      setProducts(data || []);
-    } catch (error) {
-      console.error('Error fetching products:', error);
     }
   };
 
@@ -865,6 +863,9 @@ function CustomerAppInner() {
             {activeView === 'menu' && (
               <CustomerMenu 
                 products={products}
+                loading={productsLoading}
+                loadError={productsError}
+                onRetry={() => setMenuRetry((value) => value + 1)}
                 onAddToCart={(product) => {
                   setSelectedProduct(product);
                   setActiveView('product-detail');

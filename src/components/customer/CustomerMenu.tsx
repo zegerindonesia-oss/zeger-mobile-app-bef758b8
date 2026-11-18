@@ -12,6 +12,7 @@ import { artworkFor, formatRupiah, onArtError } from '@/lib/customer-art';
 import { cartItemCount as countItems, cartSubtotal } from '@/lib/customer-pricing';
 import { useCustomerAppConfig } from '@/hooks/useCustomerAppConfig';
 import { customerCategory, orderCustomerCategories } from '@/lib/customer-category-order';
+import { Button } from '@/components/ui/button';
 
 interface Product {
   id: string;
@@ -27,6 +28,9 @@ interface Product {
 
 interface CustomerMenuProps {
   products: Product[];
+  loading?: boolean;
+  loadError?: boolean;
+  onRetry?: () => void;
   onAddToCart: (product: Product) => void;
   outletId?: string;
   outletName?: string;
@@ -47,6 +51,9 @@ const catOf = customerCategory;
 
 export function CustomerMenu({
   products,
+  loading = false,
+  loadError = false,
+  onRetry,
   onAddToCart,
   outletName,
   outletAddress,
@@ -329,7 +336,16 @@ export function CustomerMenu({
       )}
 
       {/* Menu grouped by category */}
-      {visible.length === 0 ? (
+      {loading ? (
+        <div role="status" className="flex items-center justify-center gap-2 px-4 py-12 text-sm text-muted-foreground">
+          <Loader2 className="h-5 w-5 animate-spin" /> Memuat menu…
+        </div>
+      ) : loadError ? (
+        <div role="alert" className="flex flex-col items-center gap-3 px-4 py-12 text-center">
+          <p className="text-sm text-muted-foreground">Menu belum berhasil dimuat.</p>
+          <Button variant="outline" onClick={onRetry}>Coba lagi</Button>
+        </div>
+      ) : visible.length === 0 ? (
         <div className="cx-card mx-4 mt-5 flex flex-col items-center rounded-[26px] px-6 py-12 text-center">
           {category === 'fav' ? <Heart className="h-10 w-10 text-muted-foreground" /> : <Search className="h-10 w-10 text-muted-foreground" />}
           <p className="mt-3 text-sm font-bold">{category === 'fav' ? 'Belum ada favorit' : 'Menu tidak ditemukan'}</p>
