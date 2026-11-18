@@ -1,7 +1,7 @@
 {
   "name": "Zeger Coffee",
   "short_name": "Zeger Coffee",
-  "start_url": "/",
+  "start_url": "/customer-app",
   "scope": "/",
   "display": "standalone",
   "orientation": "any",

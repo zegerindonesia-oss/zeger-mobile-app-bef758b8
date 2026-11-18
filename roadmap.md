@@ -1,4 +1,5 @@
 # Roadmap
+- [x] Perbesar ikon member iPhone; pemasangan baru membuka /customer-app, bukan FlowF&B. Enam uji lulus, ikon termuat, layar pembuka → login diuji di browser; pemasangan iPhone fisik belum diuji.
 - [x] Halaman member per bisnis /c/:slug dan /customer-app/:slug: nama/logo, profil dan riwayat poin server-scoped; Zeger, bisnis kedua, slug tidak valid dan HP diverifikasi.
 - [x] Tombol pesan WhatsApp nota, poin dan review manual di POS/CRM; template dan link Google Review per tenant pada Kampanye; 12 uji lulus.
 - [ ] Uji simpan pesan CRM, poin member dan WhatsApp dari POS melalui akun asli — sesi Supabase eksternal tidak tersedia.
