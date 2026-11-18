@@ -35,6 +35,20 @@ export default function CustomerPaymentMethod({
   const [qrString, setQrString] = useState('');
   const [qrState, setQrState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
   const doneRef = useRef(false);
+  const [payUrl, setPayUrl] = useState('');
+  const [payId, setPayId] = useState('');
+
+  // While the in-app checkout is open, confirm payment server-side and continue automatically.
+  useEffect(() => {
+    if (!payUrl || !payId) return;
+    const t = setInterval(async () => {
+      if (doneRef.current) return;
+      const { data } = await supabase.functions.invoke('mayar-payment', { body: { action: 'status', order_id: orderId, payment_id: payId } });
+      if (data?.paid && !doneRef.current) { doneRef.current = true; setPayUrl(''); onSuccess('mayar'); }
+    }, 3000);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [payUrl, payId]);
 
   const createQris = async () => {
     setQrState('loading');
@@ -102,8 +116,10 @@ export default function CustomerPaymentMethod({
         toast({ title: 'Pembayaran gagal dibuat', description: data?.error || 'Coba lagi sebentar.', variant: 'destructive' });
         return;
       }
-      localStorage.setItem(`mayar_pay_${orderId}`, data.payment_id);
-      window.location.href = data.payment_url;
+      // Keep the customer inside the member app: show the Mayar checkout in an in-app frame.
+      setPayId(data.payment_id);
+      setPayUrl(data.payment_url);
+      setLoading(false);
       return;
     }
 
@@ -203,6 +219,20 @@ export default function CustomerPaymentMethod({
           </button>
         </footer>
       </div>
+
+      {payUrl && (
+        <div className="fixed inset-0 z-[70] flex flex-col bg-background">
+          <div className="cx-bar flex items-center gap-3 px-4 py-3">
+            <button onClick={() => setPayUrl('')} aria-label="Tutup" className="cx-icon-btn h-9 w-9"><X className="h-4 w-4" /></button>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-extrabold">Pembayaran Zeger</p>
+              <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground"><Loader2 className="h-3 w-3 animate-spin" /> Pesanan lanjut otomatis setelah bayar</p>
+            </div>
+            <p className="cx-num text-sm font-extrabold text-zeger">{formatRupiah(totalAmount)}</p>
+          </div>
+          <iframe src={payUrl} title="Pembayaran" className="w-full flex-1 border-0" allow="payment; clipboard-write" />
+        </div>
+      )}
 
       {/* QRIS modal */}
       {showQRISModal && (

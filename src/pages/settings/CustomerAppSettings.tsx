@@ -41,7 +41,7 @@ export default function CustomerAppSettings() {
   const [faq, setFaq] = useState<{ q: string; a: string }[]>([]);
   const [referralPoints, setReferralPoints] = useState(50);
   const [prefix, setPrefix] = useState('ZG-');
-  const [fees, setFees] = useState({ delivery_fee: 25400, delivery_discount_percent: 20, takeaway_charge: 3500 });
+  const [fees, setFees] = useState({ delivery_fee: 25400, delivery_discount_percent: 20, takeaway_charge: 0 });
   const [saving, setSaving] = useState(false);
   const [categoryOrder, setCategoryOrder] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
