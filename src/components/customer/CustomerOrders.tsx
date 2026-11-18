@@ -76,7 +76,7 @@ const ACTIVE = ['pending', 'accepted', 'confirmed', 'preparing', 'ready', 'in_pr
 const CLOSED = ['delivered', 'completed', 'cancelled', 'rejected'];
 
 const PAYMENT_LABEL: Record<string, string> = {
-  cash: 'Tunai', tunai: 'Tunai', qris: 'QRIS', transfer: 'Transfer bank',
+  cash: 'Tunai', tunai: 'Tunai', qris: 'QRIS', mayar: 'Online (Mayar)', transfer: 'Transfer bank',
   card: 'Kartu', ewallet: 'E-wallet', va: 'Virtual account',
 };
 

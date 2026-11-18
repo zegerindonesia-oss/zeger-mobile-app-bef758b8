@@ -60,6 +60,21 @@ export default function CustomerPaymentMethod({
     }
   };
 
+  // Returning from Mayar: confirm payment and continue automatically.
+  useEffect(() => {
+    const pid = localStorage.getItem(`mayar_pay_${orderId}`);
+    if (!pid) return;
+    let n = 0;
+    const tick = async () => {
+      const { data } = await supabase.functions.invoke('mayar-payment', { body: { action: 'status', order_id: orderId, payment_id: pid } });
+      if (data?.paid && !doneRef.current) { doneRef.current = true; localStorage.removeItem(`mayar_pay_${orderId}`); onSuccess('mayar'); }
+    };
+    tick();
+    const t = setInterval(() => { if (++n > 40 || doneRef.current) clearInterval(t); else tick(); }, 4000);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orderId]);
+
   const closeQris = () => { setShowQRISModal(false); setQrState('idle'); };
 
   // Poll payment status while the QR is shown, so the order continues automatically.
@@ -77,8 +92,18 @@ export default function CustomerPaymentMethod({
     }
 
     if (selectedMethod === 'QRIS') {
-      setShowQRISModal(true);
-      if (qrState !== 'ready') createQris();
+      // Mayar hosted checkout: QRIS, e-wallet & VA; paid status confirmed server-side via webhook.
+      setLoading(true);
+      const { data, error } = await supabase.functions.invoke('mayar-payment', {
+        body: { action: 'create', order_id: orderId, return_url: `${window.location.origin}/customer-app` },
+      });
+      if (error || !data?.payment_url) {
+        setLoading(false);
+        toast({ title: 'Pembayaran gagal dibuat', description: data?.error || 'Coba lagi sebentar.', variant: 'destructive' });
+        return;
+      }
+      localStorage.setItem(`mayar_pay_${orderId}`, data.payment_id);
+      window.location.href = data.payment_url;
       return;
     }
 
@@ -148,7 +173,7 @@ export default function CustomerPaymentMethod({
                 <QrCode className="h-5 w-5" />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block text-sm font-bold">Scan QRIS Zeger</span>
+                <span className="block text-sm font-bold">Bayar Online (QRIS / E-Wallet / VA)</span>
                 <span className="block text-[11px] opacity-70">Semua e-wallet & mobile banking</span>
               </span>
               <span className={cn(
