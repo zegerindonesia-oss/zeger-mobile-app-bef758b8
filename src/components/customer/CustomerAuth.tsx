@@ -606,7 +606,7 @@ export function CustomerAuth({ onAuthSuccess }: CustomerAuthProps) {
 
   const heading =
     emailSent ? 'Verifikasi email'
-      : mode === 'pin' ? 'Masuk ke Zeger' : mode === 'pin-register' ? 'Daftar Member' : mode === 'pin-reset' ? 'Buat PIN Baru' : mode === 'set-pin' ? 'Buat PIN Zeger' : mode === 'phone' ? 'Masuk dengan OTP'
+      : mode === 'pin' ? 'Masuk ke Zeger App' : mode === 'pin-register' ? 'Daftar Member' : mode === 'pin-reset' ? 'Buat PIN Baru' : mode === 'set-pin' ? 'Buat PIN Zeger' : mode === 'phone' ? 'Masuk dengan OTP'
       : mode === 'otp' ? 'Verifikasi nomor HP'
       : mode === 'login' ? 'Selamat datang kembali'
       : mode === 'register' ? 'Gabung Zeger'
@@ -628,7 +628,7 @@ export function CustomerAuth({ onAuthSuccess }: CustomerAuthProps) {
     <div className="cx-app min-h-screen bg-[hsl(var(--cx-canvas))]">
       <div className="mx-auto flex min-h-screen max-w-md flex-col">
         {/* Brand header */}
-        <header className="relative overflow-hidden rounded-b-[34px] bg-gradient-to-br from-zeger-dark via-zeger to-[hsl(355_72%_52%)] px-6 pb-16 pt-10 text-white">
+        <header className="relative overflow-hidden rounded-b-[34px] bg-gradient-to-br from-zeger-dark via-zeger to-[hsl(355_72%_52%)] px-6 pb-44 pt-10 text-white">
           <div className="pointer-events-none absolute -right-10 -top-12 h-44 w-44 rounded-full bg-white/10 blur-2xl" />
           <div className="pointer-events-none absolute -bottom-16 -left-10 h-44 w-44 rounded-full bg-black/20 blur-2xl" />
 
@@ -652,15 +652,15 @@ export function CustomerAuth({ onAuthSuccess }: CustomerAuthProps) {
             </div>
           </div>
 
-          <div aria-hidden className="pointer-events-none absolute -bottom-2 right-1 flex items-end opacity-90">
-            <img src={cupMatcha} alt="" className="cx-art h-14 w-auto -mr-3 opacity-95" />
-            <img src={cupAren} alt="" className="cx-art cx-float relative z-10 h-20 w-auto" />
-            <img src={cupPeach} alt="" className="cx-art h-14 w-auto -ml-3 opacity-95" />
+          <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-8 flex items-end justify-center">
+            <img src={cupMatcha} alt="" className="cx-art h-28 w-auto -mr-5" />
+            <img src={cupAren} alt="" className="cx-art cx-float relative z-10 h-36 w-auto" />
+            <img src={cupPeach} alt="" className="cx-art h-28 w-auto -ml-5" />
           </div>
         </header>
 
         {/* Form card */}
-        <main className="relative z-10 -mt-10 flex-1 px-5 pb-10">
+        <main className="relative z-10 -mt-8 flex-1 px-5 pb-10">
           <div className="cx-card cx-rise rounded-[28px] p-5">
             {emailSent ? renderEmailSent() : (
               <>
