@@ -35,6 +35,7 @@ import { POSReceipt, ReceiptData } from '@/components/pos/POSReceipt';
 import { OpenShiftModal, CloseShiftModal, CashMovementModal } from '@/components/pos/POSShiftModal';
 import { POSSplitBillDialog, SplitResult } from '@/components/pos/POSSplitBillDialog';
 import { POSOnlineOrderPanel } from '@/components/pos/POSOnlineOrderPanel';
+import { POSAppOrders } from '@/components/pos/POSAppOrders';
 import { HeldBillsDialog, SaveHeldBillDialog, type HeldBill } from '@/components/pos/POSHeldBills';
 import { MemberScanDialog, awardLoyaltyPoints, type LoyaltyMember } from '@/components/loyalty/MemberScanDialog';
 import { LoyaltyRedeemDialog, type AppliedRedemption } from '@/components/loyalty/LoyaltyRedeemDialog';
@@ -671,6 +672,7 @@ const POSMain = () => {
           </button>
           <POSVoiceOrder onAdd={cart.addItem} onMember={setMember} />
           <div className="hidden sm:block"><POSOnlineOrderPanel branchId={userProfile?.branch_id || null} shiftId={activeShift?.id || null} /></div>
+          <POSAppOrders branchId={userProfile?.branch_id || null} printSettings={printSettings} />
           <button onClick={() => navigate('/pos/rider-orders')} title="Pesanan Rider"
             className={`pos-raised-control relative h-10 w-10 shrink-0 rounded-xl flex items-center justify-center ${riderAlerts.count ? 'text-destructive' : ''}`}>
             <Bell className={`h-5 w-5 ${riderAlerts.count ? 'animate-bounce' : ''}`} />

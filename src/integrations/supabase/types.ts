@@ -6084,6 +6084,26 @@ export type Database = {
       populate_geometry_columns:
         | { Args: { tbl_oid: unknown; use_typmod?: boolean }; Returns: number }
         | { Args: { use_typmod?: boolean }; Returns: string }
+      pos_app_order_set_status: {
+        Args: { _order: string; _status: string }
+        Returns: boolean
+      }
+      pos_app_orders: {
+        Args: { _branch: string }
+        Returns: {
+          created_at: string
+          customer_name: string
+          customer_phone: string
+          id: string
+          items: Json
+          notes: string
+          order_type: string
+          payment_method: string
+          status: string
+          total_price: number
+        }[]
+      }
+      pos_can_handle_branch: { Args: { _branch: string }; Returns: boolean }
       pos_profit_loss_expenses: {
         Args: { _branch_id: string; _from: string; _to: string }
         Returns: {
