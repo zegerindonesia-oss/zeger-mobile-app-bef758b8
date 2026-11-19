@@ -5730,6 +5730,18 @@ export type Database = {
         Returns: string
       }
       current_tenant_id: { Args: never; Returns: string }
+      customer_cancel_order: { Args: { _order: string }; Returns: undefined }
+      customer_create_wheels_order: {
+        Args: {
+          _address: string
+          _items: Json
+          _lat: number
+          _lng: number
+          _note: string
+          _rider_profile_id: string
+        }
+        Returns: string
+      }
       decrement_rider_stock: {
         Args: { p_product_id: string; p_quantity: number; p_rider_id: string }
         Returns: {
@@ -6251,6 +6263,10 @@ export type Database = {
         Returns: boolean
       }
       resolve_stock_alert: { Args: { alert_uuid: string }; Returns: boolean }
+      rider_complete_wheels_order: {
+        Args: { _order: string; _payment: string }
+        Returns: string
+      }
       set_cashier_pin: {
         Args: { _pin: string; _profile_id: string }
         Returns: boolean

@@ -1380,7 +1380,22 @@ const MobileRiderDashboard = () => {
             Lihat Peta
           </Button>
           
-          {(() => {
+          {(currentOrder as any).status === 'arrived' && (
+            <div className="space-y-2 rounded-xl border p-3">
+              <p className="text-sm font-semibold">Terima pembayaran Rp{Number((currentOrder as any).total_price || 0).toLocaleString('id-ID')} lalu serahkan:</p>
+              <div className="grid grid-cols-2 gap-2">
+                {(['cash', 'qris'] as const).map(pm => (
+                  <Button key={pm} size="lg" className="bg-[#EA2831] hover:bg-red-700 text-white" onClick={async () => {
+                    const { error } = await (supabase as any).rpc('rider_complete_wheels_order', { _order: currentOrder.id, _payment: pm });
+                    if (error) { toast.error(error.message || 'Gagal menyimpan transaksi'); return; }
+                    toast.success('Pesanan selesai & masuk transaksi penjualan', { description: 'Stok dipotong dan poin customer ditambahkan' });
+                    setCurrentOrder(null); fetchDashboardData(); fetchPendingOrders();
+                  }}>{pm === 'cash' ? '💵 Tunai' : '📱 QRIS'}</Button>
+                ))}
+              </div>
+            </div>
+          )}
+          {(currentOrder as any).status !== 'arrived' && (() => {
             const st = (currentOrder as any).status as string;
             const next = st === 'arrived'
               ? { status: 'delivered', label: '✅ Pesanan Diserahkan', note: 'Pesanan diserahkan ke customer' }

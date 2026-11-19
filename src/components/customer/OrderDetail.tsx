@@ -183,7 +183,13 @@ export const OrderDetail = ({ orderId, userRole, onBack }: OrderDetailProps) => 
 
   const handleCancelOrder = async () => {
     if (!confirm('Yakin ingin membatalkan pesanan ini?')) return;
-    await handleUpdateStatus('cancelled');
+    if (userRole !== 'customer') { await handleUpdateStatus('cancelled'); return; }
+    setUpdating(true);
+    const { error } = await (supabase as any).rpc('customer_cancel_order', { _order: orderId });
+    setUpdating(false);
+    if (error) { toast.error(error.message || 'Gagal membatalkan pesanan'); return; }
+    toast.success('Pesanan dibatalkan');
+    fetchOrderDetail();
   };
 
   const handleCallRider = () => {
@@ -401,7 +407,7 @@ export const OrderDetail = ({ orderId, userRole, onBack }: OrderDetailProps) => 
         {/* Actions */}
         <section className="space-y-2.5 pt-1">
           {userRole === 'customer' && order.status === 'pending' && (
-            <button onClick={handleCancelOrder} disabled={updating} className="cx-btn cx-btn-ghost w-full py-3.5 text-xs text-destructive">
+            <button onClick={handleCancelOrder} disabled={updating} className="cx-btn cx-btn-ghost flex w-full items-center justify-center gap-2 py-3.5 text-xs text-destructive">
               {updating ? <Loader2 className="h-4 w-4 animate-spin" /> : <XCircle className="h-4 w-4" />} Batalkan pesanan
             </button>
           )}
@@ -433,7 +439,7 @@ export const OrderDetail = ({ orderId, userRole, onBack }: OrderDetailProps) => 
           )}
 
           {userRole === 'branch' && order.status !== 'cancelled' && order.status !== 'completed' && (
-            <button onClick={handleCancelOrder} disabled={updating} className="cx-btn cx-btn-ghost w-full py-3.5 text-xs text-destructive">
+            <button onClick={handleCancelOrder} disabled={updating} className="cx-btn cx-btn-ghost flex w-full items-center justify-center gap-2 py-3.5 text-xs text-destructive">
               Batalkan pesanan
             </button>
           )}
