@@ -533,13 +533,26 @@ function RiderDetailSheet({
   const picked = stock.filter(i => (qty[i.product_id] || 0) > 0);
   const cartCount = picked.reduce((n, i) => n + qty[i.product_id], 0);
   const cartTotal = picked.reduce((n, i) => n + qty[i.product_id] * i.price, 0);
+  const [orderLoc, setOrderLoc] = useState<{ lat: number; lng: number } | null>(null);
+  const [locating, setLocating] = useState(false);
+  const useCurrentLocation = () => {
+    if (!navigator.geolocation) { toast.error('Perangkat tidak mendukung lokasi'); return; }
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => { setOrderLoc({ lat: pos.coords.latitude, lng: pos.coords.longitude }); setLocating(false); },
+      () => { setLocating(false); toast.error('Izinkan akses lokasi agar rider bisa menemukanmu'); },
+      { enableHighAccuracy: true, timeout: 12000 },
+    );
+  };
   const submitOrder = async () => {
-    if (!userLocation) { toast.error('Aktifkan lokasi agar rider bisa menemukanmu'); return; }
+    const loc = orderLoc;
+    if (!loc) { toast.error('Tekan "Gunakan lokasi saat ini" dulu'); return; }
+    
     setSending(true);
     const { data, error } = await (supabase as any).rpc('customer_create_wheels_order', {
       _rider_profile_id: rider.id,
       _items: picked.map(i => ({ product_id: i.product_id, quantity: qty[i.product_id] })),
-      _lat: userLocation.lat, _lng: userLocation.lng, _address: '', _note: note.trim(),
+      _lat: loc.lat, _lng: loc.lng, _address: '', _note: note.trim(),
     });
     setSending(false);
     if (error) { toast.error(error.message || 'Gagal memanggil rider'); return; }
@@ -657,7 +670,7 @@ function RiderDetailSheet({
                       <div className="mt-2 flex justify-end" onClick={e => e.stopPropagation()}>
                         {inCart === 0 ? (
                           <button onClick={() => setItemQty(item, 1)} className="cx-btn cx-btn-primary flex h-8 items-center justify-center gap-1 px-4 text-[11px]">
-                            <Plus className="h-3.5 w-3.5" /> Tambah
+                            <Plus className="h-3.5 w-3.5" /> Pesan
                           </button>
                         ) : (
                           <div className="flex items-center gap-3">
@@ -679,7 +692,7 @@ function RiderDetailSheet({
       {cartCount > 0 && (
         <div className="absolute inset-x-0 bottom-0 z-20 border-t bg-card p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
           <button onClick={() => setCheckout(true)} className="cx-btn cx-btn-primary flex h-13 w-full items-center justify-between px-5 py-3.5 text-sm">
-            <span className="flex items-center gap-2"><Bike className="h-5 w-5" /> Panggil Rider - {cartCount} item</span>
+            <span className="flex items-center gap-2"><Bike className="h-5 w-5" /> Lanjut Pesan - {cartCount} item</span>
             <span className="cx-num">{formatRupiah(cartTotal)}</span>
           </button>
         </div>
@@ -687,7 +700,7 @@ function RiderDetailSheet({
 
       <Sheet open={checkout} onOpenChange={setCheckout}>
         <SheetContent side="bottom" className="cx-app max-h-[85vh] overflow-y-auto rounded-t-[30px] p-5">
-          <h3 className="text-lg font-extrabold">Konfirmasi pesanan</h3>
+          <h3 className="text-lg font-extrabold">Pesan ke rider</h3>
           <p className="text-xs text-muted-foreground">Rider: {rider.full_name}</p>
           <div className="mt-4 space-y-2">
             {picked.map(i => (
@@ -700,17 +713,24 @@ function RiderDetailSheet({
               <span>Total</span><span className="cx-num text-zeger">{formatRupiah(cartTotal)}</span>
             </div>
           </div>
-          <label className="mt-4 block text-xs font-bold">Patokan lokasi (opsional)</label>
+          <p className="mt-4 text-xs font-bold">1. Lokasi kamu</p>
+          <button type="button" onClick={useCurrentLocation} disabled={locating}
+            className={`mt-1 flex w-full items-center gap-3 rounded-2xl border p-3 text-left text-sm font-bold transition ${orderLoc ? 'border-emerald-300 bg-emerald-50 text-emerald-800' : 'border-zeger/40 bg-card text-zeger'}`}>
+            {locating ? <Loader2 className="h-5 w-5 animate-spin" /> : <MapPin className="h-5 w-5" />}
+            <span className="flex-1">{orderLoc ? 'Lokasi saat ini terkunci' : 'Gunakan lokasi saat ini'}</span>
+            {orderLoc && <span className="text-[11px] font-semibold">Ubah</span>}
+          </button>
+          <label className="mt-4 block text-xs font-bold">2. Patokan lokasi (opsional)</label>
           <textarea value={note} onChange={e => setNote(e.target.value)} maxLength={200} rows={2}
             placeholder="Contoh: pagar hitam depan pos satpam"
             className="mt-1 w-full rounded-2xl border bg-background p-3 text-base" />
           <div className="mt-3 rounded-2xl bg-emerald-50 p-3 text-xs text-emerald-800">
             <b>Bayar saat rider tiba</b> - QRIS rider atau tunai. Tidak ada pembayaran sekarang, jadi aman jika rider batal.
           </div>
-          <button onClick={submitOrder} disabled={sending} className="cx-btn cx-btn-primary mt-4 flex w-full items-center justify-center gap-2 py-3.5 text-sm">
+          <button onClick={submitOrder} disabled={sending || !orderLoc} className="cx-btn cx-btn-primary mt-4 flex w-full items-center justify-center gap-2 py-3.5 text-sm">
             {sending && <Loader2 className="h-4 w-4 animate-spin" />}
             {!sending && <Bike className="h-4 w-4" />}
-            <span>Panggil Rider Sekarang</span>
+            <span>3. Panggil Rider Sekarang</span>
           </button>
         </SheetContent>
       </Sheet>
@@ -828,7 +848,7 @@ function ProductDetailView({ product, onClose }: { product: StockItem; onClose: 
         </div>
 
         <p className="mt-6 text-center text-[11px] leading-relaxed text-muted-foreground">
-          Kembali ke daftar stok lalu tekan Tambah untuk memesan, atau temui rider di titik lokasinya.
+          Kembali ke daftar stok lalu tekan Pesan untuk memesan, atau temui rider di titik lokasinya.
         </p>
       </div>
     </div>

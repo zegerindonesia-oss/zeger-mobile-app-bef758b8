@@ -5,6 +5,7 @@ import { Phone, MapPin, Clock, XCircle, AlertCircle, MessageCircle } from 'lucid
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { cxArt } from '@/lib/customer-art';
+import { playAlertBeep } from '@/lib/audio';
 
 interface Rider {
   id: string;
@@ -49,6 +50,8 @@ export default function CustomerOrderWaiting({
         const newStatus = payload.new.status;
 
         if (newStatus === 'accepted' || newStatus === 'in_progress') {
+          playAlertBeep({ times: 2, freq: 1000, durationMs: 300, volume: 0.8, intervalMs: 400 });
+          if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
           toast({ title: 'Pesanan diterima!', description: `${rider.full_name} menerima pesanan kamu` });
           onAccepted();
         } else if (newStatus === 'rejected') {

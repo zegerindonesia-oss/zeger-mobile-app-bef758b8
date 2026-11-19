@@ -1050,7 +1050,15 @@ const MobileRiderDashboard = () => {
             <button type="button" className="ml-1 underline" onClick={() => { gpsErrorShownRef.current = false; stopLocationTracking(); startLocationTracking(); }}>Aktifkan</button>
           )}
         </div>
-        {loading && <span className="text-xs text-muted-foreground animate-pulse">Memuat data...</span>}
+        <div className="flex items-center gap-2">
+          {loading && <span className="text-xs text-muted-foreground animate-pulse">Memuat data...</span>}
+          <button type="button" onClick={() => { unlockAudio(); fetchPendingOrders(); }}
+            className="relative inline-flex items-center gap-1.5 rounded-full bg-[#EA2831] px-3 py-1 text-xs font-bold text-white shadow">
+            <span className={`h-2 w-2 rounded-full bg-white ${pendingOrdersCount > 0 ? 'animate-ping' : ''}`} />
+            Zeger App
+            {pendingOrdersCount > 0 && <span className="ml-0.5 rounded-full bg-white px-1.5 text-[10px] text-[#EA2831]">{pendingOrdersCount}</span>}
+          </button>
+        </div>
       </div>
       {/* Sound Enable Banner */}
       {showSoundBanner && (
