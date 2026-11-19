@@ -49,5 +49,7 @@ export default defineConfig(({ mode }) => {
     },
   },
   define,
+  // esbuild minify can mangle a top-level var to `of`, which breaks Vite import analysis ("Parse error @:1:1").
+  build: { minify: "terser", terserOptions: { mangle: { reserved: ["of"] } } },
   };
 });

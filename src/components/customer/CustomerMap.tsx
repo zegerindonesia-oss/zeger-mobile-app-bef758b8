@@ -620,7 +620,7 @@ function RiderDetailSheet({
         ) : (
           <div className="space-y-3">
             {stock.map(item => {
-              const picked0 = (it: StockItem) => qtyMap[it.product_id] || 0;
+              const inCart = qtyMap[item.product_id] || 0;
               const qty = item.stock_quantity;
               const outOfStock = qty <= 0;
               const low = qty > 0 && qty < 5;
@@ -642,9 +642,7 @@ function RiderDetailSheet({
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-extrabold leading-tight">{item.name}</p>
-                    {(
-                      <p className="mt-0.5 line-clamp-2 text-[11px] text-muted-foreground">{describeMenu(item.name, item.description)}</p>
-                    )}
+                    <p className="mt-0.5 line-clamp-2 text-[11px] text-muted-foreground">{describeMenu(item.name, item.description)}</p>
                     <div className="mt-2 flex items-center justify-between gap-2">
                       <p className="cx-num text-sm font-bold text-zeger">{formatRupiah(item.price)}</p>
                       {outOfStock ? (
@@ -657,15 +655,15 @@ function RiderDetailSheet({
                     </div>
                     {!outOfStock && (
                       <div className="mt-2 flex justify-end" onClick={e => e.stopPropagation()}>
-                        {(picked0(item)) === 0 ? (
+                        {inCart === 0 ? (
                           <button onClick={() => setItemQty(item, 1)} className="cx-btn cx-btn-primary flex h-8 items-center justify-center gap-1 px-4 text-[11px]">
                             <Plus className="h-3.5 w-3.5" /> Tambah
                           </button>
                         ) : (
                           <div className="flex items-center gap-3">
-                            <button aria-label="Kurangi" onClick={() => setItemQty(item, picked0(item) - 1)} className="flex h-8 w-8 items-center justify-center rounded-full border border-zeger/40 bg-card text-zeger"><Minus className="h-4 w-4" /></button>
-                            <span className="cx-num w-5 text-center text-sm font-extrabold">{picked0(item)}</span>
-                            <button aria-label="Tambah" disabled={picked0(item) >= qty} onClick={() => setItemQty(item, picked0(item) + 1)} className="flex h-8 w-8 items-center justify-center rounded-full bg-zeger text-primary-foreground disabled:opacity-40"><Plus className="h-4 w-4" /></button>
+                            <button aria-label="Kurangi" onClick={() => setItemQty(item, inCart - 1)} className="flex h-8 w-8 items-center justify-center rounded-full border border-zeger/40 bg-card text-zeger"><Minus className="h-4 w-4" /></button>
+                            <span className="cx-num w-5 text-center text-sm font-extrabold">{inCart}</span>
+                            <button aria-label="Tambah" disabled={inCart >= qty} onClick={() => setItemQty(item, inCart + 1)} className="flex h-8 w-8 items-center justify-center rounded-full bg-zeger text-primary-foreground disabled:opacity-40"><Plus className="h-4 w-4" /></button>
                           </div>
                         )}
                       </div>
@@ -681,7 +679,7 @@ function RiderDetailSheet({
       {cartCount > 0 && (
         <div className="absolute inset-x-0 bottom-0 z-20 border-t bg-card p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
           <button onClick={() => setCheckout(true)} className="cx-btn cx-btn-primary flex h-13 w-full items-center justify-between px-5 py-3.5 text-sm">
-            <span className="flex items-center gap-2"><Bike className="h-5 w-5" /> Panggil Rider · {cartCount} item</span>
+            <span className="flex items-center gap-2"><Bike className="h-5 w-5" /> Panggil Rider - {cartCount} item</span>
             <span className="cx-num">{formatRupiah(cartTotal)}</span>
           </button>
         </div>
@@ -694,7 +692,7 @@ function RiderDetailSheet({
           <div className="mt-4 space-y-2">
             {picked.map(i => (
               <div key={i.product_id} className="flex justify-between text-sm">
-                <span>{qty[i.product_id]}× {i.name}</span>
+                <span>{qty[i.product_id]} x {i.name}</span>
                 <span className="cx-num font-bold">{formatRupiah(qty[i.product_id] * i.price)}</span>
               </div>
             ))}
@@ -707,10 +705,12 @@ function RiderDetailSheet({
             placeholder="Contoh: pagar hitam depan pos satpam"
             className="mt-1 w-full rounded-2xl border bg-background p-3 text-base" />
           <div className="mt-3 rounded-2xl bg-emerald-50 p-3 text-xs text-emerald-800">
-            💵 <b>Bayar saat rider tiba</b> — QRIS rider atau tunai. Tidak ada pembayaran sekarang, jadi aman jika rider batal.
+            <b>Bayar saat rider tiba</b> - QRIS rider atau tunai. Tidak ada pembayaran sekarang, jadi aman jika rider batal.
           </div>
           <button onClick={submitOrder} disabled={sending} className="cx-btn cx-btn-primary mt-4 flex w-full items-center justify-center gap-2 py-3.5 text-sm">
-            {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Bike className="h-4 w-4" />} Panggil Rider Sekarang
+            {sending && <Loader2 className="h-4 w-4 animate-spin" />}
+            {!sending && <Bike className="h-4 w-4" />}
+            <span>Panggil Rider Sekarang</span>
           </button>
         </SheetContent>
       </Sheet>

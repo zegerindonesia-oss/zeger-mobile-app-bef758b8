@@ -7,7 +7,7 @@ import { toast } from 'sonner';
 import { unlockAudio } from '@/lib/audio';
 import { playRiderJingle } from '@/hooks/useRiderRequestAlerts';
 import { describeCustomizations } from '@/lib/customer-pricing';
-import { printStickersOnly, type PrintSettings } from '@/lib/pos-printing';
+import { printStickersOnly, loadPrintSettings, type PrintSettings } from '@/lib/pos-printing';
 import { unseenPendingOrders } from '@/lib/pos-app-order-alerts';
 import { PaymentProof } from '@/components/customer/PaymentProof';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -90,7 +90,7 @@ export const POSAppOrders = ({ branchId, printSettings }: { branchId: string | n
     return () => clearInterval(t);
   }, [waiting]);
 
-  const printFor = async (o: AppOrder) => printStickersOnly(branchId ? printSettings : await import('@/lib/pos-printing').then(m => m.loadPrintSettings(effectiveBranch)), {
+  const printFor = async (o: AppOrder) => printStickersOnly(branchId ? printSettings : await loadPrintSettings(effectiveBranch), {
     ref: `APP-${o.id.slice(0, 8).toUpperCase()}`, order_type: 'zeger_app', created_at: o.created_at,
     customer_name: o.customer_name,
     items: o.items.map((i) => ({ product_name: i.name, qty: i.qty, category: i.category, notes: describeCustomizations(i.options) } as any)),
@@ -103,7 +103,7 @@ export const POSAppOrders = ({ branchId, printSettings }: { branchId: string | n
     setBusy(null);
     if (error) return toast.error(error.message);
     if (changed && status === 'preparing') {
-      const settings = branchId ? printSettings : await import('@/lib/pos-printing').then(m => m.loadPrintSettings(effectiveBranch));
+      const settings = branchId ? printSettings : await loadPrintSettings(effectiveBranch);
       await printStickersOnly(settings, {
         ref: `APP-${o.id.slice(0, 8).toUpperCase()}`, order_type: 'zeger_app', created_at: o.created_at,
         customer_name: o.customer_name,
