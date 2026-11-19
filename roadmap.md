@@ -87,4 +87,4 @@
 - [x] QR meja smart hybrid (scan → web order / app), cetak QR, status meja di POS
 - [x] Back Office: Manajemen Meja & QR per cabang, pengaturan bersama POS dan cetak QR.
 - [ ] Uji tambah/edit meja dan sinkron POS dengan akun asli — koneksi Supabase eksternal tidak menyediakan sesi uji terautentikasi.
-- [ ] Alur panggil rider end-to-end: status 3D (dipanggil/diterima/menuju/sampai), tombol 'Sudah sampai' rider, chat WA dengan pesan otomatis + patokan lokasi
+- [x] Alur panggil rider end-to-end: status 3D (dipanggil/diterima/menuju/sampai), tombol 'Sudah sampai' rider, chat WA dengan pesan otomatis + patokan lokasi

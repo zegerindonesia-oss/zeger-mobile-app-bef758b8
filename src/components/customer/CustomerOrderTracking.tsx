@@ -236,6 +236,8 @@ export default function CustomerOrderTracking({
     };
 
     fetchInitialLocation();
+    supabase.from('customer_orders').select('status').eq('id', orderId).maybeSingle()
+      .then(({ data }) => { if (data?.status) setOrderStatus(data.status); });
 
     return () => {
       supabase.removeChannel(locationChannel);
@@ -280,7 +282,8 @@ export default function CustomerOrderTracking({
       });
       return;
     }
-    window.open(`https://wa.me/${riderWa}`, '_blank');
+    const msg = `Halo Kak ${rider.full_name}, saya customer Zeger order #${orderId.slice(0, 8).toUpperCase()}.\nLokasi saya: ${deliveryAddress}\nPeta: https://maps.google.com/?q=${customerLat},${customerLng}\nPatokan: `;
+    window.open(`https://wa.me/${riderWa}?text=${encodeURIComponent(msg)}`, '_blank');
   };
 
   const statusText = (() => {
@@ -295,13 +298,16 @@ export default function CustomerOrderTracking({
     }
   })();
 
-  const onTheWay = ['in_progress', 'arrived', 'delivered', 'completed'].includes(orderStatus);
-  const arrived = ['delivered', 'completed'].includes(orderStatus);
+  const RANK: Record<string, number> = { pending: 0, accepted: 1, in_progress: 2, arrived: 3, delivered: 4, completed: 4 };
+  const rank = RANK[orderStatus] ?? 0;
+  const onTheWay = rank >= 2;
+  const arrived = rank >= 3;
 
   const steps = [
-    { label: 'Dikonfirmasi', icon: CheckCircle2, done: true, active: !onTheWay },
-    { label: 'Dalam perjalanan', icon: Navigation, done: onTheWay, active: onTheWay && !arrived },
-    { label: 'Sampai', icon: CheckCircle2, done: arrived, active: arrived },
+    { label: 'Rider dipanggil', art: cxArt.bag, done: true, active: rank === 0 },
+    { label: 'Diterima rider', art: cxArt.bottle, done: rank >= 1, active: rank === 1 },
+    { label: 'Menuju kamu', art: cxArt.scooter, done: rank >= 2, active: rank === 2 },
+    { label: 'Rider tiba', art: cxArt.gift, done: rank >= 3, active: rank >= 3 },
   ];
 
   return (
@@ -367,6 +373,16 @@ export default function CustomerOrderTracking({
             </div>
           </div>
 
+          {orderStatus === 'arrived' && (
+            <div className="cx-card cx-rise flex items-center gap-3 rounded-[26px] border-2 border-emerald-400 bg-emerald-50 p-4">
+              <img src={cxArt.gift} alt="" className="h-12 w-12 object-contain cx-float" />
+              <div className="flex-1">
+                <p className="text-sm font-extrabold text-emerald-800">Rider sudah sampai!</p>
+                <p className="text-xs text-emerald-700">Belum bertemu? Chat atau telepon rider di bawah.</p>
+              </div>
+            </div>
+          )}
+
           {/* Timeline */}
           <div className="cx-card cx-rise rounded-[26px] px-5 py-5">
             <div className="flex items-start">
@@ -374,18 +390,18 @@ export default function CustomerOrderTracking({
                 <div key={s.label} className="flex flex-1 items-start">
                   <div className="flex flex-1 flex-col items-center text-center">
                     <span className={cn(
-                      'flex h-9 w-9 items-center justify-center rounded-full border-2 transition',
-                      s.done ? 'border-transparent bg-gradient-to-br from-zeger to-zeger-dark text-white shadow-md' : 'border-[hsl(var(--cx-line))] bg-white text-muted-foreground',
+                      'flex h-11 w-11 items-center justify-center rounded-full border-2 transition',
+                      s.done ? 'border-zeger bg-white shadow-md' : 'border-[hsl(var(--cx-line))] bg-white text-muted-foreground',
                       s.active && 'cx-pulse-ring',
                     )}>
-                      <s.icon className="h-4 w-4" />
+                      <img src={s.art} alt="" className={cn('h-6 w-6 object-contain', !s.done && 'opacity-40 grayscale')} />
                     </span>
                     <span className={cn('mt-2 text-[11px] font-bold leading-tight', s.done ? 'text-foreground' : 'text-muted-foreground')}>
                       {s.label}
                     </span>
                   </div>
                   {i < steps.length - 1 && (
-                    <span className={cn('mt-[18px] h-1 flex-1 rounded-full', steps[i + 1].done ? 'bg-zeger' : 'bg-[hsl(var(--cx-line))]')} />
+                    <span className={cn('mt-[22px] h-1 flex-1 rounded-full', steps[i + 1].done ? 'bg-zeger' : 'bg-[hsl(var(--cx-line))]')} />
                   )}
                 </div>
               ))}

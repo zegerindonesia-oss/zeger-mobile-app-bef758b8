@@ -1380,64 +1380,46 @@ const MobileRiderDashboard = () => {
             Lihat Peta
           </Button>
           
-          <Button
-            size="lg"
-            className="w-full bg-[#EA2831] hover:bg-red-700 text-white"
-            onClick={async () => {
-              if (!currentOrder) return;
-              
-              console.log('🚀 Marking order as delivered:', currentOrder.id);
-              
-              try {
-                // Update order status to delivered
-                const { error: updateError } = await supabase
-                  .from('customer_orders')
-                  .update({ 
-                    status: 'delivered',
-                    updated_at: new Date().toISOString() 
-                  })
-                  .eq('id', currentOrder.id);
-                
-                if (updateError) {
-                  console.error('❌ Error updating order:', updateError);
-                  toast.error('Gagal update status pesanan');
-                  return;
-                }
-
-                // Add status history with location
-                const currentLocation = riderLocation;
-                const { error: historyError } = await supabase
-                  .from('order_status_history')
-                  .insert({
+          {(() => {
+            const st = (currentOrder as any).status as string;
+            const next = st === 'arrived'
+              ? { status: 'delivered', label: '✅ Pesanan Diserahkan', note: 'Pesanan diserahkan ke customer' }
+              : st === 'in_progress'
+                ? { status: 'arrived', label: '📍 Sudah Sampai Lokasi', note: 'Rider telah sampai' }
+                : { status: 'in_progress', label: '🛵 Mulai Antar', note: 'Rider menuju lokasi customer' };
+            return (
+              <Button
+                size="lg"
+                className="w-full bg-[#EA2831] hover:bg-red-700 text-white"
+                onClick={async () => {
+                  const { error: updateError } = await supabase
+                    .from('customer_orders')
+                    .update({ status: next.status, updated_at: new Date().toISOString() })
+                    .eq('id', currentOrder.id);
+                  if (updateError) { toast.error('Gagal update status pesanan'); return; }
+                  await supabase.from('order_status_history').insert({
                     order_id: currentOrder.id,
-                    status: 'delivered',
-                    notes: 'Rider telah sampai',
-                    latitude: currentLocation?.lat,
-                    longitude: currentLocation?.lng
+                    status: next.status,
+                    notes: next.note,
+                    latitude: riderLocation?.lat,
+                    longitude: riderLocation?.lng,
                   });
-
-                if (historyError) {
-                  console.error('❌ Error adding history:', historyError);
-                }
-
-                console.log('✅ Order marked as delivered successfully');
-                
-                toast.success('Pesanan Selesai!', {
-                  description: 'Customer telah menerima pesanan'
-                });
-                
-                setCurrentOrder(null);
-                fetchDashboardData();
-                fetchPendingOrders();
-              } catch (error: any) {
-                console.error('❌ Error in order completion:', error);
-                toast.error('Gagal update status pesanan');
-              }
-            }}
-          >
-            <Package className="h-5 w-5 mr-2" />
-            ✅ Sudah Sampai Lokasi
-          </Button>
+                  if (next.status === 'delivered') {
+                    toast.success('Pesanan Selesai!', { description: 'Customer telah menerima pesanan' });
+                    setCurrentOrder(null);
+                    fetchDashboardData();
+                    fetchPendingOrders();
+                  } else {
+                    toast.success(next.status === 'arrived' ? 'Customer diberi tahu kamu sudah sampai' : 'Customer diberi tahu kamu menuju lokasi');
+                    setCurrentOrder({ ...(currentOrder as any), status: next.status });
+                  }
+                }}
+              >
+                <Package className="h-5 w-5 mr-2" />
+                {next.label}
+              </Button>
+            );
+          })()}
         </div>
       )}
     </div>
