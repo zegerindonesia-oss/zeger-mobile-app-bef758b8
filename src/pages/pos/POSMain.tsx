@@ -34,7 +34,7 @@ import { POSPayment } from '@/components/pos/POSPayment';
 import { POSReceipt, ReceiptData } from '@/components/pos/POSReceipt';
 import { OpenShiftModal, CloseShiftModal, CashMovementModal } from '@/components/pos/POSShiftModal';
 import { POSSplitBillDialog, SplitResult } from '@/components/pos/POSSplitBillDialog';
-import { POSOnlineOrderPanel } from '@/components/pos/POSOnlineOrderPanel';
+import { useTenantModules } from '@/hooks/useTenantModules';
 import { POSAppOrders } from '@/components/pos/POSAppOrders';
 import { HeldBillsDialog, SaveHeldBillDialog, type HeldBill } from '@/components/pos/POSHeldBills';
 import { MemberScanDialog, awardLoyaltyPoints, type LoyaltyMember } from '@/components/loyalty/MemberScanDialog';
@@ -64,6 +64,7 @@ const POSMain = () => {
   const [riderOpen, setRiderOpen] = useState(false);
   const riderAlerts = useRiderRequestAlerts(userProfile?.branch_id, () => navigate('/pos/rider-orders'));
   const promo = usePOSPromo();
+  const kdsOn = useTenantModules().hasModule('kds');
 
   const [branchName, setBranchName] = useState('Cabang');
   const [orderType, setOrderType] = useState(() => getCachedDefaultMode(userProfile?.branch_id || null));
@@ -671,7 +672,6 @@ const POSMain = () => {
             )}
           </button>
           <POSVoiceOrder onAdd={cart.addItem} onMember={setMember} />
-          <div className="hidden sm:block"><POSOnlineOrderPanel branchId={userProfile?.branch_id || null} shiftId={activeShift?.id || null} /></div>
           <POSAppOrders branchId={userProfile?.branch_id || null} printSettings={printSettings} />
           <button onClick={() => navigate('/pos/rider-orders')} title="Pesanan Rider"
             className={`pos-raised-control relative h-10 w-10 shrink-0 rounded-xl flex items-center justify-center ${riderAlerts.count ? 'text-destructive' : ''}`}>
@@ -679,7 +679,7 @@ const POSMain = () => {
             {riderAlerts.count > 0 && <span className="absolute -top-1.5 -right-1.5 h-5 min-w-5 px-1 rounded-full bg-destructive text-destructive-foreground text-[11px] font-bold grid place-items-center">{riderAlerts.count}</span>}
           </button>
           <button onClick={() => navigate('/pos/kds')} className="pos-raised-control h-10 px-2.5 md:px-3 rounded-xl hidden sm:flex items-center gap-1.5 text-sm font-semibold shrink-0" title="KDS">
-            <Monitor className="h-4 w-4" /> <span className="hidden lg:inline">KDS</span>
+            <Monitor className="h-4 w-4" /> <span className="hidden lg:inline">KDS</span><span title={kdsOn ? 'KDS aktif' : 'KDS nonaktif'} className={`h-2.5 w-2.5 rounded-full ${kdsOn ? 'bg-success' : 'bg-destructive'}`} />
           </button>
           <button onClick={lockPos} className="pos-raised-control h-10 px-2.5 md:px-3 rounded-xl flex items-center gap-1.5 text-sm font-semibold shrink-0" title="Ganti Kasir / Kunci">
             <Lock className="h-4 w-4" /> <span className="hidden lg:inline">{cashier?.name || 'Kunci'}</span>

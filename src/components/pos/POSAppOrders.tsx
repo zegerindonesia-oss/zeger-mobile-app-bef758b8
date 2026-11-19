@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Smartphone, Check, ChefHat, PackageCheck, X, Printer, Loader2, RefreshCw } from 'lucide-react';
+import { Smartphone, Check, ChefHat, PackageCheck, X, Printer, Loader2, RefreshCw, Eye } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
-import { playAlertBeep, unlockAudio } from '@/lib/audio';
+import { unlockAudio } from '@/lib/audio';
+import { playRiderJingle } from '@/hooks/useRiderRequestAlerts';
 import { describeCustomizations } from '@/lib/customer-pricing';
 import { printStickersOnly, type PrintSettings } from '@/lib/pos-printing';
 import { unseenPendingOrders } from '@/lib/pos-app-order-alerts';
@@ -46,6 +47,7 @@ export const POSAppOrders = ({ branchId, printSettings }: { branchId: string | n
   const [orders, setOrders] = useState<AppOrder[]>([]);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
+  const [proofId, setProofId] = useState<string | null>(null);
   const seen = useRef(new Set<string>());
   const seenBranch = useRef(effectiveBranch);
 
@@ -64,7 +66,7 @@ export const POSAppOrders = ({ branchId, printSettings }: { branchId: string | n
     const fresh = unseenPendingOrders(list, seen.current);
     list.forEach((o) => seen.current.add(o.id));
     if (fresh.length) {
-      playAlertBeep({ times: 4, freq: 1000 });
+      playRiderJingle();
       toast.success(`Pesanan Zeger App masuk: ${fresh[0].customer_name || 'Pelanggan'}`);
       setOpen(true);
     }
@@ -84,7 +86,7 @@ export const POSAppOrders = ({ branchId, printSettings }: { branchId: string | n
   const waiting = orders.filter((o) => o.status === 'pending').length;
   useEffect(() => {
     if (!waiting) return;
-    const t = setInterval(() => playAlertBeep({ times: 2, freq: 1000 }), 20000);
+    const t = setInterval(() => playRiderJingle(), 30000);
     return () => clearInterval(t);
   }, [waiting]);
 
@@ -125,46 +127,44 @@ export const POSAppOrders = ({ branchId, printSettings }: { branchId: string | n
           {!branchId && <Select value={chosenBranch} onValueChange={setChosenBranch}><SelectTrigger aria-label="Cabang pesanan app"><SelectValue placeholder="Pilih cabang pesanan" /></SelectTrigger><SelectContent>{branches.map(b => <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>)}</SelectContent></Select>}
           {effectiveBranch && <p className="text-xs font-semibold text-muted-foreground">{branches.find(b => b.id === effectiveBranch)?.name || 'Cabang kasir'} · <Button variant="ghost" size="sm" onClick={() => void load()}><RefreshCw className="mr-1 h-3 w-3" />Perbarui</Button></p>}
           {loadError && <p role="alert" className="text-sm text-destructive">Pesanan belum dapat dimuat: {loadError}</p>}
-          <div className="mt-4 space-y-3">
+          <div className="mt-4 overflow-x-auto rounded-xl border">
             {orders.length === 0 && !loadError && <p className="text-sm text-muted-foreground py-10 text-center">{effectiveBranch ? 'Belum ada pesanan aktif' : 'Pilih cabang untuk melihat pesanan'}</p>}
-            {orders.map((o) => {
-              const s = STEP[o.status] || { label: o.status };
-              return (
-                <div key={o.id} className={`rounded-2xl border p-4 grid gap-4 md:grid-cols-[1.2fr_1fr] ${o.status === 'pending' ? 'border-destructive ring-2 ring-destructive/20' : ''}`}>
-                  <div>
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <div className="font-bold">{o.customer_name || 'Pelanggan'} <span className="font-mono text-xs text-muted-foreground">#{o.id.slice(0, 8).toUpperCase()}</span></div>
-                      <div className="text-xs text-muted-foreground">{o.order_type === 'outlet_delivery' ? 'Delivery' : 'Pick Up'} · {new Date(o.created_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })} · {o.payment_method === 'mayar' ? 'Lunas (Online)' : o.payment_method === 'qris_manual' ? 'QRIS – cek bukti' : o.payment_method}</div>
-                    </div>
-                    <span className="text-xs font-semibold rounded-full bg-primary/10 text-primary px-2 py-1">{s.label}</span>
-                  </div>
-                  {o.payment_method === 'qris_manual' && <p className="mt-2 text-xs font-semibold text-primary">Cocokkan bukti bayar dengan mutasi bank sebelum terima.</p>}
-                  
-                  <ul className="mt-2 space-y-1 text-sm">
-                    {o.items.map((i, k) => (
-                      <li key={k}><b>{i.qty}×</b> {i.name}{describeCustomizations(i.options) && <div className="text-xs text-muted-foreground pl-5">{describeCustomizations(i.options)}</div>}</li>
-                    ))}
-                  </ul>
-                  <div className="mt-2 flex justify-between text-sm font-bold"><span>Total</span><span>{rp(o.total_price)}</span></div>
-                  <div className="mt-3 flex gap-2">
-                    {s.next && (
-                      <Button className="h-auto min-h-10 flex-1 whitespace-normal" disabled={busy !== null} onClick={() => { if (s.next) advance(o, s.next); }}>
-                        {busy === o.id ? <Loader2 className="h-4 w-4 animate-spin" /> : o.status === 'preparing' ? <PackageCheck className="h-4 w-4" /> : o.status === 'ready' ? <Check className="h-4 w-4" /> : <ChefHat className="h-4 w-4" />}
-                        {s.action}
-                      </Button>
-                    )}
-                    {o.status !== 'pending' && <Button variant="outline" size="icon" title="Cetak ulang stiker" onClick={() => printFor(o)}><Printer className="h-4 w-4" /></Button>}
-                    {o.status === 'pending' && <Button variant="outline" size="icon" title="Tolak" onClick={() => confirm('Tolak pesanan ini?') && advance(o, 'cancelled')}><X className="h-4 w-4" /></Button>}
-                  </div>
-                  </div>
-                  <div className="rounded-xl bg-muted/50 min-h-48 flex items-center justify-center overflow-hidden">
-                    {o.payment_method === 'qris_manual' ? <PaymentProof orderId={o.id} inline /> : <p className="text-sm text-muted-foreground p-4 text-center">{o.payment_method === 'mayar' ? 'Lunas online — terverifikasi otomatis' : 'Tidak ada bukti bayar'}</p>}
-                  </div>
-                </div>
-              );
-            })}
+            {orders.length > 0 && <table className="w-full text-sm">
+              <thead className="bg-muted/60 text-left text-xs text-muted-foreground"><tr>
+                <th className="p-2">Jam</th><th className="p-2">Pelanggan</th><th className="p-2">Jenis</th><th className="p-2">Menu</th><th className="p-2 text-right">Total</th><th className="p-2">Bayar</th><th className="p-2">Status</th><th className="p-2">Aksi</th>
+              </tr></thead>
+              <tbody>
+              {orders.map((o) => {
+                const s = STEP[o.status] || { label: o.status };
+                return (
+                  <tr key={o.id} className={`border-t align-top ${o.status === 'pending' ? 'bg-destructive/5' : ''}`}>
+                    <td className="p-2 whitespace-nowrap">{new Date(o.created_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}</td>
+                    <td className="p-2"><div className="font-semibold">{o.customer_name || 'Pelanggan'}</div><div className="font-mono text-xs text-muted-foreground">#{o.id.slice(0, 8).toUpperCase()}</div></td>
+                    <td className="p-2">{o.order_type === 'outlet_delivery' ? 'Delivery' : 'Pick Up'}</td>
+                    <td className="p-2"><ul className="space-y-0.5">{o.items.map((i, k) => <li key={k}><b>{i.qty}×</b> {i.name}{describeCustomizations(i.options) && <div className="text-xs text-muted-foreground">{describeCustomizations(i.options)}</div>}</li>)}</ul></td>
+                    <td className="p-2 text-right font-bold whitespace-nowrap">{rp(o.total_price)}</td>
+                    <td className="p-2 whitespace-nowrap">{o.payment_method === 'qris_manual'
+                      ? <Button variant="outline" size="sm" onClick={() => setProofId(o.id)}><Eye className="h-4 w-4" />Bukti</Button>
+                      : <span className="text-xs">{o.payment_method === 'mayar' ? 'Lunas (Online)' : o.payment_method}</span>}</td>
+                    <td className="p-2"><span className="text-xs font-semibold rounded-full bg-primary/10 text-primary px-2 py-1 whitespace-nowrap">{s.label}</span></td>
+                    <td className="p-2"><div className="flex gap-1.5">
+                      {s.next && <Button size="sm" className="h-auto min-h-9 whitespace-normal" disabled={busy !== null} onClick={() => { if (s.next) advance(o, s.next); }}>
+                        {busy === o.id ? <Loader2 className="h-4 w-4 animate-spin" /> : o.status === 'preparing' ? <PackageCheck className="h-4 w-4" /> : o.status === 'ready' ? <Check className="h-4 w-4" /> : <ChefHat className="h-4 w-4" />}{s.action}</Button>}
+                      {o.status !== 'pending' && <Button variant="outline" size="icon" title="Cetak ulang stiker" onClick={() => printFor(o)}><Printer className="h-4 w-4" /></Button>}
+                      {o.status === 'pending' && <Button variant="outline" size="icon" title="Tolak" onClick={() => confirm('Tolak pesanan ini?') && advance(o, 'cancelled')}><X className="h-4 w-4" /></Button>}
+                    </div></td>
+                  </tr>
+                );
+              })}
+              </tbody>
+            </table>}
           </div>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={!!proofId} onOpenChange={(v) => !v && setProofId(null)}>
+        <DialogContent className="h-[85dvh] w-[92vw] max-w-3xl overflow-y-auto">
+          <DialogHeader><DialogTitle>Bukti Pembayaran</DialogTitle><DialogDescription>Cocokkan nominal dengan mutasi bank sebelum terima.</DialogDescription></DialogHeader>
+          {proofId && <PaymentProof orderId={proofId} inline />}
         </DialogContent>
       </Dialog>
     </>
