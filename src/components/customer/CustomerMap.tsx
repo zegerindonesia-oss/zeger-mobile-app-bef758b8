@@ -569,7 +569,7 @@ function RiderDetailSheet({
           <div className="mt-4 flex gap-2.5">
             <button
               onClick={onWhatsApp}
-              className="cx-btn cx-btn-ghost h-12 w-12 flex-shrink-0 rounded-full p-0 text-emerald-600"
+              className="cx-btn cx-btn-ghost flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full p-0 text-emerald-600"
               aria-label="WhatsApp"
             >
               <MessageCircle className="h-5 w-5" />
@@ -577,7 +577,7 @@ function RiderDetailSheet({
             <button
               onClick={onDirection}
               disabled={rider.lat === null || rider.lng === null}
-              className="cx-btn cx-btn-primary h-12 flex-1 text-xs"
+              className="cx-btn cx-btn-primary flex h-12 flex-1 items-center justify-center gap-2 text-sm"
             >
               <Navigation className="h-4 w-4" /> Lihat rute
             </button>
