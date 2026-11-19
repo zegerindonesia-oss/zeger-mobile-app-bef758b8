@@ -2012,6 +2012,7 @@ export type Database = {
           order_modes: string[]
           payment_methods: Json
           queue_reset: string
+          sold_out_product_ids: string[]
           updated_at: string
           updated_by: string | null
         }
@@ -2025,6 +2026,7 @@ export type Database = {
           order_modes?: string[]
           payment_methods?: Json
           queue_reset?: string
+          sold_out_product_ids?: string[]
           updated_at?: string
           updated_by?: string | null
         }
@@ -2038,6 +2040,7 @@ export type Database = {
           order_modes?: string[]
           payment_methods?: Json
           queue_reset?: string
+          sold_out_product_ids?: string[]
           updated_at?: string
           updated_by?: string | null
         }
@@ -6136,6 +6139,10 @@ export type Database = {
           phone: string
           points: number
         }[]
+      }
+      pos_set_product_sold_out: {
+        Args: { _branch_id: string; _product_id: string; _sold_out: boolean }
+        Returns: string[]
       }
       post_bank_statements: { Args: { _ids: string[] }; Returns: number }
       postgis_constraint_dims: {

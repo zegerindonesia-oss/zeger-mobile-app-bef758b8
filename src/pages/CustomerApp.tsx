@@ -451,6 +451,10 @@ function CustomerAppInner() {
   };
 
   const addToCart = (product: Product, quantity: number = 1, customizations: any = {}) => {
+    if ((product as any).sold_out) {
+      toast({ title: 'Menu sedang habis', description: 'Menu ini habis di cabang yang dipilih. Coba cabang lain.', variant: 'destructive' });
+      return;
+    }
     console.log('🛒 Adding to cart:', {
       productId: product.id,
       name: product.name,
@@ -874,6 +878,10 @@ function CustomerAppInner() {
                 loadError={productsError}
                 onRetry={() => setMenuRetry((value) => value + 1)}
                 onAddToCart={(product) => {
+                  if ((product as any).sold_out) {
+                    toast({ title: 'Menu sedang habis', description: 'Menu ini habis di cabang yang dipilih. Coba cabang lain.', variant: 'destructive' });
+                    return;
+                  }
                   setSelectedProduct(product);
                   setActiveView('product-detail');
                 }}

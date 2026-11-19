@@ -24,6 +24,7 @@ interface Product {
   brand?: string | null;
   sub_category?: string | null;
   custom_options: any;
+  sold_out?: boolean;
 }
 
 interface CustomerMenuProps {
@@ -360,7 +361,7 @@ export function CustomerMenu({
             </div>
             <div className="divide-y divide-dashed divide-[hsl(var(--cx-line))]">
               {items.map((p) => (
-                <article key={p.id} className="flex gap-3 py-3.5">
+                <article key={p.id} className={cn('flex gap-3 py-3.5', p.sold_out && 'opacity-50 grayscale')}>
                   <button onClick={() => onAddToCart(p)} className="h-[88px] w-[88px] shrink-0 overflow-hidden rounded-2xl bg-white shadow-sm">
                     <img src={normalizeImageUrl(p.image_url) || artworkFor(p)} onError={onArtError(artworkFor(p))} alt={p.name} loading="lazy" className="h-full w-full object-contain" />
                   </button>
@@ -374,9 +375,13 @@ export function CustomerMenu({
                     <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-muted-foreground">{describeMenu(p.name, p.description)}</p>
                     <div className="mt-auto flex items-center justify-between pt-2">
                       <span className="cx-num text-sm font-semibold">{formatRupiah(p.price)}</span>
+                      {p.sold_out ? (
+                        <span className="rounded-full bg-muted px-2.5 py-1 text-[11px] font-semibold text-muted-foreground">Habis</span>
+                      ) : (
                       <button onClick={() => onAddToCart(p)} aria-label={`Tambah ${p.name}`} className="cx-btn cx-btn-primary flex h-8 w-8 items-center justify-center">
                         <Plus className="h-4 w-4" strokeWidth={2.5} />
                       </button>
+                      )}
                     </div>
                   </div>
                 </article>

@@ -77,6 +77,15 @@ const POSMain = () => {
   const [modeOpen, setModeOpen] = useState(false);
   const { settings: branchPos } = usePOSBranchSettings(userProfile?.branch_id || null);
   const modeRule = branchPos?.order_mode_pricing?.[orderType] || null;
+  const [soldOutIds, setSoldOutIds] = useState<string[]>([]);
+  useEffect(() => { setSoldOutIds(branchPos?.sold_out_product_ids || []); }, [branchPos?.sold_out_product_ids]);
+  const toggleSoldOut = async (productId: string, soldOut: boolean) => {
+    if (!userProfile?.branch_id) return;
+    const { data, error } = await (supabase as any).rpc('pos_set_product_sold_out', { _branch_id: userProfile.branch_id, _product_id: productId, _sold_out: soldOut });
+    if (error) return toast.error(error.message);
+    setSoldOutIds(data || []);
+    toast.success(soldOut ? 'Menu ditandai habis. Aplikasi customer ikut terupdate.' : 'Menu tersedia lagi');
+  };
   useEffect(() => { cart.setPricingRule(modeRule); }, [JSON.stringify(modeRule)]); // eslint-disable-line
   const [tableNumber, setTableNumber] = useState('');
   const [externalOrderId, setExternalOrderId] = useState('');
@@ -476,6 +485,7 @@ const POSMain = () => {
   const sendToKitchen = async (txnId: string, tableNo: string, lines: { i: POSCartItem; add: number }[]) => {
     if (!lines.length || !userProfile?.branch_id) return;
     const db = supabase as any;
+    if (kdsOn) {
     const { data: ticket, error } = await db.from('pos_kds_tickets').insert({
       transaction_id: txnId,
       branch_id: userProfile.branch_id,
@@ -490,6 +500,7 @@ const POSMain = () => {
       ticket_id: ticket.id, product_id: i.is_custom ? null : i.product_id,
       product_name: i.product_name, qty: add, notes: lineNotes(i) || null,
     })));
+    }
     safePrint(() => printKitchen(printSettings, {
       ref: `MEJA ${tableNo}`, order_type: 'dine_in', table_number: tableNo, customer_name: customerName || null,
       created_at: new Date().toISOString(), addition: sentQty.current && Object.keys(sentQty.current).length > 0,
@@ -534,12 +545,12 @@ const POSMain = () => {
   const sendToKitchenGeneric = async (refId: string, label: string, lines: { i: POSCartItem; add: number }[]) => {
     if (!userProfile?.branch_id) return;
     const db = supabase as any;
-    const { data: ticket, error } = await db.from('pos_kds_tickets').insert({
+    const { data: ticket, error } = kdsOn ? await db.from('pos_kds_tickets').insert({
       transaction_id: refId, branch_id: userProfile.branch_id, status: 'queued', order_type: orderType,
       customer_name: label, transaction_number: `BILL ${label}`,
-    }).select().single();
+    }).select().single() : { data: null, error: null };
     if (error) { console.error('kds held bill', error); }
-    else await db.from('pos_kds_ticket_items').insert(lines.map(({ i, add }) => ({
+    else if (ticket) await db.from('pos_kds_ticket_items').insert(lines.map(({ i, add }) => ({
       ticket_id: ticket.id, product_id: i.is_custom ? null : i.product_id, product_name: i.product_name, qty: add, notes: lineNotes(i) || null,
     })));
     safePrint(() => printKitchen(printSettings, {
@@ -696,6 +707,8 @@ const POSMain = () => {
               onAddBundle={cart.addBundle}
               onAddCustom={cart.addCustomItem}
               hiddenProductIds={branchPos?.hidden_product_ids}
+              soldOutIds={soldOutIds}
+              onToggleSoldOut={toggleSoldOut}
               toolbar={
                 <div className="flex gap-2">
                   <button onClick={() => setModeOpen(true)} className="pos-raised-control h-11 px-3 rounded-xl flex items-center gap-2 text-sm font-semibold shrink-0">

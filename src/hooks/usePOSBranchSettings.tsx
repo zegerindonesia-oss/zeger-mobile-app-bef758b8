@@ -7,6 +7,7 @@ export interface POSBranchSettings {
   branch_id: string;
   order_modes: string[];
   hidden_product_ids: string[];
+  sold_out_product_ids?: string[];
   cash_in_categories: string[];
   cash_out_categories: string[];
   payment_methods: PaymentMethodConfig[];

@@ -46,6 +46,8 @@ interface Props {
   onAddCustom: (d: { name: string; price: number; qty: number; notes: string }) => void;
   toolbar?: React.ReactNode;
   hiddenProductIds?: string[];
+  soldOutIds?: string[];
+  onToggleSoldOut?: (productId: string, soldOut: boolean) => void;
   priceRule?: ModePricingRule | null;
 }
 
@@ -57,7 +59,7 @@ const toCartProduct = (p: Product) => ({
   modifier_group_ids: (p as any).modifier_group_ids ?? null,
 });
 
-export const POSProductGrid = ({ branchId, onAdd, onAddBundle, onAddCustom, toolbar, hiddenProductIds = [], priceRule = null }: Props) => {
+export const POSProductGrid = ({ branchId, onAdd, onAddBundle, onAddCustom, toolbar, hiddenProductIds = [], priceRule = null, soldOutIds = [], onToggleSoldOut }: Props) => {
   const [products, setProducts] = useState<Product[]>([]);
   const [bundles, setBundles] = useState<BundleData[]>([]);
   const [inventory, setInventory] = useState<Record<string, number>>({});
@@ -294,12 +296,14 @@ export const POSProductGrid = ({ branchId, onAdd, onAddBundle, onAddCustom, tool
             {filteredProducts.map((p) => {
               const qty = inventory[p.id] ?? 0;
               const unlimited = p.track_stock === false;
-              const disabled = branchId && !unlimited ? qty <= 0 : false;
+              const soldOut = soldOutIds.includes(p.id);
+              const disabled = soldOut || (branchId && !unlimited ? qty <= 0 : false);
               return (
                 <Card
                   key={p.id}
-                  className={`pos-product-card group relative p-2 cursor-pointer rounded-2xl overflow-hidden ${disabled ? 'opacity-50 pointer-events-none' : ''}`}
+                  className={`pos-product-card group relative p-2 cursor-pointer rounded-2xl overflow-hidden ${disabled ? 'opacity-50' : ''}`}
                   onClick={() => {
+                    if (disabled) return;
                     if (getModifierGroups(p).length > 0) return setModProduct(p);
                     onAdd(toCartProduct(p));
                   }}
@@ -332,7 +336,16 @@ export const POSProductGrid = ({ branchId, onAdd, onAddBundle, onAddCustom, tool
                       <Plus className="h-3.5 w-3.5" />
                     </div>
                   </div>
-                  {branchId && <div className="mt-1">{unlimited ? <span className="text-[10px] font-semibold text-muted-foreground">∞ Unlimited</span> : stockBadge(qty)}</div>}
+                  <div className="mt-1 flex items-center justify-between gap-1">
+                    {branchId && !soldOut && (unlimited ? <span className="text-[10px] font-semibold text-muted-foreground">∞ Unlimited</span> : stockBadge(qty))}
+                    {soldOut && <span className="text-[10px] font-bold text-destructive">HABIS</span>}
+                    {onToggleSoldOut && (
+                      <button type="button" onClick={(e) => { e.stopPropagation(); onToggleSoldOut(p.id, !soldOut); }}
+                        className="pointer-events-auto ml-auto rounded-full border px-2 py-0.5 text-[10px] font-semibold bg-card">
+                        {soldOut ? 'Tersedia lagi' : 'Tandai habis'}
+                      </button>
+                    )}
+                  </div>
                 </Card>
               );
             })}
