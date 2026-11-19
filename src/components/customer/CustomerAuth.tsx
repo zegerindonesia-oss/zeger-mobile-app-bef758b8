@@ -186,19 +186,8 @@ export function CustomerAuth({ onAuthSuccess }: CustomerAuthProps) {
     const digits = intlPhoneDigits(country, formData.phone);
     if (!digits) { toast({ title: 'Nomor HP tidak valid', variant: 'destructive' }); return; }
     if (pin.length !== 6 || pin !== pin2) { toast({ title: 'PIN harus 6 digit dan sama', variant: 'destructive' }); return; }
-    setLoading(true);
-    try {
-      const { data, error } = await supabase.rpc('reset_customer_pin' as any, { _phone: digits, _pin: pin });
-      if (error) throw error;
-      if (!data) { toast({ title: 'Nomor belum terdaftar', description: 'Silakan daftar dengan nomor ini.' }); setMode('pin-register'); return; }
-      const r = await supabase.auth.signInWithPassword({ email: pinEmail(digits), password: pin });
-      if (r.error) throw r.error;
-      await linkMember();
-      toast({ title: 'PIN baru tersimpan' });
-      onAuthSuccess();
-    } catch (err: any) {
-      toast({ title: 'Gagal menyimpan PIN', description: err.message, variant: 'destructive' });
-    } finally { setLoading(false); }
+    // Resetting a PIN with only a phone number is disabled: the phone must be verified first.
+    toast({ title: 'Verifikasi nomor dulu', description: 'Masuk dengan kode OTP SMS, atau minta kasir outlet membantu reset PIN.' });
   };
   const renderPinReset = () => (
     <form onSubmit={resetPin} className="space-y-4">

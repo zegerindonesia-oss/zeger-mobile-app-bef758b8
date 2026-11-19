@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.55.0';
+import { getCallerId } from '../_shared/auth.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -24,6 +25,11 @@ Deno.serve(async (req) => {
     const supabaseKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
     const supabase = createClient(supabaseUrl, supabaseKey);
 
+    const callerId = await getCallerId(req);
+    if (!callerId) {
+      return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    }
+
     const { 
       rider_profile_id, 
       lat, 
@@ -33,7 +39,14 @@ Deno.serve(async (req) => {
       speed 
     }: LocationUpdate = await req.json();
 
-    console.log('Updating rider location:', { rider_profile_id, lat, lng });
+    if (typeof lat !== 'number' || typeof lng !== 'number' || !isFinite(lat) || !isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+      return new Response(JSON.stringify({ error: 'Invalid coordinates' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    }
+    // Riders may only update their own location
+    const { data: own } = await supabase.from('profiles').select('id').eq('id', rider_profile_id).eq('user_id', callerId).maybeSingle();
+    if (!own) {
+      return new Response(JSON.stringify({ error: 'Forbidden' }), { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    }
 
     // Update profiles table - CRITICAL FOR RIDER APP
     const { error: profileError } = await supabase
@@ -89,7 +102,7 @@ Deno.serve(async (req) => {
   } catch (error) {
     console.error('Error in update-rider-location-live:', error);
     return new Response(
-      JSON.stringify({ error: error.message }),
+      JSON.stringify({ error: 'Failed to update location' }),
       { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );
   }

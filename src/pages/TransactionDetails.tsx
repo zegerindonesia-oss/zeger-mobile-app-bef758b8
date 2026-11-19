@@ -1,3 +1,4 @@
+import { csvCell } from '@/lib/csv-safe';
 import { useState, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -338,7 +339,7 @@ export const TransactionDetails = () => {
     ]);
 
     const csvContent = [headers, ...csvData]
-      .map(row => row.map(field => `"${field}"`).join(','))
+      .map(row => row.map(field => csvCell(field)).join(','))
       .join('\n');
 
     const blob = new Blob([csvContent], { type: 'text/csv' });

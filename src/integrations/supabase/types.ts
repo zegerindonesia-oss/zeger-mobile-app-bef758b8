@@ -5645,6 +5645,8 @@ export type Database = {
         Args: { _hub: string; _rider: string }
         Returns: boolean
       }
+      can_approve_stock: { Args: { _branch: string }; Returns: boolean }
+      can_manage_rider_stock: { Args: { _rider: string }; Returns: boolean }
       can_manage_role: {
         Args: {
           manager_role: Database["public"]["Enums"]["user_role"]
@@ -6868,6 +6870,7 @@ export type Database = {
         }
         Returns: Json
       }
+      subscribe_free_plan: { Args: { _plan: string }; Returns: string }
       sync_accounting_auto: {
         Args: { _from: string; _to: string }
         Returns: Json

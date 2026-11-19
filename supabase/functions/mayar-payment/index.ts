@@ -10,6 +10,18 @@ const json = (b: unknown, status = 200) =>
 const TAG = 'ZEGER-ORDER:'
 const API = Deno.env.get('MAYAR_ENV') === 'sandbox' ? 'https://api.mayar.club/hl/v1' : 'https://api.mayar.id/hl/v1'
 
+// Only send customers back to our own app hosts after payment.
+const ALLOWED_RETURN_HOSTS = ['member.zegercoffee.com', 'zeger-mobile-app.lovable.app', 'flowfnb.flowsstack.com']
+const DEFAULT_RETURN = 'https://member.zegercoffee.com/customer-app'
+const safeReturnUrl = (u?: string) => {
+  if (!u) return DEFAULT_RETURN
+  try {
+    const x = new URL(u)
+    const ok = x.protocol === 'https:' && (ALLOWED_RETURN_HOSTS.includes(x.hostname) || x.hostname.endsWith('.lovable.app'))
+    return ok ? x.toString() : DEFAULT_RETURN
+  } catch { return DEFAULT_RETURN }
+}
+
 const Body = z.object({
   action: z.enum(['create', 'status']),
   order_id: z.string().uuid(),
@@ -92,7 +104,7 @@ Deno.serve(async (req) => {
         mobile: (cust?.phone || '081000000000').replace(/\D/g, ''),
         amount,
         description: `Pesanan Zeger ${TAG}${order.id}`,
-        redirectUrl: return_url || 'https://member.zegercoffee.com/customer-app',
+        redirectUrl: safeReturnUrl(return_url),
         expiredAt: new Date(Date.now() + 30 * 60_000).toISOString(),
       }),
     })

@@ -61,11 +61,8 @@ export function CustomerSubscription({ customerUser, onBack }: Props) {
   const subscribe = async () => {
     if (!plan || !customerUser?.id) return;
     setBusy(true);
-    const ends = new Date();
-    ends.setDate(ends.getDate() + plan.period_days);
-    const { error } = await supabase.from('customer_subscriptions').insert({
-      user_id: customerUser.id, plan_id: plan.id, status: 'active', ends_at: ends.toISOString(), remaining_quota: plan.quota,
-    });
+    // Activation is server-side: free plans only; paid plans are activated by staff after payment.
+    const { error } = await (supabase as any).rpc('subscribe_free_plan', { _plan: plan.id });
     setBusy(false);
     if (error) { toast({ title: 'Gagal berlangganan', description: error.message, variant: 'destructive' }); return; }
     toast({ title: 'Selamat, kamu member MyZeger Plan!', description: plan.name });

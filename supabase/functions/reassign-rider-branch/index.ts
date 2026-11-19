@@ -77,7 +77,7 @@ Deno.serve(async (req) => {
       force_role
     } = await req.json();
 
-    console.log('Reassigning rider:', { rider_email, rider_full_name, rider_code, target_branch_name, target_branch_code, set_role_to_sb_rider, force_role });
+    console.log('Reassigning rider to branch:', { target_branch_code, set_role_to_sb_rider });
 
     // Resolve rider profile by email -> name -> code
     let riderProfile: any = null;
