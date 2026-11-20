@@ -39,3 +39,6 @@ verify_jwt = false
 
 [functions.mayar-payment]
 verify_jwt = false
+
+[functions.doku-payment]
+verify_jwt = false
