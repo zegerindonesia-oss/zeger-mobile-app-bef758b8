@@ -115,7 +115,7 @@ export function CustomerHome({ customerUser, onNavigate, recentProducts = [], on
       {/* ---------- Hero banner (managed in Back Office → Promo Banner) ---------- */}
       <header className="relative">
         <div
-          className="relative h-[290px] overflow-hidden rounded-b-[32px] bg-zeger-dark"
+          className="relative h-[calc(290px+env(safe-area-inset-top))] overflow-hidden rounded-b-[32px] bg-zeger-dark"
           onTouchStart={(e) => { touchX.current = e.touches[0].clientX; }}
           onTouchEnd={(e) => {
             if (touchX.current === null || banners.length < 2) return;
@@ -143,7 +143,7 @@ export function CustomerHome({ customerUser, onNavigate, recentProducts = [], on
           ))}
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[hsl(var(--cx-shadow)/0.45)] via-transparent to-[hsl(var(--cx-shadow)/0.55)]" />
 
-          <div className="absolute inset-x-0 top-0 flex items-start justify-between p-4 pt-safe">
+          <div className="absolute inset-x-0 top-0 flex items-start justify-between p-4 pt-[calc(env(safe-area-inset-top)+12px)]">
             <span />
             <div className="flex gap-2">
             <button onClick={() => setQrOpen(true)} aria-label="QR Member" className="cx-icon-btn h-11 w-11">

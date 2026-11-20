@@ -406,7 +406,7 @@ export const OrderDetail = ({ orderId, userRole, onBack }: OrderDetailProps) => 
 
         {/* Actions */}
         <section className="space-y-2.5 pt-1">
-          {userRole === 'customer' && order.status === 'pending' && (
+          {userRole === 'customer' && (['pending', 'pending_payment', 'accepted'].includes(order.status) || ((order as any).order_type === 'on_the_wheels' && ['in_progress', 'arrived'].includes(order.status))) && (
             <button onClick={handleCancelOrder} disabled={updating} className="cx-btn cx-btn-ghost flex w-full items-center justify-center gap-2 py-3.5 text-xs text-destructive">
               {updating ? <Loader2 className="h-4 w-4 animate-spin" /> : <XCircle className="h-4 w-4" />} Batalkan pesanan
             </button>

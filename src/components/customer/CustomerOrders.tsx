@@ -323,7 +323,7 @@ export function CustomerOrders({ customerUser, onReorder }: CustomerOrdersProps)
             </button>
           )}
 
-          {['pending', 'pending_payment'].includes(order.status) && (
+          {(['pending', 'pending_payment', 'accepted'].includes(order.status) || (order.order_type === 'on_the_wheels' && ['in_progress', 'arrived'].includes(order.status))) && (
             <button onClick={() => cancelOrder(order.id)} className="cx-btn cx-btn-ghost w-full px-4 py-2.5 text-xs text-destructive">
               <XCircle className="h-4 w-4" /> Batalkan pesanan
             </button>
