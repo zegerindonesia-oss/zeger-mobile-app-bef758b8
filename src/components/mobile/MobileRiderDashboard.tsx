@@ -24,6 +24,7 @@ import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContai
 import { MobileIncomingOrder } from './MobileIncomingOrder';
 import { unlockAudio, playAlertBeep, ensureUnlockListeners } from '@/lib/audio';
 import { TargetProgressCard } from './TargetProgressCard';
+import { VESPA_SVG } from '@/components/customer/LiveRiderMap';
 
 interface DashboardStats {
   totalStock: number;
@@ -1162,6 +1163,18 @@ const MobileRiderDashboard = () => {
           </div>
         </div>
       )}
+
+      {/* Rider greeting (Customer-app style) */}
+      <div className="cx-card cx-rise flex items-center gap-3 rounded-3xl p-4">
+        <div className="cx-float-slow shrink-0" aria-hidden dangerouslySetInnerHTML={{ __html: VESPA_SVG(true) }} />
+        <div className="min-w-0 flex-1">
+          <p className="text-xs text-muted-foreground">Semangat jualan hari ini,</p>
+          <h2 className="truncate text-lg font-bold">{(userProfile as any)?.full_name || 'Rider Zeger'}</h2>
+        </div>
+        <span className={cn('rounded-full px-3 py-1 text-[11px] font-bold', gpsStatus === 'active' ? 'bg-zeger-soft text-zeger' : 'bg-muted text-muted-foreground')}>
+          {gpsStatus === 'active' ? 'GPS aktif' : 'GPS mati'}
+        </span>
+      </div>
 
       {/* Target Progress Card */}
       <TargetProgressCard 
