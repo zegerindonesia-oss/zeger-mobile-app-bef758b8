@@ -1433,19 +1433,7 @@ const MobileRiderDashboard = () => {
           </Button>
           
           {(currentOrder as any).status === 'arrived' && (
-            <div className="space-y-2 rounded-xl border p-3">
-              <p className="text-sm font-semibold">Terima pembayaran Rp{Number((currentOrder as any).total_price || 0).toLocaleString('id-ID')} lalu serahkan:</p>
-              <div className="grid grid-cols-2 gap-2">
-                {(['cash', 'qris'] as const).map(pm => (
-                  <Button key={pm} size="lg" className="bg-[#EA2831] hover:bg-red-700 text-white" onClick={async () => {
-                    const { error } = await (supabase as any).rpc('rider_complete_wheels_order', { _order: currentOrder.id, _payment: pm });
-                    if (error) { toast.error(error.message || 'Gagal menyimpan transaksi'); return; }
-                    toast.success('Pesanan selesai & masuk transaksi penjualan', { description: 'Stok dipotong dan poin customer ditambahkan' });
-                    setCurrentOrder(null); fetchDashboardData(); fetchPendingOrders();
-                  }}>{pm === 'cash' ? '💵 Tunai' : '📱 QRIS'}</Button>
-                ))}
-              </div>
-            </div>
+            <WheelsOpenBill orderId={currentOrder.id} riderId={userProfile?.id} onDone={() => { setCurrentOrder(null); fetchDashboardData(); fetchPendingOrders(); }} />
           )}
           {(currentOrder as any).status !== 'arrived' && (() => {
             const st = (currentOrder as any).status as string;
@@ -1499,5 +1487,68 @@ const MobileRiderDashboard = () => {
     </div>
   );
 };
+
+function WheelsOpenBill({ orderId, riderId, onDone }: { orderId: string; riderId?: string; onDone: () => void }) {
+  const [lines, setLines] = useState<Record<string, number>>({});
+  const [menu, setMenu] = useState<{ id: string; name: string; price: number; stock: number }[]>([]);
+  const [adding, setAdding] = useState(false);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    (async () => {
+      const [{ data: items }, { data: inv }] = await Promise.all([
+        supabase.from('customer_order_items').select('product_id, quantity').eq('order_id', orderId),
+        riderId ? supabase.from('inventory').select('stock_quantity, product_id, products(name, price)').eq('rider_id', riderId) : Promise.resolve({ data: [] as any[] }),
+      ]);
+      const l: Record<string, number> = {};
+      (items || []).forEach((i: any) => { l[i.product_id] = (l[i.product_id] || 0) + i.quantity; });
+      setLines(l);
+      setMenu((inv || []).filter((i: any) => i.products).map((i: any) => ({ id: i.product_id, name: i.products.name, price: Number(i.products.price || 0), stock: i.stock_quantity || 0 })));
+    })();
+  }, [orderId, riderId]);
+  const info = (id: string) => menu.find(m => m.id === id);
+  const setQty = (id: string, q: number) => setLines(prev => { const n = { ...prev }; if (q <= 0) delete n[id]; else n[id] = Math.min(q, 99); return n; });
+  const total = Object.entries(lines).reduce((t, [id, q]) => t + (info(id)?.price || 0) * q, 0);
+  const pay = async (pm: 'cash' | 'qris') => {
+    const short = Object.entries(lines).find(([id, q]) => q > (info(id)?.stock ?? 0));
+    if (short) { toast.error(`Stok ${info(short[0])?.name || 'menu'} di motor tidak cukup`); return; }
+    setBusy(true);
+    const { error } = await (supabase as any).rpc('rider_complete_wheels_order', { _order: orderId, _payment: pm, _items: Object.entries(lines).map(([product_id, quantity]) => ({ product_id, quantity })) });
+    setBusy(false);
+    if (error) { toast.error(error.message || 'Gagal menyimpan transaksi'); return; }
+    toast.success('Lunas! Masuk penjualan & riwayat customer', { description: 'Stok dipotong, poin customer ditambahkan' });
+    onDone();
+  };
+  return (
+    <div className="space-y-2 rounded-xl border p-3 max-h-[50vh] overflow-y-auto">
+      <p className="text-sm font-semibold">Open bill - sesuaikan menu yang benar-benar dibeli</p>
+      {Object.entries(lines).map(([id, q]) => (
+        <div key={id} className="flex items-center justify-between gap-2 text-sm">
+          <div className="min-w-0 flex-1"><p className="truncate font-medium">{info(id)?.name || 'Menu'}</p><p className="text-xs text-muted-foreground">Rp{(info(id)?.price || 0).toLocaleString('id-ID')} - stok {info(id)?.stock ?? 0}</p></div>
+          <div className="flex items-center gap-2">
+            <Button size="sm" variant="outline" className="h-8 w-8 p-0" onClick={() => setQty(id, q - 1)}>-</Button>
+            <span className="w-6 text-center font-bold">{q}</span>
+            <Button size="sm" variant="outline" className="h-8 w-8 p-0" onClick={() => setQty(id, q + 1)}>+</Button>
+          </div>
+        </div>
+      ))}
+      <Button size="sm" variant="outline" className="w-full" onClick={() => setAdding(v => !v)}>{adding ? 'Tutup daftar menu' : '+ Tambah menu lain'}</Button>
+      {adding && (
+        <div className="grid grid-cols-2 gap-2">
+          {menu.filter(m => m.stock > 0).map(m => (
+            <button key={m.id} className="rounded-lg border p-2 text-left text-xs active:scale-95" onClick={() => setQty(m.id, (lines[m.id] || 0) + 1)}>
+              <p className="font-semibold line-clamp-2">{m.name}</p><p className="text-muted-foreground">Rp{m.price.toLocaleString('id-ID')} - {m.stock}</p>
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="flex justify-between border-t pt-2 font-bold"><span>Total final</span><span>Rp{total.toLocaleString('id-ID')}</span></div>
+      <div className="grid grid-cols-2 gap-2">
+        {(['cash', 'qris'] as const).map(pm => (
+          <Button key={pm} size="lg" disabled={busy || total <= 0} className="bg-[#EA2831] hover:bg-red-700 text-white" onClick={() => pay(pm)}>{pm === 'cash' ? 'Tunai' : 'QRIS'}</Button>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 export default MobileRiderDashboard;

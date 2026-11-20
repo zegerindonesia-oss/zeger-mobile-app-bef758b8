@@ -6269,10 +6269,12 @@ export type Database = {
         Returns: boolean
       }
       resolve_stock_alert: { Args: { alert_uuid: string }; Returns: boolean }
-      rider_complete_wheels_order: {
-        Args: { _order: string; _payment: string }
-        Returns: string
-      }
+      rider_complete_wheels_order:
+        | { Args: { _order: string; _payment: string }; Returns: string }
+        | {
+            Args: { _items: Json; _order: string; _payment: string }
+            Returns: string
+          }
       set_cashier_pin: {
         Args: { _pin: string; _profile_id: string }
         Returns: boolean
