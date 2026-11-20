@@ -58,6 +58,18 @@ const MobileRiderDashboard = () => {
   const watchIdRef = useRef<number | null>(null);
   const [pendingOrders, setPendingOrders] = useState<any[]>([]);
   const [showOrderDialog, setShowOrderDialog] = useState(false);
+  const [queueOpen, setQueueOpen] = useState(false);
+  const [queue, setQueue] = useState<any[]>([]);
+  const loadQueue = async () => {
+    const { data: prof } = await supabase.from('profiles').select('id').eq('user_id', user?.id).single();
+    if (!prof) return;
+    const { data } = await supabase.from('customer_orders')
+      .select('*, customer_users!customer_orders_user_id_fkey(name, phone), customer_order_items(id, product_id, quantity, price, products(name, code))')
+      .eq('rider_profile_id', prof.id).eq('order_type', 'on_the_wheels')
+      .in('status', ['pending', 'accepted', 'in_progress', 'arrived']);
+    const sorted = (data || []).sort((a: any, b: any) => new Date(a.scheduled_at || a.created_at).getTime() - new Date(b.scheduled_at || b.created_at).getTime());
+    setQueue(sorted);
+  };
   const [riderProfile, setRiderProfile] = useState<RiderProfile | null>(
     userProfile?.id ? { id: userProfile.id, full_name: (userProfile as any).full_name || "" } : null
   );
@@ -1052,7 +1064,7 @@ const MobileRiderDashboard = () => {
         </div>
         <div className="flex items-center gap-2">
           {loading && <span className="text-xs text-muted-foreground animate-pulse">Memuat data...</span>}
-          <button type="button" onClick={() => { unlockAudio(); fetchPendingOrders(); }}
+          <button type="button" onClick={() => { unlockAudio(); fetchPendingOrders(); loadQueue(); setQueueOpen(true); }}
             className="relative inline-flex items-center gap-1.5 rounded-full bg-[#EA2831] px-3 py-1 text-xs font-bold text-white shadow">
             <span className={`h-2 w-2 rounded-full bg-white ${pendingOrdersCount > 0 ? 'animate-ping' : ''}`} />
             Zeger App
@@ -1060,6 +1072,38 @@ const MobileRiderDashboard = () => {
           </button>
         </div>
       </div>
+      <Dialog open={queueOpen} onOpenChange={setQueueOpen}>
+        <DialogContent className="max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Antrian Zeger App ({queue.length})</DialogTitle>
+            <DialogDescription>Urut sesuai jam antar. Ketuk pesanan untuk proses & bayar (open bill).</DialogDescription>
+          </DialogHeader>
+          {queue.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">Belum ada pesanan.</p>}
+          <div className="space-y-3">
+            {queue.map((o: any) => {
+              const when = new Date(o.scheduled_at || o.created_at).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+              const stLabel: Record<string, string> = { pending: 'Menunggu konfirmasi', accepted: 'Diterima', in_progress: 'Menuju lokasi', arrived: 'Sudah sampai' };
+              return (
+                <button key={o.id} type="button" className="w-full rounded-xl border border-border bg-card p-3 text-left shadow-sm"
+                  onClick={() => { setQueueOpen(false); setCurrentOrder(o); setShowOrderDialog(o.status === 'pending'); }}>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${o.scheduled_at ? 'bg-accent text-accent-foreground' : 'bg-primary text-primary-foreground'}`}>
+                      {o.scheduled_at ? `Terjadwal ${when}` : `Pesan sekarang - ${when}`}
+                    </span>
+                    <span className="text-[10px] font-semibold text-muted-foreground">{stLabel[o.status] || o.status}</span>
+                  </div>
+                  <p className="mt-2 text-sm font-bold">{o.customer_users?.name || 'Customer'} {o.customer_users?.phone ? `- ${o.customer_users.phone}` : ''}</p>
+                  <p className="text-xs text-muted-foreground line-clamp-2">{o.delivery_address || 'Lokasi di peta'}</p>
+                  <ul className="mt-2 text-xs">
+                    {(o.customer_order_items || []).map((i: any) => <li key={i.id}>{i.quantity}x {i.products?.name}</li>)}
+                  </ul>
+                  <p className="mt-1 text-sm font-extrabold">Rp {Number(o.total_price || 0).toLocaleString('id-ID')}</p>
+                </button>
+              );
+            })}
+          </div>
+        </DialogContent>
+      </Dialog>
       {/* Sound Enable Banner */}
       {showSoundBanner && (
         <div className="bg-yellow-100 border-l-4 border-yellow-500 text-yellow-700 p-4" role="alert">
@@ -1417,7 +1461,14 @@ const MobileRiderDashboard = () => {
                 onClick={async () => {
                   const { error: updateError } = await supabase
                     .from('customer_orders')
-                    .update({ status: next.status, updated_at: new Date().toISOString() })
+                    .update({ status: next.status, updated_at: new Date().toISOString(), ...(next.status === 'in_progress' && riderLocation && currentOrder.latitude ? (() => {
+                      const R = 6371, toR = (d: number) => d * Math.PI / 180;
+                      const dLat = toR(currentOrder.latitude - riderLocation.lat), dLng = toR(currentOrder.longitude - riderLocation.lng);
+                      const a = Math.sin(dLat / 2) ** 2 + Math.cos(toR(riderLocation.lat)) * Math.cos(toR(currentOrder.latitude)) * Math.sin(dLng / 2) ** 2;
+                      const km = 2 * R * Math.asin(Math.sqrt(a)) * 1.3;
+                      const mins = Math.max(3, Math.round(km / 20 * 60) + 2);
+                      return { estimated_arrival: new Date(Date.now() + mins * 60000).toISOString() };
+                    })() : {}) } as any)
                     .eq('id', currentOrder.id);
                   if (updateError) { toast.error('Gagal update status pesanan'); return; }
                   await supabase.from('order_status_history').insert({

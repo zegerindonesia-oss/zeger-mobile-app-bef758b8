@@ -387,14 +387,14 @@ function OrderSteps({ order }: { order: Order }) {
   const steps = wheels
     ? [['Pesanan dibuat', Receipt], ['Dikonfirmasi rider', CheckCircle2], ['Rider menuju lokasimu', Bike], ['Pesanan diterima', Package]]
     : [['Pesanan dibuat', Receipt], ['Dikonfirmasi kasir', CheckCircle2], ['Siap diambil', Store], ['Selesai', Package]];
-  const base = new Date(order.scheduled_at || order.created_at).getTime();
-  const eta = new Date(base + (order.scheduled_at ? 0 : wheels ? 20 : 15) * 60000);
+  const etaIso = (order as any).estimated_arrival as string | null;
+  const eta = etaIso ? new Date(etaIso) : null;
   const t = (d: Date) => new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit' }).format(d).replace('.', ':');
   return (
     <div className="mx-4 mb-3 rounded-2xl bg-[hsl(var(--cx-rail))] p-3">
       <div className="mb-2 flex items-center justify-between text-[11px]">
-        <span className="font-bold">{order.scheduled_at ? 'Jadwal tiba' : 'Estimasi tiba'}</span>
-        <span className="cx-num font-extrabold text-zeger">{order.scheduled_at ? formatWhen(order.scheduled_at) : `${t(eta)} - ${t(new Date(eta.getTime() + 10 * 60000))}`}</span>
+        <span className="font-bold">{eta && rank >= 2 ? 'Estimasi tiba' : order.scheduled_at ? 'Jadwal tiba' : 'Estimasi tiba'}</span>
+        <span className="cx-num font-extrabold text-zeger">{eta && rank >= 2 ? `${t(eta)} - ${t(new Date(eta.getTime() + 5 * 60000))}` : order.scheduled_at ? formatWhen(order.scheduled_at) : rank >= 2 ? 'Menghitung...' : 'Muncul saat rider berangkat'}</span>
       </div>
       <ol>
         {steps.map(([label, Icon]: any, i) => {
