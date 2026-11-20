@@ -9,7 +9,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { 
   Package, Clock, DollarSign, TrendingUp,
-  MapPin, Users, Activity, Navigation, RefreshCw, Phone, BarChart3, Volume2, CalendarIcon
+  MapPin, Users, Activity, Navigation, RefreshCw, Phone, BarChart3, Volume2, CalendarIcon,
+  Smartphone as PhoneIcon, Map as MapIcon,
 } from "lucide-react";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -69,7 +70,15 @@ const MobileRiderDashboard = () => {
       .in('status', ['pending', 'accepted', 'in_progress', 'arrived']);
     const sorted = (data || []).sort((a: any, b: any) => new Date(a.scheduled_at || a.created_at).getTime() - new Date(b.scheduled_at || b.created_at).getTime());
     setQueue(sorted);
+    const { data: done } = await supabase.from('customer_orders')
+      .select('*, customer_users!customer_orders_user_id_fkey(name, phone), customer_order_items(id, product_id, quantity, price, products(name, code))')
+      .eq('rider_profile_id', prof.id).eq('order_type', 'on_the_wheels')
+      .in('status', ['delivered', 'completed', 'cancelled', 'rejected'])
+      .order('updated_at', { ascending: false }).limit(30);
+    setQueueHistory(done || []);
   };
+  const [queueHistory, setQueueHistory] = useState<any[]>([]);
+  const [queueTab, setQueueTab] = useState<'active' | 'history'>('active');
   const [riderProfile, setRiderProfile] = useState<RiderProfile | null>(
     userProfile?.id ? { id: userProfile.id, full_name: (userProfile as any).full_name || "" } : null
   );
@@ -1065,43 +1074,71 @@ const MobileRiderDashboard = () => {
         <div className="flex items-center gap-2">
           {loading && <span className="text-xs text-muted-foreground animate-pulse">Memuat data...</span>}
           <button type="button" onClick={() => { unlockAudio(); fetchPendingOrders(); loadQueue(); setQueueOpen(true); }}
-            className="relative inline-flex items-center gap-1.5 rounded-full bg-[#EA2831] px-3 py-1 text-xs font-bold text-white shadow">
-            <span className={`h-2 w-2 rounded-full bg-white ${pendingOrdersCount > 0 ? 'animate-ping' : ''}`} />
+            className="relative inline-flex items-center gap-1.5 rounded-full bg-primary px-3.5 py-1.5 text-xs font-bold text-primary-foreground shadow-md">
+            <PhoneIcon className={`h-3.5 w-3.5 ${pendingOrdersCount > 0 ? 'animate-pulse' : ''}`} />
             Zeger App
             {pendingOrdersCount > 0 && <span className="ml-0.5 rounded-full bg-white px-1.5 text-[10px] text-[#EA2831]">{pendingOrdersCount}</span>}
           </button>
         </div>
       </div>
       <Dialog open={queueOpen} onOpenChange={setQueueOpen}>
-        <DialogContent className="max-h-[85vh] overflow-y-auto">
+        <DialogContent className="max-h-[88vh] overflow-y-auto rounded-[28px] border-border/60 bg-background/95 p-4 backdrop-blur-2xl">
           <DialogHeader>
-            <DialogTitle>Antrian Zeger App ({queue.length})</DialogTitle>
-            <DialogDescription>Urut sesuai jam antar. Ketuk pesanan untuk proses & bayar (open bill).</DialogDescription>
+            <DialogTitle className="flex items-center gap-2 text-lg font-extrabold"><PhoneIcon className="h-5 w-5 text-primary" />Pesanan Zeger App</DialogTitle>
+            <DialogDescription>Ketuk pesanan untuk proses & bayar (open bill).</DialogDescription>
           </DialogHeader>
-          {queue.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">Belum ada pesanan.</p>}
-          <div className="space-y-3">
-            {queue.map((o: any) => {
-              const when = new Date(o.scheduled_at || o.created_at).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
-              const stLabel: Record<string, string> = { pending: 'Menunggu konfirmasi', accepted: 'Diterima', in_progress: 'Menuju lokasi', arrived: 'Sudah sampai' };
-              return (
-                <button key={o.id} type="button" className="w-full rounded-xl border border-border bg-card p-3 text-left shadow-sm"
-                  onClick={() => { setQueueOpen(false); setCurrentOrder(o); setShowOrderDialog(o.status === 'pending'); }}>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${o.scheduled_at ? 'bg-accent text-accent-foreground' : 'bg-primary text-primary-foreground'}`}>
-                      {o.scheduled_at ? `Terjadwal ${when}` : `Pesan sekarang - ${when}`}
-                    </span>
-                    <span className="text-[10px] font-semibold text-muted-foreground">{stLabel[o.status] || o.status}</span>
-                  </div>
-                  <p className="mt-2 text-sm font-bold">{o.customer_users?.name || 'Customer'} {o.customer_users?.phone ? `- ${o.customer_users.phone}` : ''}</p>
-                  <p className="text-xs text-muted-foreground line-clamp-2">{o.delivery_address || 'Lokasi di peta'}</p>
-                  <ul className="mt-2 text-xs">
-                    {(o.customer_order_items || []).map((i: any) => <li key={i.id}>{i.quantity}x {i.products?.name}</li>)}
-                  </ul>
-                  <p className="mt-1 text-sm font-extrabold">Rp {Number(o.total_price || 0).toLocaleString('id-ID')}</p>
-                </button>
-              );
-            })}
+          <div className="grid grid-cols-2 gap-1 rounded-full bg-muted p-1">
+            {([['active', `Pesanan aktif (${queue.length})`], ['history', 'Riwayat pesanan']] as const).map(([k, l]) => (
+              <button key={k} type="button" onClick={() => setQueueTab(k)}
+                className={`rounded-full py-2 text-xs font-bold transition ${queueTab === k ? 'bg-background text-primary shadow-sm' : 'text-muted-foreground'}`}>{l}</button>
+            ))}
           </div>
+          {(() => {
+            const list = queueTab === 'active' ? queue : queueHistory;
+            if (list.length === 0) return <p className="py-8 text-center text-sm text-muted-foreground">{queueTab === 'active' ? 'Belum ada pesanan aktif.' : 'Belum ada riwayat pesanan.'}</p>;
+            const stLabel: Record<string, string> = { pending: 'Menunggu konfirmasi', accepted: 'Aktif · Diterima', in_progress: 'Aktif · Menuju lokasi', arrived: 'Aktif · Sudah sampai', delivered: 'Selesai', completed: 'Selesai', cancelled: 'Dibatalkan', rejected: 'Ditolak' };
+            return (
+              <div className="space-y-3">
+                {list.map((o: any) => {
+                  const d = new Date(o.scheduled_at || o.created_at);
+                  const tgl = d.toLocaleDateString('id-ID', { timeZone: 'Asia/Jakarta', day: '2-digit', month: 'short', year: 'numeric' });
+                  const jam = d.toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit' });
+                  const active = queueTab === 'active';
+                  const closedBad = ['cancelled', 'rejected'].includes(o.status);
+                  return (
+                    <div key={o.id} className="rounded-3xl border border-border/60 bg-card p-4 shadow-sm">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <p className="text-[11px] font-semibold text-muted-foreground">Order #{o.id.slice(0, 8).toUpperCase()}</p>
+                          <p className="text-base font-extrabold leading-tight">{o.customer_users?.name || 'Customer'}</p>
+                          <p className="text-xs text-muted-foreground">{tgl} · {jam}{o.scheduled_at ? ' · Terjadwal' : ''}</p>
+                        </div>
+                        <span className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold ${active ? 'bg-primary/10 text-primary' : closedBad ? 'bg-destructive/10 text-destructive' : 'bg-secondary text-secondary-foreground'}`}>{stLabel[o.status] || o.status}</span>
+                      </div>
+                      <ul className="mt-3 space-y-1 rounded-2xl bg-muted/60 p-3 text-xs">
+                        {(o.customer_order_items || []).map((i: any) => <li key={i.id} className="flex justify-between"><span>{i.quantity}x {i.products?.name}</span><span className="text-muted-foreground">Rp {(Number(i.price || 0) * i.quantity).toLocaleString('id-ID')}</span></li>)}
+                      </ul>
+                      <p className="mt-2 line-clamp-2 text-xs text-muted-foreground">{o.delivery_address || 'Lokasi di peta'}</p>
+                      <div className="mt-3 flex items-center justify-between gap-2">
+                        <p className="text-base font-extrabold">Rp {Number(o.total_price || 0).toLocaleString('id-ID')}</p>
+                        <div className="flex items-center gap-2">
+                          {active && (
+                            <button type="button" aria-label="Buka peta"
+                              onClick={() => o.latitude && o.longitude ? openGoogleMapsDirection(o.latitude, o.longitude) : toast.error('Koordinat lokasi tidak tersedia')}
+                              className="grid h-10 w-10 place-items-center rounded-full border border-border bg-background text-primary shadow-sm"><MapIcon className="h-5 w-5" /></button>
+                          )}
+                          {active && (
+                            <button type="button" onClick={() => { setQueueOpen(false); setCurrentOrder(o); setShowOrderDialog(o.status === 'pending'); }}
+                              className="h-10 rounded-full bg-primary px-4 text-xs font-bold text-primary-foreground shadow-md">Proses</button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })()}
         </DialogContent>
       </Dialog>
       {/* Sound Enable Banner */}
@@ -1135,7 +1172,7 @@ const MobileRiderDashboard = () => {
       />
 
       {/* GPS Status Card */}
-      <Card className="bg-gradient-to-br from-red-50 to-orange-50 dark:from-red-950 dark:to-orange-950 border-red-200">
+      <Card className="rounded-3xl border-border/60 bg-card shadow-sm">
         <CardHeader className="pb-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -1165,7 +1202,7 @@ const MobileRiderDashboard = () => {
       </Card>
 
       {/* Filter Section */}
-      <Card className="p-4">
+      <Card className="p-4 rounded-3xl border-border/60 shadow-sm">
         <div className="space-y-3">
           <Label>Filter Periode</Label>
           <Select value={stockCardFilter} onValueChange={(value: any) => setStockCardFilter(value)}>
@@ -1218,7 +1255,7 @@ const MobileRiderDashboard = () => {
 
       {/* 6 Summary Cards */}
       <div className="grid grid-cols-2 gap-3">
-        <Card className="p-4 bg-gradient-to-br from-blue-50 to-blue-100 dark:from-blue-950 dark:to-blue-900 border-blue-200">
+        <Card className="p-4 rounded-3xl border-border/60 bg-card shadow-sm">
           <div className="flex items-start justify-between">
             <div>
               <p className="text-xs text-muted-foreground mb-1">Stock Masuk</p>
@@ -1230,7 +1267,7 @@ const MobileRiderDashboard = () => {
           </div>
         </Card>
 
-        <Card className="p-4 bg-gradient-to-br from-green-50 to-green-100 dark:from-green-950 dark:to-green-900 border-green-200">
+        <Card className="p-4 rounded-3xl border-border/60 bg-card shadow-sm">
           <div className="flex items-start justify-between">
             <div>
               <p className="text-xs text-muted-foreground mb-1">Total Penjualan</p>
@@ -1242,7 +1279,7 @@ const MobileRiderDashboard = () => {
           </div>
         </Card>
 
-        <Card className="p-4 bg-gradient-to-br from-purple-50 to-purple-100 dark:from-purple-950 dark:to-purple-900 border-purple-200">
+        <Card className="p-4 rounded-3xl border-border/60 bg-card shadow-sm">
           <div className="flex items-start justify-between">
             <div>
               <p className="text-xs text-muted-foreground mb-1">Total Transaksi</p>
@@ -1254,7 +1291,7 @@ const MobileRiderDashboard = () => {
           </div>
         </Card>
 
-        <Card className="p-4 bg-gradient-to-br from-orange-50 to-orange-100 dark:from-orange-950 dark:to-orange-900 border-orange-200">
+        <Card className="p-4 rounded-3xl border-border/60 bg-card shadow-sm">
           <div className="flex items-start justify-between">
             <div>
               <p className="text-xs text-muted-foreground mb-1">Produk Terjual</p>
@@ -1266,7 +1303,7 @@ const MobileRiderDashboard = () => {
           </div>
         </Card>
 
-        <Card className="p-4 bg-gradient-to-br from-pink-50 to-pink-100 dark:from-pink-950 dark:to-pink-900 border-pink-200">
+        <Card className="p-4 rounded-3xl border-border/60 bg-card shadow-sm">
           <div className="flex items-start justify-between">
             <div>
               <p className="text-xs text-muted-foreground mb-1">Rata2 Transaksi</p>
@@ -1278,7 +1315,7 @@ const MobileRiderDashboard = () => {
           </div>
         </Card>
 
-        <Card className="p-4 bg-gradient-to-br from-cyan-50 to-cyan-100 dark:from-cyan-950 dark:to-cyan-900 border-cyan-200">
+        <Card className="p-4 rounded-3xl border-border/60 bg-card shadow-sm">
           <div className="flex items-start justify-between">
             <div>
               <p className="text-xs text-muted-foreground mb-1">Sisa Stock</p>
@@ -1295,7 +1332,7 @@ const MobileRiderDashboard = () => {
 
       {/* Sales Chart - 30 Days */}
       {chartData.length > 0 && (
-        <Card>
+        <Card className="rounded-3xl border-border/60 shadow-sm">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <TrendingUp className="h-4 w-4" />
@@ -1317,7 +1354,7 @@ const MobileRiderDashboard = () => {
       )}
 
       {/* Riwayat Stock Card Table */}
-      <Card className="p-4">
+      <Card className="p-4 rounded-3xl border-border/60 shadow-sm">
         <h3 className="font-semibold mb-3 text-sm">Riwayat Stock Card</h3>
         <div className="rounded-md border overflow-x-auto">
           <Table>
@@ -1373,7 +1410,7 @@ const MobileRiderDashboard = () => {
 
       {/* Top Products */}
       {topProducts.length > 0 && (
-        <Card>
+        <Card className="rounded-3xl border-border/60 shadow-sm">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <BarChart3 className="h-4 w-4" />
@@ -1410,11 +1447,9 @@ const MobileRiderDashboard = () => {
       {/* Action buttons after order is accepted */}
       {currentOrder && !showOrderDialog && (
         <div className="fixed bottom-3 left-3 right-3 z-50 space-y-3 rounded-[28px] border border-border/60 bg-background/85 p-4 shadow-[0_20px_50px_-15px_hsl(var(--foreground)/0.45)] backdrop-blur-2xl">
-          <div className="flex items-center justify-between mb-2">
-            <h3 className="font-bold text-lg">Pesanan Aktif</h3>
-            <span className="text-sm text-muted-foreground">
-              Order #{currentOrder.id.slice(0, 8)}
-            </span>
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-muted-foreground">Order #{currentOrder.id.slice(0, 8).toUpperCase()} · {currentOrder.customer_users?.name || 'Customer'}</span>
+            <button type="button" className="text-xs font-bold text-primary" onClick={() => setCurrentOrder(null)}>Tutup</button>
           </div>
           
           <Button

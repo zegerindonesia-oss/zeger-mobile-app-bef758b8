@@ -76,7 +76,7 @@ export const MobileLayout = ({ children }: MobileLayoutProps) => {
 
   return (
     <SidebarProvider>
-      <div className="min-h-screen flex w-full bg-gradient-to-br from-white via-red-50/30 to-white overflow-x-hidden">
+      <div className="min-h-screen flex w-full bg-[hsl(var(--cx-canvas))] overflow-x-hidden">
         <div className="flex-1 flex flex-col max-w-full">
           <MobileHeader 
             profile={profile}
