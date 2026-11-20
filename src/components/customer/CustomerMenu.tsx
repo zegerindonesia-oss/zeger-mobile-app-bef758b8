@@ -275,12 +275,17 @@ export function CustomerMenu({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               onBlur={() => { if (!search) setSearchOpen(false); }}
-              placeholder="Cari menu favoritmu"
-              className="h-10 w-full rounded-full border border-[hsl(var(--cx-line))] bg-card pl-10 pr-4 text-sm outline-none focus:border-zeger"
+              placeholder="Cari nama menu, mis. caramel"
+              className="h-11 w-full rounded-full border border-[hsl(var(--cx-line))] bg-card pl-10 pr-11 text-base outline-none focus:border-zeger"
             />
+            <button type="button" aria-label="Tutup pencarian" onMouseDown={(e) => e.preventDefault()} onClick={() => { setSearch(''); setSearchOpen(false); }}
+              className="absolute right-6 top-1/2 -translate-y-1/2 rounded-full px-2 text-lg font-bold text-zeger">×</button>
           </div>
         ) : (
           <div className="flex gap-2 overflow-x-auto px-4 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <button onClick={() => setSearchOpen(true)} aria-label="Cari menu" className="cx-chip shrink-0 px-3.5 py-1.5">
+              <Search className="h-4 w-4" />
+            </button>
             <button
               onClick={() => setCategory(category === 'fav' ? 'all' : 'fav')}
               data-active={category === 'fav'}
@@ -294,9 +299,6 @@ export function CustomerMenu({
                 {c === 'all' ? 'Semua' : c}
               </button>
             ))}
-            <button onClick={() => setSearchOpen(true)} aria-label="Cari menu" className="cx-chip shrink-0 px-3.5 py-1.5">
-              <Search className="h-4 w-4" />
-            </button>
           </div>
         )}
       </div>

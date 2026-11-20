@@ -47,6 +47,7 @@ interface Order {
   rider_profile_id: string | null;
   latitude: number | null;
   longitude: number | null;
+  scheduled_at?: string | null;
   order_items: OrderItem[];
   rider?: { id: string; full_name: string; phone: string; photo_url?: string } | null;
 }
@@ -167,6 +168,14 @@ export function CustomerOrders({ customerUser, onReorder }: CustomerOrdersProps)
     window.open(link, '_blank');
   };
 
+  const cancelOrder = async (id: string) => {
+    if (!confirm('Batalkan pesanan ini?')) return;
+    const { error } = await (supabase as any).rpc('customer_cancel_order', { _order: id });
+    if (error) { toast({ title: 'Gagal membatalkan', description: error.message, variant: 'destructive' }); return; }
+    toast({ title: 'Pesanan dibatalkan' });
+    fetchOrders();
+  };
+
   const handleReorder = (order: Order) => {
     const items = (order.order_items || [])
       .filter(i => i.product_id)
@@ -235,6 +244,8 @@ export function CustomerOrders({ customerUser, onReorder }: CustomerOrdersProps)
             {meta.label}
           </span>
         </div>
+
+        {!closed && <OrderSteps order={order} />}
 
         {/* items */}
         <div className="space-y-2.5 px-4">
@@ -312,6 +323,12 @@ export function CustomerOrders({ customerUser, onReorder }: CustomerOrdersProps)
             </button>
           )}
 
+          {['pending', 'pending_payment'].includes(order.status) && (
+            <button onClick={() => cancelOrder(order.id)} className="cx-btn cx-btn-ghost w-full px-4 py-2.5 text-xs text-destructive">
+              <XCircle className="h-4 w-4" /> Batalkan pesanan
+            </button>
+          )}
+
           {closed && !['cancelled', 'rejected'].includes(order.status) && (
             <button onClick={() => handleReorder(order)} className="cx-btn cx-btn-primary flex-1 px-4 py-2.5 text-xs">
               <RefreshCw className="h-4 w-4" /> Pesan lagi
@@ -359,6 +376,41 @@ export function CustomerOrders({ customerUser, onReorder }: CustomerOrdersProps)
           list.map(order => <OrderCard key={order.id} order={order} />)
         )}
       </div>
+    </div>
+  );
+}
+
+/* International-style order tracker: Placed -> Confirmed -> On the way -> Delivered */
+function OrderSteps({ order }: { order: Order }) {
+  const wheels = order.order_type === 'on_the_wheels';
+  const rank = ({ pending: 0, pending_payment: 0, accepted: 1, confirmed: 1, preparing: 1, ready: 2, in_progress: 2, on_the_way: 2, on_delivery: 2, arrived: 2, delivered: 3, completed: 3 } as Record<string, number>)[order.status] ?? 0;
+  const steps = wheels
+    ? [['Pesanan dibuat', Receipt], ['Dikonfirmasi rider', CheckCircle2], ['Rider menuju lokasimu', Bike], ['Pesanan diterima', Package]]
+    : [['Pesanan dibuat', Receipt], ['Dikonfirmasi kasir', CheckCircle2], ['Siap diambil', Store], ['Selesai', Package]];
+  const base = new Date(order.scheduled_at || order.created_at).getTime();
+  const eta = new Date(base + (order.scheduled_at ? 0 : wheels ? 20 : 15) * 60000);
+  const t = (d: Date) => new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit' }).format(d).replace('.', ':');
+  return (
+    <div className="mx-4 mb-3 rounded-2xl bg-[hsl(var(--cx-rail))] p-3">
+      <div className="mb-2 flex items-center justify-between text-[11px]">
+        <span className="font-bold">{order.scheduled_at ? 'Jadwal tiba' : 'Estimasi tiba'}</span>
+        <span className="cx-num font-extrabold text-zeger">{order.scheduled_at ? formatWhen(order.scheduled_at) : `${t(eta)} - ${t(new Date(eta.getTime() + 10 * 60000))}`}</span>
+      </div>
+      <ol>
+        {steps.map(([label, Icon]: any, i) => {
+          const done = i <= rank; const active = i === rank;
+          return (
+            <li key={label} className="relative flex gap-3 pb-3 last:pb-0">
+              {i < steps.length - 1 && <span className={cn('absolute left-[11px] top-6 h-[calc(100%-18px)] w-0.5', i < rank ? 'bg-zeger' : 'bg-[hsl(var(--cx-line))]')} />}
+              <span className={cn('z-10 flex h-6 w-6 shrink-0 items-center justify-center rounded-full', done ? 'bg-zeger text-primary-foreground' : 'bg-card text-muted-foreground', active && 'animate-pulse ring-4 ring-zeger/20')}>
+                {done ? <CheckCircle2 className="h-3.5 w-3.5" /> : <span className="h-2 w-2 rounded-full bg-current" />}
+              </span>
+              <span className={cn('flex-1 pt-0.5 text-xs', done ? 'font-bold' : 'text-muted-foreground')}>{label}{i === 0 && <span className="block text-[10px] font-normal text-muted-foreground">{formatWhen(order.created_at)}</span>}</span>
+              <Icon className={cn('h-4 w-4', done ? 'text-zeger' : 'text-muted-foreground')} />
+            </li>
+          );
+        })}
+      </ol>
     </div>
   );
 }

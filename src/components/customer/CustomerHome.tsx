@@ -269,9 +269,9 @@ export function CustomerHome({ customerUser, onNavigate, recentProducts = [], on
               className="cx-card cx-ride-track mt-3 flex w-full items-center gap-3 overflow-hidden rounded-[26px] p-4 text-left transition-transform active:scale-[0.985]"
             >
               <span className="flex-1">
-                <span className="block text-lg font-bold text-zeger">Cari Rider</span>
+                <span className="block text-lg font-bold text-zeger">Panggil Rider</span>
                 <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">
-                  Lihat rider Zeger terdekat di peta, datangi langsung atau panggil lewat WhatsApp
+                  Lihat rider Zeger terdekat di peta, pesan sekarang atau terjadwal, panggil via Zeger App
                 </span>
               </span>
               <img src={cxArt.scooter} alt="" aria-hidden className="cx-art cx-ride h-20 w-24 shrink-0 object-contain" loading="lazy" width={896} height={752} />

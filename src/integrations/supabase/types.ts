@@ -834,6 +834,7 @@ export type Database = {
           rejection_reason: string | null
           rider_id: string | null
           rider_profile_id: string | null
+          scheduled_at: string | null
           status: string
           table_number: string | null
           tenant_id: string
@@ -868,6 +869,7 @@ export type Database = {
           rejection_reason?: string | null
           rider_id?: string | null
           rider_profile_id?: string | null
+          scheduled_at?: string | null
           status?: string
           table_number?: string | null
           tenant_id?: string
@@ -902,6 +904,7 @@ export type Database = {
           rejection_reason?: string | null
           rider_id?: string | null
           rider_profile_id?: string | null
+          scheduled_at?: string | null
           status?: string
           table_number?: string | null
           tenant_id?: string
@@ -5741,6 +5744,7 @@ export type Database = {
           _lng: number
           _note: string
           _rider_profile_id: string
+          _scheduled_at?: string
         }
         Returns: string
       }

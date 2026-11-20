@@ -527,6 +527,9 @@ function RiderDetailSheet({
   const qty = qtyMap;
   const [checkout, setCheckout] = useState(false);
   const [note, setNote] = useState('');
+  const [when, setWhen] = useState<'now' | 'later'>('now');
+  const [schedAt, setSchedAt] = useState('');
+  const minSched = (() => { const d = new Date(Date.now() + 30 * 60000); const p = (n: number) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; })();
   const [sending, setSending] = useState(false);
   const setItemQty = (item: StockItem, next: number) =>
     setQty(prev => ({ ...prev, [item.product_id]: Math.max(0, Math.min(item.stock_quantity, next)) }));
@@ -548,15 +551,17 @@ function RiderDetailSheet({
     const loc = orderLoc;
     if (!loc) { toast.error('Tekan "Gunakan lokasi saat ini" dulu'); return; }
     
+    if (when === 'later' && !schedAt) { toast.error('Pilih tanggal & jam pesanan terjadwal'); return; }
     setSending(true);
     const { data, error } = await (supabase as any).rpc('customer_create_wheels_order', {
+      _scheduled_at: when === 'later' ? new Date(schedAt).toISOString() : null,
       _rider_profile_id: rider.id,
       _items: picked.map(i => ({ product_id: i.product_id, quantity: qty[i.product_id] })),
       _lat: loc.lat, _lng: loc.lng, _address: '', _note: note.trim(),
     });
     setSending(false);
     if (error) { toast.error(error.message || 'Gagal memanggil rider'); return; }
-    toast.success('Rider dipanggil! Bayar saat rider tiba.');
+    toast.success(when === 'later' ? 'Pesanan terjadwal dibooking! Bayar saat rider tiba.' : 'Rider dipanggil! Bayar saat rider tiba.');
     onOrdered(data as string);
   };
 
@@ -713,7 +718,19 @@ function RiderDetailSheet({
               <span>Total</span><span className="cx-num text-zeger">{formatRupiah(cartTotal)}</span>
             </div>
           </div>
-          <p className="mt-4 text-xs font-bold">1. Lokasi kamu</p>
+          <div className="cx-seg mt-4 grid grid-cols-2 gap-1">
+            <button type="button" className="cx-seg-item py-2 text-xs" data-active={when === 'now'} onClick={() => setWhen('now')}>Pesan sekarang</button>
+            <button type="button" className="cx-seg-item py-2 text-xs" data-active={when === 'later'} onClick={() => setWhen('later')}>Pesanan terjadwal</button>
+          </div>
+          {when === 'later' && (
+            <div className="mt-2">
+              <label className="block text-xs font-bold">Tanggal & jam rider datang</label>
+              <input type="datetime-local" min={minSched} value={schedAt} onChange={e => setSchedAt(e.target.value)}
+                className="mt-1 w-full rounded-2xl border bg-background p-3 text-base" />
+              <p className="mt-1 text-[11px] text-muted-foreground">Stok rider dicek saat booking. Maks 7 hari ke depan.</p>
+            </div>
+          )}
+          <p className="mt-4 text-xs font-bold">1. Lokasi {when === 'later' ? 'pengantaran' : 'kamu'}</p>
           <button type="button" onClick={useCurrentLocation} disabled={locating}
             className={`mt-1 flex w-full items-center gap-3 rounded-2xl border p-3 text-left text-sm font-bold transition ${orderLoc ? 'border-emerald-300 bg-emerald-50 text-emerald-800' : 'border-zeger/40 bg-card text-zeger'}`}>
             {locating ? <Loader2 className="h-5 w-5 animate-spin" /> : <MapPin className="h-5 w-5" />}
@@ -727,10 +744,10 @@ function RiderDetailSheet({
           <div className="mt-3 rounded-2xl bg-emerald-50 p-3 text-xs text-emerald-800">
             <b>Bayar saat rider tiba</b> - QRIS rider atau tunai. Tidak ada pembayaran sekarang, jadi aman jika rider batal.
           </div>
-          <button onClick={submitOrder} disabled={sending || !orderLoc} className="cx-btn cx-btn-primary mt-4 flex w-full items-center justify-center gap-2 py-3.5 text-sm">
+          <button onClick={submitOrder} disabled={sending || !orderLoc || (when === 'later' && !schedAt)} className="cx-btn cx-btn-primary mt-4 flex w-full items-center justify-center gap-2 py-3.5 text-sm">
             {sending && <Loader2 className="h-4 w-4 animate-spin" />}
             {!sending && <Bike className="h-4 w-4" />}
-            <span>3. Panggil Rider Sekarang</span>
+            <span>{when === 'later' ? '3. Booking Pesanan Terjadwal' : '3. Panggil Rider Sekarang'}</span>
           </button>
         </SheetContent>
       </Sheet>
