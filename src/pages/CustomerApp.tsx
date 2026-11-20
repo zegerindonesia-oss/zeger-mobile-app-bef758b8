@@ -1061,6 +1061,7 @@ function CustomerAppInner() {
                 customerLat={trackingCoordinates.lat}
                 customerLng={trackingCoordinates.lng}
                 deliveryAddress={trackingCoordinates.address}
+                onBack={() => { setActiveView('orders'); setTrackingOrderId(null); }}
                 onCompleted={() => {
                   toast({
                     title: "Pesanan Selesai!",

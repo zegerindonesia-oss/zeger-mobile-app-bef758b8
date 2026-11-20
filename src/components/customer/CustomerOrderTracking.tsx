@@ -24,6 +24,7 @@ interface CustomerOrderTrackingProps {
   customerLng: number;
   deliveryAddress: string;
   onCompleted: () => void;
+  onBack?: () => void;
 }
 
 export default function CustomerOrderTracking({
@@ -33,6 +34,7 @@ export default function CustomerOrderTracking({
   customerLng,
   deliveryAddress,
   onCompleted,
+  onBack,
 }: CustomerOrderTrackingProps) {
   const { toast } = useToast();
   const [riderLocation, setRiderLocation] = useState<{ lat: number; lng: number } | null>(null);
@@ -44,6 +46,18 @@ export default function CustomerOrderTracking({
   const map = useRef<any>(null);
   const riderMarker = useRef<any>(null);
   const polyline = useRef<any>(null);
+  const [info, setInfo] = useState<any>(null);
+  useEffect(() => {
+    let alive = true;
+    const load = () => (supabase as any).rpc('customer_order_tracking', { _order: orderId }).then(({ data }: any) => {
+      if (alive && data) { setInfo(data); if (data.status) setOrderStatus(data.status); }
+    });
+    load();
+    const t = setInterval(load, 8000);
+    return () => { alive = false; clearInterval(t); };
+  }, [orderId]);
+  const realRider = { ...rider, ...(info?.rider || {}) } as Rider;
+  if (!realRider.full_name || realRider.full_name === 'Rider') realRider.full_name = info?.rider?.full_name || rider.full_name || 'Rider Zeger';
 
   // Initialize map
   useEffect(() => {
@@ -266,8 +280,8 @@ export default function CustomerOrderTracking({
   };
 
   const riderWa = (() => {
-    if (!rider.phone) return '';
-    let phoneNumber = rider.phone.replace(/\D/g, '');
+    if (!realRider.phone) return '';
+    let phoneNumber = realRider.phone.replace(/\D/g, '');
     if (phoneNumber.startsWith('0')) phoneNumber = `62${phoneNumber.slice(1)}`;
     else if (!phoneNumber.startsWith('62')) phoneNumber = `62${phoneNumber}`;
     return phoneNumber;
@@ -282,7 +296,7 @@ export default function CustomerOrderTracking({
       });
       return;
     }
-    const msg = `Halo Kak ${rider.full_name}, saya customer Zeger order #${orderId.slice(0, 8).toUpperCase()}.\nLokasi saya: ${deliveryAddress}\nPeta: https://maps.google.com/?q=${customerLat},${customerLng}\nPatokan: `;
+    const msg = `Halo Kak ${realRider.full_name}, saya customer Zeger order #${orderId.slice(0, 8).toUpperCase()}.\nLokasi saya: ${deliveryAddress}\nPeta: https://maps.google.com/?q=${customerLat},${customerLng}\nPatokan: `;
     window.open(`https://wa.me/${riderWa}?text=${encodeURIComponent(msg)}`, '_blank');
   };
 
@@ -308,6 +322,17 @@ export default function CustomerOrderTracking({
     { label: 'Diterima rider', art: cxArt.bottle, done: rank >= 1, active: rank === 1 },
     { label: 'Menuju kamu', art: cxArt.scooter, done: rank >= 2, active: rank === 2 },
     { label: 'Rider tiba', art: cxArt.gift, done: rank >= 3, active: rank >= 3 },
+  ];
+
+  const hist: any[] = info?.history || [];
+  const firstAt = (sts: string[]) => hist.find((h) => sts.includes(h.status))?.created_at;
+  const fmt = (iso: string) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jakarta', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
+  const timeline = [
+    { label: 'Order placed', at: info?.created_at, done: true, active: rank === 0 },
+    { label: 'Rider confirmed', at: firstAt(['accepted']), done: rank >= 1, active: rank === 1 },
+    { label: 'Rider on the way to address', at: firstAt(['in_progress', 'on_the_way']), done: rank >= 2, active: rank === 2 },
+    { label: 'Rider arrived', at: firstAt(['arrived']), done: rank >= 3, active: rank === 3 },
+    { label: 'Delivered', at: firstAt(['delivered', 'completed']), done: rank >= 4, active: rank >= 4 },
   ];
 
   return (
@@ -336,7 +361,7 @@ export default function CustomerOrderTracking({
 
         {/* Floating header */}
         <div className="absolute inset-x-0 top-0 z-10 flex items-center gap-3 bg-gradient-to-b from-black/45 to-transparent px-4 pb-10 pt-4">
-          <button onClick={() => window.history.back()} aria-label="Kembali" className="cx-icon-btn h-10 w-10">
+          <button onClick={() => (onBack ? onBack() : window.history.back())} aria-label="Kembali" className="cx-icon-btn h-10 w-10">
             <ArrowLeft className="h-5 w-5" />
           </button>
           <div className="flex-1 text-center">
@@ -383,49 +408,69 @@ export default function CustomerOrderTracking({
             </div>
           )}
 
-          {/* Timeline */}
-          <div className="cx-card cx-rise rounded-[26px] px-5 py-5">
-            <div className="flex items-start">
-              {steps.map((s, i) => (
-                <div key={s.label} className="flex flex-1 items-start">
-                  <div className="flex flex-1 flex-col items-center text-center">
-                    <span className={cn(
-                      'flex h-11 w-11 items-center justify-center rounded-full border-2 transition',
-                      s.done ? 'border-zeger bg-white shadow-md' : 'border-[hsl(var(--cx-line))] bg-white text-muted-foreground',
-                      s.active && 'cx-pulse-ring',
-                    )}>
-                      <img src={s.art} alt="" className={cn('h-6 w-6 object-contain', !s.done && 'opacity-40 grayscale')} />
-                    </span>
-                    <span className={cn('mt-2 text-[11px] font-bold leading-tight', s.done ? 'text-foreground' : 'text-muted-foreground')}>
-                      {s.label}
-                    </span>
+          {/* Order summary */}
+          {info?.items?.length > 0 && (
+            <div className="cx-card cx-rise rounded-[26px] p-5">
+              {info.items.slice(0, 3).map((it: any, i: number) => (
+                <div key={i} className="flex items-center gap-3 py-1.5">
+                  <img src={it.image_url || cxArt.bottle} alt="" className="h-14 w-14 shrink-0 rounded-2xl bg-[hsl(var(--cx-rail))] object-cover" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-extrabold">{it.name}</p>
+                    <p className="text-xs text-muted-foreground">Qty: {it.quantity}</p>
                   </div>
-                  {i < steps.length - 1 && (
-                    <span className={cn('mt-[22px] h-1 flex-1 rounded-full', steps[i + 1].done ? 'bg-zeger' : 'bg-[hsl(var(--cx-line))]')} />
-                  )}
+                  <p className="cx-num text-sm font-bold">Rp{Number(it.price * it.quantity).toLocaleString('id-ID')}</p>
                 </div>
               ))}
+              {info.items.length > 3 && <p className="mt-1 text-xs text-muted-foreground">+{info.items.length - 3} menu lainnya</p>}
+              <div className="mt-3 flex justify-between border-t border-[hsl(var(--cx-line))] pt-3 text-xs">
+                <span className="text-muted-foreground">Order ID</span>
+                <span className="font-bold">#{orderId.slice(0, 8).toUpperCase()}</span>
+              </div>
             </div>
+          )}
+
+          {/* Order status (vertical) */}
+          <div className="cx-card cx-rise rounded-[26px] p-5">
+            <p className="mb-4 text-sm font-extrabold">Order Status</p>
+            <ol>
+              {timeline.map((s, i) => (
+                <li key={s.label} className="relative flex gap-4 pb-6 last:pb-0">
+                  {i < timeline.length - 1 && (
+                    <span className={cn('absolute left-[13px] top-7 h-[calc(100%-20px)] w-0.5 rounded-full', timeline[i + 1].done ? 'bg-zeger' : 'bg-[hsl(var(--cx-line))]')} />
+                  )}
+                  <span className={cn(
+                    'relative z-10 flex h-7 w-7 shrink-0 items-center justify-center rounded-full',
+                    s.done ? 'bg-zeger text-primary-foreground shadow-md' : 'border-2 border-[hsl(var(--cx-line))] bg-background',
+                    s.active && 'cx-pulse-ring',
+                  )}>
+                    {s.done && <CheckCircle2 className="h-4 w-4" />}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className={cn('text-sm font-bold', !s.done && 'text-muted-foreground')}>{s.label}</p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">{s.at ? fmt(s.at) : s.done ? '' : 'Waiting'}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
           </div>
 
           {/* Rider */}
           <div className="cx-card cx-rise space-y-4 rounded-[26px] p-5">
             <div className="flex items-center gap-3">
               <Avatar className="h-14 w-14 ring-2 ring-zeger/15">
-                <AvatarImage src={rider.photo_url || `https://api.dicebear.com/7.x/avataaars/svg?seed=${rider.id}`} />
-                <AvatarFallback>{rider.full_name.charAt(0)}</AvatarFallback>
+                {realRider.photo_url && <AvatarImage src={realRider.photo_url} className="object-cover" />}
+                <AvatarFallback className="bg-zeger text-lg font-extrabold text-primary-foreground">{(realRider.full_name || 'R').charAt(0).toUpperCase()}</AvatarFallback>
               </Avatar>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-extrabold">{rider.full_name}</p>
-                <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-700">
-                    <Star className="h-3 w-3 fill-amber-400 text-amber-400" /> {rider.rating || 4.5}
-                  </span>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700">
-                    Rider Zeger
-                  </span>
-                </div>
+                <p className="truncate text-sm font-extrabold">{realRider.full_name}</p>
+                <p className="text-xs text-muted-foreground">Delivery Rider · Zeger</p>
               </div>
+              <button onClick={handleChatRider} aria-label="Chat rider via WhatsApp" className="flex h-11 w-11 items-center justify-center rounded-full bg-zeger-soft text-zeger shadow-sm active:scale-95">
+                <MessageCircle className="h-5 w-5" />
+              </button>
+              <button onClick={() => realRider.phone ? (window.location.href = `tel:${realRider.phone}`) : handleChatRider()} aria-label="Telepon rider" className="flex h-11 w-11 items-center justify-center rounded-full bg-zeger-soft text-zeger shadow-sm active:scale-95">
+                <Phone className="h-5 w-5" />
+              </button>
             </div>
 
             {distance !== null && eta !== null && (
@@ -441,19 +486,16 @@ export default function CustomerOrderTracking({
               </div>
             )}
 
-            <div className="flex items-start gap-2 rounded-[20px] bg-[hsl(var(--cx-rail))] p-3.5 text-xs leading-snug">
-              <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-zeger" />
-              <span className="flex-1">{deliveryAddress}</span>
-            </div>
+            {deliveryAddress && (
+              <div className="flex items-start gap-2 rounded-[20px] bg-[hsl(var(--cx-rail))] p-3.5 text-xs leading-snug">
+                <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-zeger" />
+                <span className="flex-1">{deliveryAddress}</span>
+              </div>
+            )}
 
-            <div className="grid grid-cols-2 gap-2.5">
-              <button onClick={() => rider.phone && (window.location.href = `tel:${rider.phone}`)} className="cx-btn cx-btn-ghost py-3 text-xs">
-                <Phone className="h-4 w-4" /> Telepon
-              </button>
-              <button onClick={handleChatRider} className="cx-btn cx-btn-primary py-3 text-xs">
-                <MessageCircle className="h-4 w-4" /> Chat rider
-              </button>
-            </div>
+            <button onClick={handleChatRider} className="cx-btn cx-btn-primary w-full py-3.5 text-sm">
+              <MessageCircle className="h-4 w-4" /> Chat rider di WhatsApp
+            </button>
           </div>
         </div>
       </div>

@@ -1409,7 +1409,7 @@ const MobileRiderDashboard = () => {
 
       {/* Action buttons after order is accepted */}
       {currentOrder && !showOrderDialog && (
-        <div className="fixed bottom-0 left-0 right-0 bg-white border-t shadow-lg p-4 space-y-3 z-50">
+        <div className="fixed bottom-3 left-3 right-3 z-50 space-y-3 rounded-[28px] border border-border/60 bg-background/85 p-4 shadow-[0_20px_50px_-15px_hsl(var(--foreground)/0.45)] backdrop-blur-2xl">
           <div className="flex items-center justify-between mb-2">
             <h3 className="font-bold text-lg">Pesanan Aktif</h3>
             <span className="text-sm text-muted-foreground">
@@ -1419,7 +1419,8 @@ const MobileRiderDashboard = () => {
           
           <Button
             size="lg"
-            className="w-full bg-blue-600 hover:bg-blue-700 text-white"
+            variant="outline"
+            className="w-full rounded-2xl h-12"
             onClick={() => {
               if (currentOrder && currentOrder.latitude && currentOrder.longitude) {
                 openGoogleMapsDirection(currentOrder.latitude, currentOrder.longitude);

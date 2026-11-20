@@ -203,6 +203,7 @@ export function CustomerOrders({ customerUser, onReorder }: CustomerOrdersProps)
           customerLat={t.latitude}
           customerLng={t.longitude}
           deliveryAddress={t.delivery_address}
+          onBack={() => setSearchParams({ tab: 'orders' })}
           onCompleted={() => { setSearchParams({ tab: 'orders' }); fetchOrders(); }}
         />
       );
