@@ -150,11 +150,20 @@ export default function POSBackOfficeReports({ embedded = false }: { embedded?: 
       bayar: { title: "Data Pembayaran", head: ["Metode", "Jumlah", "Nominal", "%"], rows: group(payRows, (r) => String(r.m).toUpperCase(), (r) => r.v).map(([k, v]) => [k, v.n, rp(v.v), pct(v.v, payTot)]) },
       menu: { title: "Penjualan per Menu", head: ["Menu", "Kategori", "Brand", "Qty", "Omzet", "%"], rows: menuG.map(([k, v]) => [k, cat.get(k) || "-", brandOf.get(items.find((i) => i.product_name === k)?.product_id) || "-", v.n, rp(v.v), pct(v.v, itemTot)]) },
       brand: { title: "Penjualan per Brand", head: ["Brand", "Qty", "Omzet", "%"], rows: brandG.map(([k, v]) => [k, v.n, rp(v.v), pct(v.v, itemTot)]) },
-      brandmenu: { title: "Rincian Menu per Brand", head: ["Brand", "Menu", "Kategori", "Qty", "Omzet", "% Brand"], rows: brandG.flatMap(([b, bv]) => [
-        ...group(items.filter((i) => (brandOf.get(i.product_id) || "Tanpa Brand") === b), (i) => i.product_name || "Item", (i) => Number(i.subtotal_item || 0), (i) => Number(i.qty || 0))
-          .map(([k, v]) => [b, k, cat.get(k) || "-", v.n, rp(v.v), pct(v.v, bv.v)]),
-        [`TOTAL ${b}`, "", "", bv.n, rp(bv.v), "100%"],
-      ]) },
+      brandmenu: { title: "Rincian Brand, Menu & Add-on", head: ["Brand", "Menu / Add-on", "Kategori", "Qty", "Omzet Menu Dasar", "Omzet Add-on", "Total Omzet", "% Brand"], rows: brandG.flatMap(([b, bv]) => {
+        const bItems = items.filter((i) => (brandOf.get(i.product_id) || "Tanpa Brand") === b);
+        const bVar = varRows.filter((r) => r.brand === b);
+        const addOf = (menu: string) => Math.min(bVar.filter((r) => r.menu === menu).reduce((s, r) => s + r.v, 0), bItems.filter((i) => (i.product_name || "Item") === menu).reduce((s, i) => s + Number(i.subtotal_item || 0), 0));
+        let addTot = 0;
+        const rows = group(bItems, (i) => i.product_name || "Item", (i) => Number(i.subtotal_item || 0), (i) => Number(i.qty || 0)).flatMap(([k, v]) => {
+          const add = addOf(k); addTot += add;
+          return [
+            [b, k, cat.get(k) || "-", v.n, rp(v.v - add), rp(add), rp(v.v), pct(v.v, bv.v)],
+            ...group(bVar.filter((r) => r.menu === k), (r) => r.name, (r) => r.v, (r) => r.qty).map(([n, a]) => ["", `   ↳ ${n}`, "Add-on", a.n, "", rp(a.v), "", ""]),
+          ];
+        });
+        return [...rows, [`TOTAL ${b}`, "", "", bv.n, rp(bv.v - addTot), rp(addTot), rp(bv.v), "100%"]];
+      }) },
       shift: { title: "Riwayat Shift & Tutup Laci", head: ["Cabang", "Kasir", "Buka", "Tutup", "Modal", "Total Penjualan", "Penjualan Tunai", "Penjualan Non Tunai", "Kas Masuk", "Kas Keluar", "Seharusnya", "Uang Fisik", "Selisih", "Catatan Kasir", "Status"], rows: shifts.map((s) => [
         bName.get(s.branch_id) || "-", s.cashier_name || "-", dt(s.opened_at), dt(s.closed_at), rp(s.opening_cash), rp(byShift.get(s.id)?.t ?? s.total_sales), rp(byShift.get(s.id)?.c ?? 0), rp((byShift.get(s.id)?.t ?? s.total_sales) - (byShift.get(s.id)?.c ?? 0)), rp(s.total_cash_in), rp(s.total_cash_out), rp(s.expected_cash), s.closing_cash == null ? "-" : rp(s.closing_cash), s.cash_difference == null ? "-" : rp(s.cash_difference), s.notes || "-", s.status]) },
       kas: { title: "Kas Masuk / Keluar Laci", head: ["Waktu", "Cabang", "Jenis", "Kategori", "Nominal", "Keterangan"], rows: cash.map((c) => [dt(c.created_at), bName.get(c.branch_id) || "-", c.movement_type === "in" || c.movement_type === "cash_in" ? "Masuk" : "Keluar", c.category || "-", rp(c.amount), c.reason || "-"]) },
@@ -193,7 +202,7 @@ export default function POSBackOfficeReports({ embedded = false }: { embedded?: 
     pdf.save(`${cur.title}-${from}_${to}.pdf`);
   };
 
-  const TABS: [string, string][] = [["grafik", "Grafik & Analisa"], ["rekap", "Rekap"], ["rincian", "Rincian Penjualan"], ["bayar", "Pembayaran"], ["menu", "Per Menu"], ["brand", "Per Brand"], ["brandmenu", "Rincian Brand & Menu"], ["varian", "Varian & Add-on"], ["varianmenu", "Add-on per Menu"], ["shift", "Shift & Tutup Laci"], ["kas", "Kas Laci"], ["titip", "Titip / Open Bill"]];
+  const TABS: [string, string][] = [["grafik", "Grafik & Analisa"], ["rekap", "Rekap"], ["rincian", "Rincian Penjualan"], ["bayar", "Pembayaran"], ["menu", "Per Menu"], ["brand", "Per Brand"], ["brandmenu", "Rincian Brand, Menu & Add-on"], ["varian", "Varian & Add-on"], ["varianmenu", "Add-on per Menu"], ["shift", "Shift & Tutup Laci"], ["kas", "Kas Laci"], ["titip", "Titip / Open Bill"]];
 
   return (
     <div className="space-y-4">
