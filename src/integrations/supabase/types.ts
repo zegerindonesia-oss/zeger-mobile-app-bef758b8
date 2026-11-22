@@ -5643,6 +5643,7 @@ export type Database = {
         }
         Returns: number
       }
+      branch_in_my_tenant: { Args: { _branch: string }; Returns: boolean }
       can_access_rider_request: { Args: { _req: string }; Returns: boolean }
       can_access_rider_row: {
         Args: { _hub: string; _rider: string }

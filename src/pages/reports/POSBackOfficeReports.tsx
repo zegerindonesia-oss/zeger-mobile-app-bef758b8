@@ -8,6 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { FileSpreadsheet, FileText, Loader2, MessageCircle } from "lucide-react";
 import { POSSalesAnalytics } from "@/components/pos/POSSalesAnalytics";
 import * as XLSX from "xlsx";
+import { addonPriceMap, parseLineModifiers } from "@/lib/variant-report";
 import jsPDF from "jspdf";
 
 const rp = (n: number) => `Rp${Math.round(n || 0).toLocaleString("id-ID")}`;
@@ -45,10 +46,12 @@ export default function POSBackOfficeReports() {
   const [cash, setCash] = useState<any[]>([]);
   const [tables, setTables] = useState<any[]>([]);
   const [brandOf, setBrandOf] = useState<Map<string, string>>(new Map());
+  const [modGroups, setModGroups] = useState<any[]>([]);
 
   useEffect(() => {
     supabase.from("branches").select("id,name").order("name").then(({ data }) => setBranches(data || []));
     supabase.from("products").select("id,brand").then(({ data }) => setBrandOf(new Map((data || []).map((p: any) => [p.id, p.brand || "Tanpa Brand"]))));
+    (supabase as any).from("menu_modifier_groups").select("name,options").then(({ data }: any) => setModGroups(data || []));
   }, []);
   useEffect(() => { if (!isHO && userProfile?.branch_id) setBranch(userProfile.branch_id); }, [isHO, userProfile?.branch_id]);
 
@@ -120,7 +123,21 @@ export default function POSBackOfficeReports() {
     const branchG = group(paid, (t) => bName.get(t.branch_id) || "-", (t) => Number(t.total || 0));
     const modeG = group(paid, (t) => MODE[t.order_type] || t.order_type || "-", (t) => Number(t.total || 0));
     const cat = new Map(items.map((i) => [i.product_name, i.category]));
+    const priceOf = addonPriceMap(modGroups);
+    const varRows: any[] = [];
+    items.forEach((i) => parseLineModifiers(i.notes).forEach((name) => {
+      const info = priceOf.get(name.toLowerCase());
+      varRows.push({ name, group: info?.group || "Catatan / Lainnya", menu: i.product_name || "Item", brand: brandOf.get(i.product_id) || "Tanpa Brand", qty: Number(i.qty || 0), v: (info?.price || 0) * Number(i.qty || 0) });
+    }));
+    const varG = group(varRows, (r) => `${r.group}|||${r.name}`, (r) => r.v, (r) => r.qty);
+    const varTot = varRows.reduce((s, r) => s + r.v, 0);
+    const varMenuG = group(varRows, (r) => `${r.brand}|||${r.menu}|||${r.name}`, (r) => r.v, (r) => r.qty);
     return {
+      varian: { title: "Penjualan Varian & Add-on", head: ["Grup", "Varian / Add-on", "Qty", "Omzet Add-on", "%"], rows: [
+        ...varG.map(([k, v]) => { const [g, n] = k.split("|||"); return [g, n, v.n, rp(v.v), pct(v.v, varTot)]; }),
+        ["TOTAL", "", varRows.reduce((s, r) => s + r.qty, 0), rp(varTot), "100%"],
+      ] },
+      varianmenu: { title: "Varian & Add-on per Menu", head: ["Brand", "Menu", "Varian / Add-on", "Qty", "Omzet Add-on"], rows: varMenuG.map(([k, v]) => [...k.split("|||"), v.n, rp(v.v)]) },
       rekap: { title: "Rekapitulasi Penjualan", head: ["Keterangan", "Nilai"], rows: [
         ["Penjualan Kotor", rp(gross)], ["Diskon", "-" + rp(disc)], ["Service Charge", rp(sum("service_charge"))], ["Pajak", rp(sum("tax"))], ["Penjualan Bersih", rp(net)], ["  • Penjualan Tunai", rp(cashTot)], ["  • Penjualan Non Tunai (QRIS/Transfer/dll)", rp(net - cashTot)],
         ["Jumlah Transaksi", paid.length], ["Rata-rata / Transaksi", rp(paid.length ? net / paid.length : 0)], ["Item Terjual", qty], ["Void / Batal", voids.length],
@@ -143,7 +160,7 @@ export default function POSBackOfficeReports() {
       kas: { title: "Kas Masuk / Keluar Laci", head: ["Waktu", "Cabang", "Jenis", "Kategori", "Nominal", "Keterangan"], rows: cash.map((c) => [dt(c.created_at), bName.get(c.branch_id) || "-", c.movement_type === "in" || c.movement_type === "cash_in" ? "Masuk" : "Keluar", c.category || "-", rp(c.amount), c.reason || "-"]) },
       titip: { title: "Titip Pesanan / Open Bill", head: ["Cabang", "Meja", "Atas Nama", "Sejak", "Item", "Total"], rows: tables.map((t) => [bName.get(t.branch_id) || "-", t.table_number, t.guest_name || "-", dt(t.occupied_at), (t.open_bill?.items || []).map((i: any) => `${i.qty}x ${i.name || i.product_name}`).join(", ") || "-", rp(t.current_total)]) },
     };
-  }, [txs, rawTxs, items, shifts, cash, tables, brandOf, bName]);
+  }, [txs, rawTxs, items, shifts, cash, tables, brandOf, bName, modGroups]);
 
   const label = `${bId ? bName.get(bId) : "Semua Cabang"}${brandF !== "all" ? " · Brand " + brandF : ""} · ${from}${from !== to ? " s/d " + to : ""}`;
   const cur = tablesData[tab] || tablesData.rekap;
@@ -176,7 +193,7 @@ export default function POSBackOfficeReports() {
     pdf.save(`${cur.title}-${from}_${to}.pdf`);
   };
 
-  const TABS: [string, string][] = [["grafik", "Grafik & Analisa"], ["rekap", "Rekap"], ["rincian", "Rincian Penjualan"], ["bayar", "Pembayaran"], ["menu", "Per Menu"], ["brand", "Per Brand"], ["brandmenu", "Rincian Brand & Menu"], ["shift", "Shift & Tutup Laci"], ["kas", "Kas Laci"], ["titip", "Titip / Open Bill"]];
+  const TABS: [string, string][] = [["grafik", "Grafik & Analisa"], ["rekap", "Rekap"], ["rincian", "Rincian Penjualan"], ["bayar", "Pembayaran"], ["menu", "Per Menu"], ["brand", "Per Brand"], ["brandmenu", "Rincian Brand & Menu"], ["varian", "Varian & Add-on"], ["varianmenu", "Add-on per Menu"], ["shift", "Shift & Tutup Laci"], ["kas", "Kas Laci"], ["titip", "Titip / Open Bill"]];
 
   return (
     <div className="space-y-4">
