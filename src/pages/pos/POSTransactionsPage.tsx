@@ -218,7 +218,7 @@ function TxDetail({ tx, branchId, branchName, onClose, onVoided, onReorder }: {
     loadPrintSettings(branchId).then(setSettings);
   }, [tx.id, branchId]);
 
-  const printItems: PrintItem[] = items.filter((i) => Number(i.qty) > 0).map((i) => ({ product_id: i.product_id, product_name: i.product_name + (i.size ? ` (${i.size})` : ''), category: i.category, qty: Number(i.qty), price: Number(i.price), subtotal: Number(i.subtotal_item), notes: i.notes || undefined }));
+  const printItems: PrintItem[] = items.filter((i) => Number(i.qty) > 0).map((i) => ({ product_id: i.product_id, is_custom: !i.product_id, product_name: i.product_name + (i.size ? ` (${i.size})` : ''), category: i.category, qty: Number(i.qty), price: Number(i.price), subtotal: Number(i.subtotal_item), notes: i.notes || undefined }));
   const receipt: ReceiptPrint = {
     transaction_number: tx.transaction_number, branch_name: branchName, kasir_name: tx.cashier_name || '-', created_at: tx.created_at,
     order_type: tx.order_type, table_number: tx.table_number, customer_name: tx.customer_name, items: printItems, queue_number: tx.queue_number ?? null,

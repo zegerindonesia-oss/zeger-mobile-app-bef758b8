@@ -108,6 +108,8 @@ export const savePrintSettings = async (branchId: string, settings: PrintSetting
 
 // ---------- Routing ----------
 export interface PrintItem {
+  /** Open/custom item typed at the cashier: bypasses category/brand routing. */
+  is_custom?: boolean;
   product_id?: string | null;
   product_name: string;
   category?: string | null;
@@ -139,6 +141,8 @@ export const routeItems = (printer: PrinterConfig, items: PrintItem[]) => {
   const noFilter = printer.categories.length === 0 && printer.productIds.length === 0 && brands.length === 0;
   if (noFilter) return items;
   return items.filter((i) => {
+    // Custom/open items have no product, category or brand: always print them so they are never lost.
+    if (i.is_custom) return true;
     const brand = i.brand ?? (i.product_id ? productBrands.get(i.product_id) : undefined);
     return (i.product_id && printer.productIds.includes(i.product_id)) ||
       (i.category && printer.categories.includes(i.category)) ||

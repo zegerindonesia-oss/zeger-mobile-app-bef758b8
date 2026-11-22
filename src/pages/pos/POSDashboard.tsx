@@ -76,7 +76,7 @@ const POSDashboard = () => {
           <ShoppingCart className="h-4 w-4" /> <span className="hidden sm:inline">Mulai Transaksi</span>
         </button>
       </header>
-      <POSSalesAnalytics txs={tx} items={items} brandOf={brandOf} from={from} to={to} />
+      <POSSalesAnalytics txs={tx} items={items} brandOf={brandOf} from={from} to={to} onOpen={(tab) => navigate(`/pos/reports?tab=${tab}`)} />
     </div>
   );
 };

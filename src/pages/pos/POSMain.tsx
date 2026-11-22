@@ -351,6 +351,7 @@ const POSMain = () => {
         table_number: tableNumber || null,
         customer_name: customerName || null,
         items: cart.items.map((i) => ({
+          product_id: i.is_custom ? null : i.product_id, category: i.category, is_custom: !!i.is_custom,
           product_name: i.product_name,
           qty: i.qty,
           price: i.price,
@@ -372,7 +373,7 @@ const POSMain = () => {
       receiptPhoneRef.current = member?.phone || '';
       setReceipt(receiptData);
       const printItems = cart.items.map((i) => ({
-        product_id: i.is_custom ? null : i.product_id, product_name: i.product_name, category: i.category,
+        product_id: i.is_custom ? null : i.product_id, product_name: i.product_name, category: i.category, is_custom: !!i.is_custom,
         qty: i.qty, price: i.price, subtotal: i.price * i.qty - i.discount_item * i.qty, notes: lineNotes(i),
       }));
       safePrint(async () => {
@@ -504,7 +505,7 @@ const POSMain = () => {
     safePrint(() => printKitchen(printSettings, {
       ref: `MEJA ${tableNo}`, order_type: 'dine_in', table_number: tableNo, customer_name: customerName || null,
       created_at: new Date().toISOString(), addition: sentQty.current && Object.keys(sentQty.current).length > 0,
-      items: lines.map(({ i, add }) => ({ product_id: i.is_custom ? null : i.product_id, product_name: i.product_name, category: i.category, qty: add, notes: lineNotes(i) })),
+      items: lines.map(({ i, add }) => ({ is_custom: !!i.is_custom, product_id: i.is_custom ? null : i.product_id, product_name: i.product_name, category: i.category, qty: add, notes: lineNotes(i) })),
     }));
   };
 
@@ -556,7 +557,7 @@ const POSMain = () => {
     safePrint(() => printKitchen(printSettings, {
       ref: `BILL ${label}`, order_type: orderType, table_number: null, customer_name: label,
       created_at: new Date().toISOString(), addition: Object.keys(sentQty.current).length > 0,
-      items: lines.map(({ i, add }) => ({ product_id: i.is_custom ? null : i.product_id, product_name: i.product_name, category: i.category, qty: add, notes: lineNotes(i) })),
+      items: lines.map(({ i, add }) => ({ is_custom: !!i.is_custom, product_id: i.is_custom ? null : i.product_id, product_name: i.product_name, category: i.category, qty: add, notes: lineNotes(i) })),
     }));
     void refId;
   };
@@ -864,12 +865,12 @@ const POSMain = () => {
         onPrintStickers={() => receipt && safePrint(() => printStickersOnly(printSettings, {
           ref: receipt.transaction_number, order_type: receipt.order_type, table_number: receipt.table_number || null,
           customer_name: receipt.customer_name || null, created_at: receipt.created_at, queue_number: receipt.queue_number ?? null,
-          items: receipt.items.map((i) => ({ product_name: i.product_name, qty: i.qty, notes: i.notes })),
+          items: receipt.items.map((i) => ({ product_id: i.product_id, category: i.category, is_custom: i.is_custom, product_name: i.product_name, qty: i.qty, notes: i.notes })),
         }))}
         onPrintKitchen={() => receipt && safePrint(() => printKitchen(printSettings, {
           ref: receipt.transaction_number, order_type: receipt.order_type, table_number: receipt.table_number || null,
           customer_name: receipt.customer_name || null, created_at: receipt.created_at, queue_number: receipt.queue_number ?? null,
-          items: receipt.items.map((i) => ({ product_name: i.product_name, qty: i.qty, notes: i.notes })) as any,
+          items: receipt.items.map((i) => ({ product_id: i.product_id, category: i.category, is_custom: i.is_custom, product_name: i.product_name, qty: i.qty, notes: i.notes })) as any,
         }, false))}
         onVoid={() => { setReceipt(null); navigate('/pos/transactions'); }} />
       <POSPrinterSettings open={printerOpen} onOpenChange={setPrinterOpen} branchId={userProfile?.branch_id || null}

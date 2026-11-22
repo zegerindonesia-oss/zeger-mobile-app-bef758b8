@@ -18,7 +18,7 @@ export interface ReceiptData {
   order_type: string;
   table_number?: string | null;
   customer_name?: string | null;
-  items: { product_name: string; qty: number; price: number; subtotal: number; notes?: string }[];
+  items: { product_name: string; qty: number; price: number; subtotal: number; notes?: string; product_id?: string | null; category?: string | null; is_custom?: boolean }[];
   subtotal: number;
   discount: number;
   service_charge: number;

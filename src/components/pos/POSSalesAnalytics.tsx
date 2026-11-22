@@ -16,7 +16,7 @@ type Row = { name: string; value: number; count: number };
 const toRows = (m: Record<string, { v: number; n: number }>): Row[] => Object.entries(m).map(([name, x]) => ({ name, value: x.v, count: x.n })).sort((a, b) => b.value - a.value);
 
 /** Shared sales analytics (cards, daily trend, brand/payment/mode pies, top 5, peak hours) for POS and Back Office. */
-export function POSSalesAnalytics({ txs, items, brandOf, from, to, categoryOf }: { txs: AnalyticsTx[]; items: AnalyticsItem[]; brandOf: Map<string, string>; from: string; to: string; categoryOf?: Map<string, string> }) {
+export function POSSalesAnalytics({ txs, items, brandOf, from, to, categoryOf, onOpen }: { txs: AnalyticsTx[]; items: AnalyticsItem[]; brandOf: Map<string, string>; from: string; to: string; categoryOf?: Map<string, string>; onOpen?: (tab: string) => void }) {
   const sales = txs.reduce((s, t) => s + Number(t.total || 0), 0);
   const qty = items.reduce((s, i) => s + Number(i.qty || 0), 0);
 
@@ -50,10 +50,10 @@ export function POSSalesAnalytics({ txs, items, brandOf, from, to, categoryOf }:
     { label: 'Item Terjual', value: String(qty), icon: Package },
   ];
 
-  const PieBlock = ({ title, rows, unit }: { title: string; rows: Row[]; unit: string }) => {
+  const PieBlock = ({ title, rows, unit, tab }: { title: string; rows: Row[]; unit: string; tab?: string }) => {
     const tot = rows.reduce((s, r) => s + r.value, 0) || 1;
     return (
-      <section className="pos-panel rounded-2xl p-4">
+      <section onClick={() => tab && onOpen?.(tab)} className={`pos-panel rounded-2xl p-4 ${tab && onOpen ? 'cursor-pointer hover:ring-2 hover:ring-primary/40' : ''}`}>
         <h2 className="font-bold mb-2">{title}</h2>
         {rows.length ? <>
           <div className="h-44"><ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={rows} dataKey="value" nameKey="name" innerRadius={45} outerRadius={75} paddingAngle={2}>{rows.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}</Pie><Tooltip formatter={(v: number) => rp(v)} /></PieChart></ResponsiveContainer></div>
@@ -68,14 +68,14 @@ export function POSSalesAnalytics({ txs, items, brandOf, from, to, categoryOf }:
     <div className="space-y-3">
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
         {cards.map((c) => (
-          <div key={c.label} className="glass-raised rounded-2xl px-4 py-4 flex items-center gap-3">
+          <div key={c.label} onClick={() => onOpen?.(c.label === 'Item Terjual' ? 'menu' : c.label === 'Jumlah Transaksi' ? 'rincian' : 'rekap')} className={`glass-raised rounded-2xl px-4 py-4 flex items-center gap-3 ${onOpen ? 'cursor-pointer hover:ring-2 hover:ring-primary/40' : ''}`}>
             <div className="h-11 w-11 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0"><c.icon className="h-5 w-5" /></div>
             <div className="min-w-0"><div className="text-xs text-muted-foreground">{c.label}</div><div className="text-lg md:text-2xl font-bold truncate tabular-nums">{c.value}</div></div>
           </div>
         ))}
       </div>
 
-      <section className="pos-panel rounded-2xl p-4">
+      <section onClick={() => onOpen?.('rincian')} className={`pos-panel rounded-2xl p-4 ${onOpen ? 'cursor-pointer hover:ring-2 hover:ring-primary/40' : ''}`}>
         <h2 className="font-bold mb-3">Grafik Penjualan per Hari</h2>
         <div className="h-64"><ResponsiveContainer width="100%" height="100%">
           <AreaChart data={daily}>
@@ -89,13 +89,13 @@ export function POSSalesAnalytics({ txs, items, brandOf, from, to, categoryOf }:
       </section>
 
       <div className="grid lg:grid-cols-3 gap-3">
-        <PieBlock title="Penjualan per Brand" rows={brands} unit="Qty" />
-        <PieBlock title="Metode Pembayaran" rows={pays} unit="Trx" />
-        {categoryOf ? <PieBlock title="Penjualan per Kategori" rows={cats} unit="Qty" /> : <PieBlock title="Mode Transaksi" rows={modes} unit="Trx" />}
+        <PieBlock title="Penjualan per Brand" rows={brands} unit="Qty" tab="brand" />
+        <PieBlock title="Metode Pembayaran" rows={pays} unit="Trx" tab="bayar" />
+        {categoryOf ? <PieBlock title="Penjualan per Kategori" rows={cats} unit="Qty" tab="menu" /> : <PieBlock title="Mode Transaksi" rows={modes} unit="Trx" tab="rekap" />}
       </div>
 
       <div className="grid lg:grid-cols-[1fr_1.4fr] gap-3">
-        <section className="pos-panel rounded-2xl p-4">
+        <section onClick={() => onOpen?.('menu')} className={`pos-panel rounded-2xl p-4 ${onOpen ? 'cursor-pointer hover:ring-2 hover:ring-primary/40' : ''}`}>
           <h2 className="font-bold mb-3 flex items-center gap-2"><Trophy className="h-4 w-4 text-primary" /> 5 Menu Terlaris</h2>
           {top.length ? <div className="space-y-2.5">{top.map((t, i) => (
             <div key={t.name}>

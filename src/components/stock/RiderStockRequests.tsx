@@ -234,6 +234,8 @@ export function RiderStockRequestForm() {
 }
 
 /** Branch Hub / Central Kitchen: antrean order rider — 1 tabel per rider, kolom Sisa | Order 1..n | Total */
+const ymdJkt = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" });
+
 export function HubRiderRequestQueue({ branchId }: { branchId?: string }) {
   const { userProfile } = useAuth() as any;
   const hub = branchId || userProfile?.branch_id;
@@ -277,39 +279,15 @@ export function HubRiderRequestQueue({ branchId }: { branchId?: string }) {
   const [leftover, setLeftover] = useState<Record<string, Record<string, { qty: number; name: string; product: any }>>>({});
   const loadLeftover = async (riderId: string, _before: string) => {
     // Read complete days, not a row-limited set of shifts that can split one day.
-    const { data: recent, error: recentError } = await db.from("shift_management")
-      .select("shift_date").eq("rider_id", riderId)
-      .order("shift_date", { ascending: false }).limit(10);
-    if (recentError) return toast.error(recentError.message);
-    if (!recent?.length) {
-      setLeftover((s) => ({ ...s, [riderId]: {} }));
-      return toast.info("Rider belum punya shift");
-    }
-    const days = Array.from(new Set(recent.map((s: any) => s.shift_date))) as string[];
+    // Server RPC so POS cashiers (not only Back Office) can read the rider's previous shift.
+    const src = async (day: string) => { const { data, error } = await db.rpc("rider_leftover_source", { _rider: riderId, _day: day }); if (error) throw error; return data || {}; };
+    let days: string[] = [];
+    try { days = ((await src(ymdJkt(new Date()))).days || []) as string[]; } catch (e: any) { return toast.error(e.message || "Sisa stok gagal dimuat"); }
+    if (!days.length) { setLeftover((s) => ({ ...s, [riderId]: {} })); return toast.info("Rider belum punya shift"); }
     for (const day of days) {
-      const readPages = async (query: () => any) => {
-        const rows: any[] = [];
-        for (let offset = 0; ; offset += 500) {
-          const { data, error } = await query().range(offset, offset + 499);
-          if (error) throw error;
-          rows.push(...(data || []));
-          if (!data || data.length < 500) return rows;
-        }
-      };
       try {
-        const [shifts, movements, waste] = await Promise.all([
-          readPages(() => db.from("shift_management")
-            .select("id, rider_id, shift_date, shift_number, shift_start_time, shift_end_time")
-            .eq("rider_id", riderId).eq("shift_date", day).order("id")),
-          readPages(() => db.from("stock_movements")
-            .select("product_id, quantity, notes, created_at, products(name, cost_price, price, ck_price, short_name, shelf_life_days)")
-            .eq("rider_id", riderId).in("movement_type", ["return", "out"])
-            .gte("created_at", `${day}T00:00:00+07:00`).lte("created_at", `${day}T23:59:59.999999+07:00`).order("id")),
-          readPages(() => db.from("product_waste").select("product_id, quantity, created_at")
-            .eq("rider_id", riderId)
-            .gte("created_at", `${day}T00:00:00+07:00`).lte("created_at", `${day}T23:59:59.999999+07:00`).order("id")),
-        ]);
-        const result = latestShiftLeftover(shifts, movements, waste);
+        const d = await src(day);
+        const result = latestShiftLeftover(d.shifts || [], d.movements || [], d.waste || []);
         if (!result) continue;
         setLeftover((s) => ({ ...s, [riderId]: result.items }));
         return Object.keys(result.items).length

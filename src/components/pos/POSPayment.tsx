@@ -23,6 +23,18 @@ interface Props {
   }) => Promise<void>;
 }
 
+/** Nearest realistic Indonesian cash amounts above the bill (up to 5), e.g. 73rb → 75rb, 80rb, 100rb… */
+export const suggestCash = (total: number, max = 5) => {
+  const steps = total < 20000 ? [2000, 5000, 10000, 20000, 50000] : [5000, 10000, 20000, 50000, 100000];
+  const out = new Set<number>();
+  for (const st of steps) { const v = Math.ceil(total / st) * st; if (v > total) out.add(v); }
+  for (const v of [50000, 100000, 150000, 200000, 500000, 1000000]) if (v > total) out.add(v);
+  return [...out].sort((a, b) => a - b).slice(0, max);
+};
+
+const fmtDots = (n: number) => (n ? `Rp ${Math.round(n).toLocaleString('id-ID')}` : '');
+const parseRp = (v: string) => Number(v.replace(/\D/g, '')) || 0;
+
 const MethodGrid = ({ items, value, onChange }: { items: { value: string; label: string }[]; value: string; onChange: (v: string) => void }) => (
   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
     {items.map((m) => {
@@ -54,7 +66,7 @@ export const POSPayment = ({ open, total, methods, onClose, onConfirm, splitMode
   useEffect(() => { if (open) { setMethod1('cash'); setMixed(!!splitMode); setAmount1(total); setAmount2(0); } }, [open, total]);
   useEffect(() => { if (method1 === 'cash' && !mixed) setAmount1(total); }, [method1]);
 
-  const fmt = (n: number) => `Rp${Math.round(n).toLocaleString('id-ID')}`;
+  const fmt = (n: number) => `Rp ${Math.round(n).toLocaleString('id-ID')}`;
 
   const change = useMemo(() => {
     const paid = (amount1 || 0) + (mixed ? amount2 || 0 : 0);
@@ -84,7 +96,7 @@ export const POSPayment = ({ open, total, methods, onClose, onConfirm, splitMode
     }
   };
 
-  const quickAmounts = [50000, 100000, 200000, 500000];
+  const quickAmounts = suggestCash(total);
 
   return (
     <Dialog open={open} onOpenChange={onClose}>
@@ -93,9 +105,9 @@ export const POSPayment = ({ open, total, methods, onClose, onConfirm, splitMode
           <DialogTitle>Pembayaran</DialogTitle>
         </DialogHeader>
         <div className="space-y-3">
-          <div className="bg-muted p-3 rounded text-center">
-            <div className="text-xs text-muted-foreground">Total Tagihan</div>
-            <div className="text-3xl font-bold text-primary">{fmt(total)}</div>
+          <div className="bg-muted p-4 rounded-2xl text-center">
+            <div className="text-sm font-semibold text-muted-foreground">Total Belanja</div>
+            <div className="text-5xl md:text-6xl font-black tracking-tight text-primary tabular-nums">{fmt(total)}</div>
           </div>
 
           <div className="flex items-center justify-between">
@@ -109,21 +121,24 @@ export const POSPayment = ({ open, total, methods, onClose, onConfirm, splitMode
             {(mixed || method1 === 'cash') && (
               <>
                 <Input
-                  type="number"
+                  type="text"
                   inputMode="numeric"
-                  className="mt-2 h-12 text-lg font-bold border-2 border-primary focus-visible:ring-primary shadow-[0_4px_12px_-6px_hsl(var(--primary)/0.5)]"
-                  placeholder="Nominal"
-                  value={amount1 || ''}
-                  onChange={(e) => setAmount1(Number(e.target.value) || 0)}
+                  className="mt-2 h-16 text-3xl font-black tabular-nums border-2 border-primary focus-visible:ring-primary shadow-[0_4px_12px_-6px_hsl(var(--primary)/0.5)]"
+                  placeholder="Rp 0"
+                  value={fmtDots(amount1)}
+                  onChange={(e) => setAmount1(parseRp(e.target.value))}
                 />
                 {method1 === 'cash' && !mixed && (
-                  <div className="flex gap-1 mt-2 flex-wrap">
+                  <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 mt-3">
+                    <button type="button" onClick={() => setAmount1(total)}
+                      className="h-14 rounded-xl text-base font-black bg-primary text-primary-foreground shadow-lg shadow-primary/30 active:scale-[0.97] transition-all">UANG PAS</button>
                     {quickAmounts.map((a) => (
-                      <Button key={a} size="sm" variant="outline" onClick={() => setAmount1(a)}>
+                      <button key={a} type="button" onClick={() => setAmount1(a)}
+                        className={cn('h-14 rounded-xl text-base font-black tabular-nums shadow-lg shadow-primary/30 active:scale-[0.97] transition-all',
+                          amount1 === a ? 'bg-primary/80 text-primary-foreground ring-2 ring-primary ring-offset-2' : 'bg-primary text-primary-foreground')}>
                         {fmt(a)}
-                      </Button>
+                      </button>
                     ))}
-                    <Button size="sm" variant="outline" onClick={() => setAmount1(total)}>UANG PAS</Button>
                   </div>
                 )}
               </>
@@ -135,20 +150,20 @@ export const POSPayment = ({ open, total, methods, onClose, onConfirm, splitMode
               <Label className="text-xs">Metode 2</Label>
               <MethodGrid items={METHODS.filter((m) => m.value !== method1)} value={method2} onChange={setMethod2} />
               <Input
-                type="number"
+                type="text"
                 inputMode="numeric"
-                className="mt-2 h-12 text-lg font-bold border-2 border-primary focus-visible:ring-primary"
-                placeholder="Nominal"
-                value={amount2 || ''}
-                onChange={(e) => setAmount2(Number(e.target.value) || 0)}
+                className="mt-2 h-16 text-3xl font-black tabular-nums border-2 border-primary focus-visible:ring-primary"
+                placeholder="Rp 0"
+                value={fmtDots(amount2)}
+                onChange={(e) => setAmount2(parseRp(e.target.value))}
               />
             </div>
           )}
 
           {(method1 === 'cash' || mixed) && change > 0 && (
-            <div className="bg-primary/10 p-3 rounded flex justify-between items-center">
-              <span className="font-semibold">Kembalian</span>
-              <span className="text-2xl font-bold text-primary">{fmt(change)}</span>
+            <div className="bg-primary/10 p-4 rounded-2xl flex justify-between items-center">
+              <span className="text-lg font-bold">Uang Kembali</span>
+              <span className="text-5xl md:text-6xl font-black tracking-tight text-primary tabular-nums">{fmt(change)}</span>
             </div>
           )}
         </div>

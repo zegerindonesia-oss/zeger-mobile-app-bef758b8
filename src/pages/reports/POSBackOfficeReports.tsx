@@ -29,7 +29,7 @@ const pageAll = async (build: (a: number, b: number) => any) => {
   return out;
 };
 
-export default function POSBackOfficeReports() {
+export default function POSBackOfficeReports({ embedded = false }: { embedded?: boolean } = {}) {
   const { userProfile } = useAuth();
   const isHO = HO.includes(userProfile?.role || "");
   const today = ymd(new Date());
@@ -37,7 +37,7 @@ export default function POSBackOfficeReports() {
   const [to, setTo] = useState(today);
   const [branches, setBranches] = useState<{ id: string; name: string }[]>([]);
   const [branch, setBranch] = useState("all");
-  const [tab, setTab] = useState("grafik");
+  const [tab, setTab] = useState(() => new URLSearchParams(window.location.search).get("tab") || (embedded ? "rekap" : "grafik"));
   const [loading, setLoading] = useState(false);
   const [rawTxs, setTxs] = useState<any[]>([]);
   const [rawItems, setItems] = useState<any[]>([]);
@@ -197,10 +197,10 @@ export default function POSBackOfficeReports() {
 
   return (
     <div className="space-y-4">
-      <div>
+      {!embedded && <div>
         <h1 className="text-2xl font-bold">Laporan POS</h1>
         <p className="text-sm text-muted-foreground">Semua laporan kasir dari setiap cabang, bisa diunduh PDF & Excel.</p>
-      </div>
+      </div>}
       <div className="bo-card p-4 flex flex-wrap gap-2 items-center">
         <Select value={branch} onValueChange={setBranch} disabled={!isHO}>
           <SelectTrigger className="w-56"><SelectValue /></SelectTrigger>

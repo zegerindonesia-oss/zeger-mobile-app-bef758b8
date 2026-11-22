@@ -6277,6 +6277,10 @@ export type Database = {
             Args: { _items: Json; _order: string; _payment: string }
             Returns: string
           }
+      rider_leftover_source: {
+        Args: { _day: string; _rider: string }
+        Returns: Json
+      }
       set_cashier_pin: {
         Args: { _pin: string; _profile_id: string }
         Returns: boolean
