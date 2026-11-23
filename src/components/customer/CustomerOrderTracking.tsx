@@ -1,3 +1,4 @@
+import { useOrderReference } from '@/hooks/useOrderReference';
 import { useEffect, useState, useRef } from 'react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { ArrowLeft, Phone, MapPin, Clock, Navigation, Star, CheckCircle2, MessageCircle } from 'lucide-react';
@@ -37,6 +38,7 @@ export default function CustomerOrderTracking({
   onBack,
 }: CustomerOrderTrackingProps) {
   const { toast } = useToast();
+  const reference = useOrderReference(orderId);
   const [riderLocation, setRiderLocation] = useState<{ lat: number; lng: number } | null>(null);
   const [distance, setDistance] = useState<number | null>(null);
   const [eta, setEta] = useState<number | null>(null);
@@ -296,7 +298,7 @@ export default function CustomerOrderTracking({
       });
       return;
     }
-    const msg = `Halo Kak ${realRider.full_name}, saya customer Zeger order #${orderId.slice(0, 8).toUpperCase()}.\nLokasi saya: ${deliveryAddress}\nPeta: https://maps.google.com/?q=${customerLat},${customerLng}\nPatokan: `;
+    const msg = `Halo Kak ${realRider.full_name}, saya customer Zeger order ${reference || orderId}.\nLokasi saya: ${deliveryAddress}\nPeta: https://maps.google.com/?q=${customerLat},${customerLng}\nPatokan: `;
     window.open(`https://wa.me/${riderWa}?text=${encodeURIComponent(msg)}`, '_blank');
   };
 
@@ -424,7 +426,7 @@ export default function CustomerOrderTracking({
               {info.items.length > 3 && <p className="mt-1 text-xs text-muted-foreground">+{info.items.length - 3} menu lainnya</p>}
               <div className="mt-3 flex justify-between border-t border-[hsl(var(--cx-line))] pt-3 text-xs">
                 <span className="text-muted-foreground">Order ID</span>
-                <span className="font-bold">#{orderId.slice(0, 8).toUpperCase()}</span>
+                <span className="font-bold">{reference || '…'}</span>
               </div>
             </div>
           )}

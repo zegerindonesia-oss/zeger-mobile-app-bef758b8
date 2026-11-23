@@ -12,6 +12,7 @@ import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 import { MobileSuccessModal } from "./MobileSuccessModal";
 import { MobileCustomerQuickAdd } from "./MobileCustomerQuickAdd";
+import { MemberSearch } from "@/components/loyalty/MemberSearch";
 import { MemberScanDialog, awardLoyaltyPoints, type LoyaltyMember } from "@/components/loyalty/MemberScanDialog";
 import { LoyaltyRedeemDialog, type AppliedRedemption } from "@/components/loyalty/LoyaltyRedeemDialog";
 import { PointsHistoryList } from "@/components/loyalty/PointsHistoryList";
@@ -668,6 +669,10 @@ const MobileSellerEnhanced = () => {
                 </div>
               </CardHeader>
               <CardContent>
+                <div className="mb-3 flex items-center gap-2">
+                  <MemberSearch onSelect={(m) => { setMember(m); setRedemption(null); }} />
+                  <Button variant="outline" size="icon" className="h-11 w-11 shrink-0 rounded-xl" aria-label="Scan QR member" onClick={() => setMemberScanOpen(true)}><QrCode className="h-5 w-5" /></Button>
+                </div>
                 <Select value={selectedCustomer} onValueChange={setSelectedCustomer}>
                   <SelectTrigger>
                     <SelectValue placeholder="Pilih pelanggan atau kosongkan" />
@@ -688,7 +693,7 @@ const MobileSellerEnhanced = () => {
                       <div>
                         <p className="text-sm font-semibold">{member.name || 'Member'}</p>
                         <p className="text-xs text-muted-foreground">
-                          {member.member_code} • {member.points ?? 0} poin
+                          {member.phone} • {member.member_code} • {member.points ?? 0} poin
                         </p>
                       </div>
                       <Button variant="ghost" size="sm" onClick={() => { setMember(null); setRedemption(null); }}>
@@ -716,7 +721,7 @@ const MobileSellerEnhanced = () => {
                     </div>
                   ) : (
                     <Button variant="outline" className="w-full" onClick={() => setMemberScanOpen(true)}>
-                      <QrCode className="mr-2 h-4 w-4" /> Scan QR Member
+                      <QrCode className="mr-2 h-4 w-4" /> Scan atau cari member
                     </Button>
                   )}
                 </div>

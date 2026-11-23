@@ -5625,6 +5625,10 @@ export type Database = {
             }
             Returns: string
           }
+      app_order_number: {
+        Args: { _created: string; _id: string; _type: string }
+        Returns: string
+      }
       approve_stock_adjustment: {
         Args: { approver_uuid: string; movement_uuid: string }
         Returns: boolean
@@ -6116,6 +6120,13 @@ export type Database = {
         }[]
       }
       member_portal_profile: { Args: { _slug: string }; Returns: Json }
+      order_transaction_references: {
+        Args: { _orders: string[] }
+        Returns: {
+          order_id: string
+          transaction_number: string
+        }[]
+      }
       plan_modules: { Args: { _plan: string }; Returns: string[] }
       populate_geometry_columns:
         | { Args: { tbl_oid: unknown; use_typmod?: boolean }; Returns: number }
@@ -6293,6 +6304,17 @@ export type Database = {
       rider_leftover_source: {
         Args: { _day: string; _rider: string }
         Returns: Json
+      }
+      search_members: {
+        Args: { _query: string }
+        Returns: {
+          email: string
+          id: string
+          member_code: string
+          name: string
+          phone: string
+          points: number
+        }[]
       }
       set_cashier_pin: {
         Args: { _pin: string; _profile_id: string }
@@ -6883,6 +6905,7 @@ export type Database = {
         Args: { geom: unknown; move: number; wrap: number }
         Returns: unknown
       }
+      staff_can_search_members: { Args: never; Returns: boolean }
       submit_customer_qris_proof: { Args: { _order: string }; Returns: boolean }
       submit_table_guest_order: {
         Args: {

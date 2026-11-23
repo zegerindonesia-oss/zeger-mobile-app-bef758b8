@@ -16,6 +16,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea';
 import { startOrderChime, stopOrderChime } from '@/lib/order-chime';
 import { X, Map as MapIcon, User } from 'lucide-react';
+import { useOrderReference } from '@/hooks/useOrderReference';
+import { appOrderNumber } from '@/lib/order-reference';
 
 interface OrderItem {
   id: string;
@@ -62,6 +64,7 @@ export function MobileIncomingOrder({
   onReject,
   riderLocation
 }: MobileIncomingOrderProps) {
+  const reference = useOrderReference(order?.id);
   const [countdown, setCountdown] = useState(60);
   const [showRejectModal, setShowRejectModal] = useState(false);
   const [rejectReason, setRejectReason] = useState('');
@@ -172,7 +175,7 @@ export function MobileIncomingOrder({
                 )}
               </div>
               <h2 className="mt-4 text-[26px] font-bold leading-tight tracking-tight">Ada pesanan masuk!</h2>
-              <p className="mt-1 text-sm opacity-90">{order.order_type === 'outlet_pickup' ? 'Ambil di outlet' : 'Zeger On The Wheels'} · #{order.id.slice(0, 8).toUpperCase()}</p>
+              <p className="mt-1 text-sm opacity-90">{order.order_type === 'outlet_pickup' ? 'Ambil di outlet' : 'Zeger On The Wheels'} · {reference || appOrderNumber(order)}</p>
             </div>
 
             <div className="-mt-4 flex-1 space-y-3 overflow-y-auto rounded-t-[28px] bg-background/90 px-5 pb-5 pt-5">

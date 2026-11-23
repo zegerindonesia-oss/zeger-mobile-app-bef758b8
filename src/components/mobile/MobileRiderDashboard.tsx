@@ -25,6 +25,8 @@ import { MobileIncomingOrder } from './MobileIncomingOrder';
 import { unlockAudio, playAlertBeep, ensureUnlockListeners } from '@/lib/audio';
 import { TargetProgressCard } from './TargetProgressCard';
 import { VESPA_SVG } from '@/components/customer/LiveRiderMap';
+import { appOrderNumber } from '@/lib/order-reference';
+import { useOrderReference } from '@/hooks/useOrderReference';
 
 interface DashboardStats {
   totalStock: number;
@@ -70,13 +72,17 @@ const MobileRiderDashboard = () => {
       .eq('rider_profile_id', prof.id).eq('order_type', 'on_the_wheels')
       .in('status', ['pending', 'accepted', 'in_progress', 'arrived']);
     const sorted = (data || []).sort((a: any, b: any) => new Date(a.scheduled_at || a.created_at).getTime() - new Date(b.scheduled_at || b.created_at).getTime());
-    setQueue(sorted);
     const { data: done } = await supabase.from('customer_orders')
       .select('*, customer_users!customer_orders_user_id_fkey(name, phone), customer_order_items(id, product_id, quantity, price, products(name, code))')
       .eq('rider_profile_id', prof.id).eq('order_type', 'on_the_wheels')
       .in('status', ['delivered', 'completed', 'cancelled', 'rejected'])
       .order('updated_at', { ascending: false }).limit(30);
-    setQueueHistory(done || []);
+    const all = [...sorted, ...(done || [])];
+    const { data: refs } = await supabase.rpc('order_transaction_references', { _orders: all.map(o => o.id) });
+    const numbers = new Map((refs || []).map(r => [r.order_id, r.transaction_number]));
+    const withReference = (o: any) => ({ ...o, _ref: numbers.get(o.id) || appOrderNumber(o) });
+    setQueue(sorted.map(withReference));
+    setQueueHistory((done || []).map(withReference));
   };
   const [queueHistory, setQueueHistory] = useState<any[]>([]);
   const [queueTab, setQueueTab] = useState<'active' | 'history'>('active');
@@ -84,6 +90,7 @@ const MobileRiderDashboard = () => {
     userProfile?.id ? { id: userProfile.id, full_name: (userProfile as any).full_name || "" } : null
   );
   const [currentOrder, setCurrentOrder] = useState<any>(null);
+  const currentReference = useOrderReference(currentOrder?.id);
   const [riderLocation, setRiderLocation] = useState<{ lat: number; lng: number } | null>(null);
   const [showSoundBanner, setShowSoundBanner] = useState(false);
   
@@ -1110,7 +1117,7 @@ const MobileRiderDashboard = () => {
                     <div key={o.id} className="rounded-3xl border border-border/60 bg-card p-4 shadow-sm">
                       <div className="flex items-start justify-between gap-2">
                         <div>
-                          <p className="text-[11px] font-semibold text-muted-foreground">Order #{o.id.slice(0, 8).toUpperCase()}</p>
+                          <p className="text-[11px] font-semibold text-muted-foreground">Order {o._ref || appOrderNumber(o)}</p>
                           <p className="text-base font-extrabold leading-tight">{o.customer_users?.name || 'Customer'}</p>
                           <p className="text-xs text-muted-foreground">{tgl} · {jam}{o.scheduled_at ? ' · Terjadwal' : ''}</p>
                         </div>
@@ -1461,7 +1468,7 @@ const MobileRiderDashboard = () => {
       {currentOrder && !showOrderDialog && (
         <div className="fixed bottom-3 left-3 right-3 z-50 space-y-3 rounded-[28px] border border-border/60 bg-background/85 p-4 shadow-[0_20px_50px_-15px_hsl(var(--foreground)/0.45)] backdrop-blur-2xl">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-muted-foreground">Order #{currentOrder.id.slice(0, 8).toUpperCase()} · {currentOrder.customer_users?.name || 'Customer'}</span>
+            <span className="text-xs font-semibold text-muted-foreground">Order {currentReference || appOrderNumber(currentOrder)} · {currentOrder.customer_users?.name || 'Customer'}</span>
             <button type="button" className="text-xs font-bold text-primary" onClick={() => setCurrentOrder(null)}>Tutup</button>
           </div>
           

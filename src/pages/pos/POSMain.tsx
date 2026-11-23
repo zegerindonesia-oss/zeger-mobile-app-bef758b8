@@ -14,6 +14,7 @@ import { POSSidebar } from '@/components/pos/POSSidebar';
 import { Save } from 'lucide-react';
 import { Menu, Wifi, WifiOff, Monitor, Armchair, ShoppingCart, LayoutGrid, QrCode, UserRound, Phone, BarChart3, Tag } from 'lucide-react';
 import { CustomLabelButton } from '@/components/stock/CupStickerPrint';
+import { MemberSearch } from '@/components/loyalty/MemberSearch';
 import { POSQuickMember } from '@/components/pos/POSQuickMember';
 import { POSReportsDialog } from '@/components/pos/POSReportsDialog';
 import { POSPinLock } from '@/components/pos/POSPinLock';
@@ -716,11 +717,9 @@ const POSMain = () => {
                     <LayoutGrid className="h-4 w-4 text-primary" />
                     <span className="truncate max-w-[9rem]">{modeLabel(orderType)}{orderType === 'dine_in' ? ` · ${pax} pax` : ''}{modeRule && modeRule.model !== 'none' ? ` · ${ruleSummary(modeRule)}` : ''}</span>
                   </button>
-                  <div className="relative flex-1 min-w-0">
-                    <UserRound className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                    <input value={customerName} onChange={(e) => setCustomerName(e.target.value)} placeholder="Pesanan atas nama… (tampil di struk, TV & dapur)"
-                      className="w-full h-11 pl-9 pr-3 rounded-xl border border-border/70 bg-background/80 text-sm outline-none focus:ring-2 focus:ring-ring" />
-                  </div>
+                  <MemberSearch value={customerName} onChange={(name) => { setCustomerName(name); if (member && name !== member.name) { setMember(null); setRedemption(null); } }}
+                    placeholder="Nama pesanan / cari member…"
+                    onSelect={(m) => { setMember(m); setCustomerName(m.name || ''); setRedemption(null); }} />
                   <button onClick={() => setQuickMemberOpen(true)} title="Nomor HP Member"
                     className={`h-11 px-3 shrink-0 rounded-xl flex items-center gap-1.5 text-sm font-semibold ${member ? 'bg-primary text-primary-foreground' : 'pos-raised-control text-primary'}`}>
                     <Phone className="h-4 w-4" /> <span className="hidden sm:inline truncate max-w-[7rem]">{member ? (member.name || member.phone) : 'No. HP'}</span>

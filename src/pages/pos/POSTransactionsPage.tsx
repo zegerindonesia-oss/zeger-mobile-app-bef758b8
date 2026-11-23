@@ -1,3 +1,4 @@
+import { appOrderNumber } from '@/lib/order-reference';
 import { renderWaReceipt } from '@/lib/wa-receipt';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -99,7 +100,7 @@ function TxHistory({ branchId, branchName }: { branchId: string | null; branchNa
         const pending = ((app || []) as any[]).filter((o) => o.status !== 'pending_payment' && o.status !== 'cancelled'
           && !rows.some((r) => r.external_order_id === `APP-${o.id}`));
         rows = pending.map((o) => ({
-          id: `app-${o.id}`, _app: true, _items: o.items, transaction_number: `APP-${o.id.slice(0, 8).toUpperCase()}`,
+          id: `app-${o.id}`, _app: true, _items: o.items, transaction_number: appOrderNumber(o),
           created_at: o.created_at, order_type: 'zeger_app', customer_name: o.customer_name, cashier_name: 'Zeger App',
           total: Number(o.total_price || 0), status: 'paid', payment_method_1: o.payment_method === 'doku' ? 'qris' : o.payment_method,
         })).concat(rows).sort((x, y) => String(y.created_at).localeCompare(String(x.created_at)));

@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { Camera, Search, Loader2 } from 'lucide-react';
+import { MemberSearch } from './MemberSearch';
 import { Badge } from '@/components/ui/badge';
 import { PointsHistoryList } from './PointsHistoryList';
 import {
@@ -41,6 +42,7 @@ export function MemberScanDialog({ open, onOpenChange, onSelect, amount = 0 }: P
   const [found, setFound] = useState<LoyaltyMember | null>(null);
   const [settings, setSettings] = useState<LoyaltyEarnSettings>(DEFAULT_EARN_SETTINGS);
   const scannerRef = useRef<any>(null);
+  const lookupBusy = useRef(false);
 
   const stopScanner = async () => {
     try {
@@ -67,9 +69,10 @@ export function MemberScanDialog({ open, onOpenChange, onSelect, amount = 0 }: P
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  const lookup = async (value: string) => {
+  const lookup = async (value: string, scanned = false) => {
     let trimmed = value.trim();
-    if (!trimmed) return;
+    if (!trimmed || lookupBusy.current) return;
+    lookupBusy.current = true;
     setLoading(true);
     try {
       // A scanned reward voucher (RDM…) resolves to its owner so the cashier sees all benefits.
@@ -87,11 +90,15 @@ export function MemberScanDialog({ open, onOpenChange, onSelect, amount = 0 }: P
         return;
       }
       await stopScanner();
-      setFound(member as LoyaltyMember);
+      if (scanned && (amount <= 0 || amount >= settings.min_transaction)) {
+        onSelect(member as LoyaltyMember);
+        onOpenChange(false);
+      } else setFound(member as LoyaltyMember);
       setCode('');
     } catch (e: any) {
       toast.error('Gagal mencari member: ' + e.message);
     } finally {
+      lookupBusy.current = false;
       setLoading(false);
     }
   };
@@ -108,7 +115,7 @@ export function MemberScanDialog({ open, onOpenChange, onSelect, amount = 0 }: P
         { facingMode: 'environment' },
         { fps: 10, qrbox: { width: 220, height: 220 } },
         (decoded: string) => {
-          lookup(decoded);
+          void lookup(decoded, true);
         },
         () => {}
       );
@@ -137,7 +144,7 @@ export function MemberScanDialog({ open, onOpenChange, onSelect, amount = 0 }: P
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-sm max-h-[85vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Scan Member</DialogTitle>
+          <DialogTitle>Scan atau Cari Member</DialogTitle>
         </DialogHeader>
         {found ? (
           <div className="space-y-4">
@@ -186,6 +193,7 @@ export function MemberScanDialog({ open, onOpenChange, onSelect, amount = 0 }: P
             </Button>
           )}
 
+          <MemberSearch onSelect={(member) => { void stopScanner(); setFound(member); }} />
           <div className="flex gap-2">
             <Input
               placeholder="Kode member / no. HP"

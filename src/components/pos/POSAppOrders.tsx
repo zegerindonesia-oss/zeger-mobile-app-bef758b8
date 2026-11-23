@@ -12,9 +12,11 @@ import { unseenPendingOrders } from '@/lib/pos-app-order-alerts';
 import { PaymentProof } from '@/components/customer/PaymentProof';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { canAdvanceAppOrder } from '@/lib/customer-order-flow';
+import { appOrderNumber } from '@/lib/order-reference';
 
 /** Zeger App pick-up/delivery orders for this branch: alarm on new paid order, accept → stickers, ready → customer notified. */
 interface AppOrder {
+  _ref?: string;
   id: string; status: string; order_type: string; total_price: number; payment_method: string;
   created_at: string; customer_name: string | null; customer_phone: string | null;
   items: { product_id: string; name: string; category: string | null; qty: number; price: number; options: any }[];
@@ -63,6 +65,12 @@ export const POSAppOrders = ({ branchId, printSettings }: { branchId: string | n
     if (error) { setLoadError(error.message); return; }
     setLoadError(null);
     const list = (data || []) as unknown as AppOrder[];
+    if (list.length) {
+      const { data: refs } = await supabase.rpc('order_transaction_references', { _orders: list.map(o => o.id) });
+      if (version !== requestVersion.current) return;
+      const numbers = new Map((refs || []).map(r => [r.order_id, r.transaction_number]));
+      list.forEach(o => { o._ref = numbers.get(o.id) || appOrderNumber(o); });
+    }
     const fresh = unseenPendingOrders(list, seen.current);
     list.forEach((o) => seen.current.add(o.id));
     if (fresh.length) {
@@ -91,7 +99,7 @@ export const POSAppOrders = ({ branchId, printSettings }: { branchId: string | n
   }, [waiting]);
 
   const printFor = async (o: AppOrder) => printStickersOnly(branchId ? printSettings : await loadPrintSettings(effectiveBranch), {
-    ref: `APP-${o.id.slice(0, 8).toUpperCase()}`, order_type: 'zeger_app', created_at: o.created_at,
+    ref: o._ref || appOrderNumber(o), order_type: 'zeger_app', created_at: o.created_at,
     customer_name: o.customer_name,
     items: o.items.map((i) => ({ product_name: i.name, qty: i.qty, category: i.category, notes: describeCustomizations(i.options) } as any)),
   }).catch((e) => { console.error(e); toast.error('Stiker gagal dicetak, cek printer'); });
@@ -105,7 +113,7 @@ export const POSAppOrders = ({ branchId, printSettings }: { branchId: string | n
     if (changed && status === 'preparing') {
       const settings = branchId ? printSettings : await loadPrintSettings(effectiveBranch);
       await printStickersOnly(settings, {
-        ref: `APP-${o.id.slice(0, 8).toUpperCase()}`, order_type: 'zeger_app', created_at: o.created_at,
+        ref: o._ref || appOrderNumber(o), order_type: 'zeger_app', created_at: o.created_at,
         customer_name: o.customer_name,
         items: o.items.map(i => ({ product_name: i.name, qty: i.qty, category: i.category, notes: describeCustomizations(i.options) })),
       }).catch(() => toast.error('Pesanan diterima, tetapi stiker gagal dicetak. Gunakan cetak ulang.'));
@@ -139,7 +147,7 @@ export const POSAppOrders = ({ branchId, printSettings }: { branchId: string | n
                 return (
                   <tr key={o.id} className={`border-t align-top ${o.status === 'pending' ? 'bg-destructive/5' : ''}`}>
                     <td className="p-2 whitespace-nowrap">{new Date(o.created_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}</td>
-                    <td className="p-2"><div className="font-semibold">{o.customer_name || 'Pelanggan'}</div><div className="font-mono text-xs text-muted-foreground">#{o.id.slice(0, 8).toUpperCase()}</div></td>
+                    <td className="p-2"><div className="font-semibold">{o.customer_name || 'Pelanggan'}</div><div className="font-mono text-xs text-muted-foreground">{o._ref || appOrderNumber(o)}</div></td>
                     <td className="p-2">{o.order_type === 'outlet_delivery' ? 'Delivery' : 'Pick Up'}</td>
                     <td className="p-2"><ul className="space-y-0.5">{o.items.map((i, k) => <li key={k}><b>{i.qty}×</b> {i.name}{describeCustomizations(i.options) && <div className="text-xs text-muted-foreground">{describeCustomizations(i.options)}</div>}</li>)}</ul></td>
                     <td className="p-2 text-right font-bold whitespace-nowrap">{rp(o.total_price)}</td>

@@ -1,3 +1,4 @@
+import { useOrderReference } from '@/hooks/useOrderReference';
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -85,6 +86,7 @@ const toneDot: Record<Tone, string> = {
 
 export const OrderDetail = ({ orderId, userRole, onBack }: OrderDetailProps) => {
   const navigate = useNavigate();
+  const reference = useOrderReference(orderId);
   const [order, setOrder] = useState<OrderData | null>(null);
   const [statusHistory, setStatusHistory] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -242,7 +244,7 @@ export const OrderDetail = ({ orderId, userRole, onBack }: OrderDetailProps) => 
         </button>
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-base font-extrabold">Detail Pesanan</h1>
-          <p className="cx-num truncate text-[11px] text-muted-foreground">#{order.id.slice(0, 8).toUpperCase()}</p>
+          <p className="cx-num truncate text-[11px] text-muted-foreground">{reference || '…'}</p>
         </div>
         <span className={cn('inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-bold', toneClass[statusInfo.tone])}>
           <StatusIcon className="h-3.5 w-3.5" /> {statusInfo.label}

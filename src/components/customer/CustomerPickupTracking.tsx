@@ -1,3 +1,4 @@
+import { useOrderReference } from '@/hooks/useOrderReference';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Check, ChefHat, Clock, Loader2, PackageCheck, RefreshCw, Store } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -15,6 +16,7 @@ interface PickupOrder {
 }
 
 export default function CustomerPickupTracking({ orderId, onBack }: { orderId: string; onBack: () => void }) {
+  const reference = useOrderReference(orderId);
   const [order, setOrder] = useState<PickupOrder | null>(null);
   const [error, setError] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -67,7 +69,7 @@ export default function CustomerPickupTracking({ orderId, onBack }: { orderId: s
       <section className="space-y-3 text-center" aria-live="polite">
         <img src={cxArt.bag} alt="" className="mx-auto h-28 w-28 object-contain" />
         <p className="text-xs font-semibold text-muted-foreground">NOMOR PESANAN</p>
-        <p className="cx-num break-all text-3xl font-extrabold text-primary">#{order.id.slice(0,8).toUpperCase()}</p>
+        <p className="cx-num break-all text-2xl font-extrabold text-primary">{reference || '…'}</p>
         <h2 className="text-xl font-bold">{stopped ? 'Pesanan dibatalkan' : current.title}</h2>
         <p className="text-sm text-muted-foreground">{stopped ? 'Hubungi outlet untuk bantuan pembayaran.' : current.detail}</p>
       </section>

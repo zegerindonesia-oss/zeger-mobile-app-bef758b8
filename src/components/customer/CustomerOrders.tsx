@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import {
@@ -14,6 +14,7 @@ import CustomerOrderTracking from './CustomerOrderTracking';
 import { PaymentProof } from './PaymentProof';
 import CustomerPickupTracking from './CustomerPickupTracking';
 import { Button } from '@/components/ui/button';
+import { appOrderNumber, preserveUnchangedOrders } from '@/lib/order-reference';
 
 export interface ReorderItem {
   product_id: string;
@@ -37,6 +38,7 @@ interface OrderItem {
 
 interface Order {
   id: string;
+  _ref?: string;
   status: string;
   total_price: number;
   payment_method: string;
@@ -108,8 +110,69 @@ export function CustomerOrders({ customerUser, onReorder }: CustomerOrdersProps)
   const [searchParams, setSearchParams] = useSearchParams();
   const { toast } = useToast();
 
+  const owner = useRef(customerUser?.id);
+  owner.current = customerUser?.id;
+  const fetchOrders = useCallback(async () => {
+    const ownerId = customerUser?.id;
+    if (!ownerId) return;
+    try {
+      let data: any[] = [];
+      for (let offset = 0; ; offset += 1000) {
+      const { data: page, error } = await supabase
+        .from('customer_orders')
+        .select(`
+          *,
+          order_items:customer_order_items(
+            *,
+            product:products(name, image_url, category)
+          ),
+          rider:profiles!rider_profile_id(id, full_name, phone, photo_url)
+        `)
+        .eq('user_id', ownerId)
+        .order('created_at', { ascending: false }).range(offset, offset + 999);
+
+      if (error) throw error;
+      data.push(...(page || []));
+      if (!page || page.length < 1000) break;
+      }
+      for (let offset = 0; offset < data.length; offset += 200) {
+        const { data: refs, error: refError } = await supabase.rpc('order_transaction_references', { _orders: data.slice(offset, offset + 200).map(o => o.id) });
+        if (refError) throw refError;
+        const byId = new Map((refs || []).map(r => [r.order_id, r.transaction_number]));
+        data.slice(offset, offset + 200).forEach(o => { o._ref = byId.get(o.id) || appOrderNumber(o); });
+      }
+      // In-store cashier purchases linked to this member (Dine In / Take Away)
+      let store: any[] = [];
+      for (let offset = 0; ; offset += 1000) {
+        const { data: page, error: storeError } = await supabase.rpc('customer_store_purchases').range(offset, offset + 999);
+        if (storeError) throw storeError;
+        store.push(...(page || []));
+        if (!page || page.length < 1000) break;
+      }
+      if (owner.current !== ownerId) return;
+      const storeRows = ((store || []) as any[]).map((t) => ({
+        id: t.id, _store: true, _ref: t.transaction_number, _branch: t.branch_name, status: 'completed',
+        total_price: Number(t.total || 0), payment_method: t.payment_method, delivery_address: '',
+        created_at: t.created_at, updated_at: t.created_at, order_type: t.order_type, rider_profile_id: null,
+        latitude: null, longitude: null,
+        order_items: (t.items || []).map((i: any, k: number) => ({
+          id: `${t.id}-${k}`, product_id: i.product_id || '', quantity: Number(i.qty || 1), price: Number(i.price || 0),
+          custom_options: null, product: { name: i.name + (i.notes ? ` (${i.notes})` : '') },
+        })),
+      }));
+      const next = [...data, ...storeRows].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))) as Order[];
+      setOrders(previous => preserveUnchangedOrders(previous, next));
+    } catch (error) {
+      console.error('Error fetching orders:', error);
+    } finally {
+      if (owner.current === ownerId) setLoading(false);
+    }
+  }, [customerUser?.id]);
+
   useEffect(() => {
     if (!customerUser?.id) return;
+    setLoading(true);
+    setOrders([]);
     fetchOrders();
 
     const channel = supabase
@@ -131,66 +194,29 @@ export function CustomerOrders({ customerUser, onReorder }: CustomerOrdersProps)
     const timer = setInterval(fetchOrders, 5000);
     return () => { clearInterval(timer); supabase.removeChannel(channel); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [customerUser?.id]);
-
-  const fetchOrders = async () => {
-    try {
-      const { data, error } = await supabase
-        .from('customer_orders')
-        .select(`
-          *,
-          order_items:customer_order_items(
-            *,
-            product:products(name, image_url, category)
-          ),
-          rider:profiles!rider_profile_id(id, full_name, phone, photo_url)
-        `)
-        .eq('user_id', customerUser?.id)
-        .order('created_at', { ascending: false });
-
-      if (error) throw error;
-      // In-store cashier purchases linked to this member (Dine In / Take Away)
-      const { data: store } = await (supabase as any).rpc('customer_store_purchases');
-      const storeRows = ((store || []) as any[]).map((t) => ({
-        id: t.id, _store: true, _ref: t.transaction_number, _branch: t.branch_name, status: 'completed',
-        total_price: Number(t.total || 0), payment_method: t.payment_method, delivery_address: '',
-        created_at: t.created_at, updated_at: t.created_at, order_type: t.order_type, rider_profile_id: null,
-        latitude: null, longitude: null,
-        order_items: (t.items || []).map((i: any, k: number) => ({
-          id: `${t.id}-${k}`, product_id: '', quantity: Number(i.qty || 1), price: Number(i.price || 0),
-          custom_options: null, product: { name: i.name + (i.notes ? ` (${i.notes})` : '') },
-        })),
-      }));
-      setOrders([...(((data as any) || []) as any[]), ...storeRows]
-        .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))) as any);
-    } catch (error) {
-      console.error('Error fetching orders:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
+  }, [customerUser?.id, fetchOrders]);
 
   const activeOrders = useMemo(() => orders.filter(o => ACTIVE.includes(o.status)), [orders]);
   const pastOrders = useMemo(() => orders.filter(o => CLOSED.includes(o.status)), [orders]);
 
-  const contactRider = (rider: any) => {
+  const contactRider = useCallback((rider: any) => {
     const link = waLink(rider?.phone);
     if (!link) {
       toast({ title: 'Nomor tidak tersedia', description: 'Nomor rider belum terdaftar.', variant: 'destructive' });
       return;
     }
     window.open(link, '_blank');
-  };
+  }, [toast]);
 
-  const cancelOrder = async (id: string) => {
+  const cancelOrder = useCallback(async (id: string) => {
     if (!confirm('Batalkan pesanan ini?')) return;
     const { error } = await (supabase as any).rpc('customer_cancel_order', { _order: id });
     if (error) { toast({ title: 'Gagal membatalkan', description: error.message, variant: 'destructive' }); return; }
     toast({ title: 'Pesanan dibatalkan' });
     fetchOrders();
-  };
+  }, [toast, fetchOrders]);
 
-  const handleReorder = (order: Order) => {
+  const handleReorder = useCallback((order: Order) => {
     const items = (order.order_items || [])
       .filter(i => i.product_id)
       .map(i => ({ product_id: i.product_id, quantity: i.quantity || 1, custom_options: i.custom_options }));
@@ -200,7 +226,8 @@ export function CustomerOrders({ customerUser, onReorder }: CustomerOrdersProps)
     }
     if (onReorder) onReorder(items);
     else toast({ title: 'Segera hadir', description: 'Fitur pesan lagi sedang disiapkan.' });
-  };
+  }, [onReorder, toast]);
+  const navigateOrder = useCallback((params: Record<string, string>) => setSearchParams(params), [setSearchParams]);
 
   /* ---------------- tracking deep-link ---------------- */
   const currentTab = searchParams.get('tab');
@@ -224,8 +251,55 @@ export function CustomerOrders({ customerUser, onReorder }: CustomerOrdersProps)
     }
   }
 
+  const list = tab === 'active' ? activeOrders : pastOrders;
+
+  return (
+    <div className="mx-auto min-h-screen max-w-md bg-[hsl(var(--cx-canvas))] pb-28">
+      <header className="sticky top-0 z-20 cx-bar px-5 pb-3 pt-5">
+        <h1 className="cx-display text-xl font-extrabold">Pesanan Saya</h1>
+        <p className="mt-0.5 text-xs text-muted-foreground">Pantau pesanan berjalan dan riwayat belanjamu</p>
+
+        <div className="cx-seg mt-3 grid grid-cols-2 gap-1">
+          <button className="cx-seg-item py-2 text-xs" data-active={tab === 'active'} onClick={() => setTab('active')}>
+            Aktif {activeOrders.length > 0 && `(${activeOrders.length})`}
+          </button>
+          <button className="cx-seg-item py-2 text-xs" data-active={tab === 'history'} onClick={() => setTab('history')}>
+            Riwayat {pastOrders.length > 0 && `(${pastOrders.length})`}
+          </button>
+        </div>
+      </header>
+
+      <div className="space-y-3 px-5 pt-4">
+        {loading ? (
+          [0, 1, 2].map(i => <div key={i} className="cx-shimmer h-44 rounded-[24px]" />)
+        ) : list.length === 0 ? (
+          <div className="cx-card flex flex-col items-center gap-3 rounded-[26px] px-6 py-10 text-center">
+            <img src={tab === 'active' ? cxArt.scooter : cxArt.bag} alt="" className="cx-art cx-float h-24 w-24" />
+            <p className="text-base font-extrabold">
+              {tab === 'active' ? 'Belum ada pesanan berjalan' : 'Riwayat masih kosong'}
+            </p>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              {tab === 'active'
+                ? 'Pesanan yang sedang diproses akan muncul di sini lengkap dengan posisi rider.'
+                : 'Setiap pesanan selesai tersimpan di sini supaya gampang dipesan ulang.'}
+            </p>
+          </div>
+        ) : (
+          list.map(order => <OrderCard key={order.id} order={order} setSearchParams={navigateOrder} contactRider={contactRider} cancelOrder={cancelOrder} handleReorder={handleReorder} />)
+        )}
+      </div>
+    </div>
+  );
+}
+
   /* ---------------- card ---------------- */
-  const OrderCard = ({ order }: { order: Order }) => {
+const OrderCard = React.memo(function OrderCard({ order, setSearchParams, contactRider, cancelOrder, handleReorder }: {
+  order: Order;
+  setSearchParams: (params: Record<string, string>) => void;
+  contactRider: (rider: Order['rider']) => void;
+  cancelOrder: (id: string) => void;
+  handleReorder: (order: Order) => void;
+}) {
     const meta = (order.order_type === 'outlet_pickup' && order.status === 'accepted' ? { ...STATUS.accepted, label: 'Diterima kasir' } : STATUS[order.status]) || { label: order.status, tone: 'wait' as Tone, icon: Clock };
     const StatusIcon = meta.icon;
     const wheels = order.order_type === 'on_the_wheels';
@@ -251,7 +325,7 @@ export function CustomerOrders({ customerUser, onReorder }: CustomerOrdersProps)
               {wheels ? 'Zeger On The Wheels' : store ? `${(order as any)._branch || 'Zeger Branch'} · ${/dine/i.test(order.order_type) ? 'Dine In' : 'Take Away'}` : 'Zeger Branch'}
             </p>
             <p className="mt-0.5 text-[11px] text-muted-foreground">
-              #{store ? (order as any)._ref : order.id.slice(0, 8).toUpperCase()} • {formatWhen(order.created_at)}
+              {order._ref || appOrderNumber(order)} • {formatWhen(order.created_at)}
             </p>
           </div>
 
@@ -354,48 +428,7 @@ export function CustomerOrders({ customerUser, onReorder }: CustomerOrdersProps)
         </div>
       </article>
     );
-  };
-
-  const list = tab === 'active' ? activeOrders : pastOrders;
-
-  return (
-    <div className="mx-auto min-h-screen max-w-md bg-[hsl(var(--cx-canvas))] pb-28">
-      <header className="sticky top-0 z-20 cx-bar px-5 pb-3 pt-5">
-        <h1 className="cx-display text-xl font-extrabold">Pesanan Saya</h1>
-        <p className="mt-0.5 text-xs text-muted-foreground">Pantau pesanan berjalan dan riwayat belanjamu</p>
-
-        <div className="cx-seg mt-3 grid grid-cols-2 gap-1">
-          <button className="cx-seg-item py-2 text-xs" data-active={tab === 'active'} onClick={() => setTab('active')}>
-            Aktif {activeOrders.length > 0 && `(${activeOrders.length})`}
-          </button>
-          <button className="cx-seg-item py-2 text-xs" data-active={tab === 'history'} onClick={() => setTab('history')}>
-            Riwayat {pastOrders.length > 0 && `(${pastOrders.length})`}
-          </button>
-        </div>
-      </header>
-
-      <div className="space-y-3 px-5 pt-4">
-        {loading ? (
-          [0, 1, 2].map(i => <div key={i} className="cx-shimmer h-44 rounded-[24px]" />)
-        ) : list.length === 0 ? (
-          <div className="cx-card flex flex-col items-center gap-3 rounded-[26px] px-6 py-10 text-center">
-            <img src={tab === 'active' ? cxArt.scooter : cxArt.bag} alt="" className="cx-art cx-float h-24 w-24" />
-            <p className="text-base font-extrabold">
-              {tab === 'active' ? 'Belum ada pesanan berjalan' : 'Riwayat masih kosong'}
-            </p>
-            <p className="text-xs leading-relaxed text-muted-foreground">
-              {tab === 'active'
-                ? 'Pesanan yang sedang diproses akan muncul di sini lengkap dengan posisi rider.'
-                : 'Setiap pesanan selesai tersimpan di sini supaya gampang dipesan ulang.'}
-            </p>
-          </div>
-        ) : (
-          list.map(order => <OrderCard key={order.id} order={order} />)
-        )}
-      </div>
-    </div>
-  );
-}
+});
 
 /* International-style order tracker: Placed -> Confirmed -> On the way -> Delivered */
 function OrderSteps({ order }: { order: Order }) {

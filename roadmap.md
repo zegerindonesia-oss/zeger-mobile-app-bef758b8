@@ -1,4 +1,6 @@
 # Roadmap
+- [x] Riwayat customer tanpa kedip, nomor transaksi resmi yang sama, pencarian nama/HP/kode dan scan member bersama di POS kasir/rider; 20 uji lulus dan layar ponsel/tablet diuji dengan data contoh.
+- [ ] Uji belanja member → poin → riwayat customer melalui kasir/rider asli dan scan kamera fisik — sesi Supabase eksternal serta perangkat kamera asli tidak tersedia.
 - [x] Perbaiki Pick Up: status tanpa rider, unduh QR tanpa navigasi, pesanan/bukti bayar di POS cabang; 12 uji lulus dan layar ponsel/kasir diuji dengan pesanan simulasi. Satu pesanan riil yang tertahan dipulihkan menjadi pending.
 - [ ] Uji alur baru dengan akun pelanggan/kasir asli, simpan QR ke Foto iPhone, suara dan cetak stiker fisik — sesi Supabase eksternal dan perangkat fisik tidak tersedia.
 - [ ] Audit temuan keamanan lama — 124 temuan sebelum perubahan ini; dua RPC baru sengaja memerlukan SECURITY DEFINER dengan pemeriksaan pemilik/cabang dan tanpa akses anonim.
