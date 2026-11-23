@@ -81,7 +81,8 @@ const CLOSED = ['delivered', 'completed', 'cancelled', 'rejected'];
 
 const PAYMENT_LABEL: Record<string, string> = {
   cash: 'Tunai', tunai: 'Tunai', qris: 'QRIS', mayar: 'Online (Mayar)', qris_manual: 'QRIS', transfer: 'Transfer bank',
-  card: 'Kartu', ewallet: 'E-wallet', va: 'Virtual account',
+  card: 'Kartu', ewallet: 'E-wallet', va: 'Virtual account', doku: 'QRIS / Bayar online',
+  pay_on_arrival: 'Bayar di tempat', edc: 'EDC', debit: 'Debit', gopay: 'GoPay', ovo: 'OVO', dana: 'DANA', shopeepay: 'ShopeePay',
 };
 
 const waLink = (phone?: string | null) => {
@@ -148,7 +149,20 @@ export function CustomerOrders({ customerUser, onReorder }: CustomerOrdersProps)
         .order('created_at', { ascending: false });
 
       if (error) throw error;
-      setOrders((data as any) || []);
+      // In-store cashier purchases linked to this member (Dine In / Take Away)
+      const { data: store } = await (supabase as any).rpc('customer_store_purchases');
+      const storeRows = ((store || []) as any[]).map((t) => ({
+        id: t.id, _store: true, _ref: t.transaction_number, _branch: t.branch_name, status: 'completed',
+        total_price: Number(t.total || 0), payment_method: t.payment_method, delivery_address: '',
+        created_at: t.created_at, updated_at: t.created_at, order_type: t.order_type, rider_profile_id: null,
+        latitude: null, longitude: null,
+        order_items: (t.items || []).map((i: any, k: number) => ({
+          id: `${t.id}-${k}`, product_id: '', quantity: Number(i.qty || 1), price: Number(i.price || 0),
+          custom_options: null, product: { name: i.name + (i.notes ? ` (${i.notes})` : '') },
+        })),
+      }));
+      setOrders([...(((data as any) || []) as any[]), ...storeRows]
+        .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))) as any);
     } catch (error) {
       console.error('Error fetching orders:', error);
     } finally {
@@ -219,6 +233,7 @@ export function CustomerOrders({ customerUser, onReorder }: CustomerOrdersProps)
     const canCallRider = wheels && !!order.rider && ACTIVE.includes(order.status);
     const closed = CLOSED.includes(order.status);
     const items = order.order_items || [];
+    const store = (order as any)._store;
 
     return (
       <article className="cx-card cx-rise overflow-hidden rounded-[24px]">
@@ -233,10 +248,10 @@ export function CustomerOrders({ customerUser, onReorder }: CustomerOrdersProps)
 
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-extrabold">
-              {wheels ? 'Zeger On The Wheels' : 'Zeger Branch'}
+              {wheels ? 'Zeger On The Wheels' : store ? `${(order as any)._branch || 'Zeger Branch'} · ${/dine/i.test(order.order_type) ? 'Dine In' : 'Take Away'}` : 'Zeger Branch'}
             </p>
             <p className="mt-0.5 text-[11px] text-muted-foreground">
-              #{order.id.slice(0, 8).toUpperCase()} • {formatWhen(order.created_at)}
+              #{store ? (order as any)._ref : order.id.slice(0, 8).toUpperCase()} • {formatWhen(order.created_at)}
             </p>
           </div>
 
@@ -300,39 +315,40 @@ export function CustomerOrders({ customerUser, onReorder }: CustomerOrdersProps)
         {/* actions */}
         <div className="flex flex-wrap gap-2 p-4 pt-3">
           {order.payment_method === 'qris_manual' && <PaymentProof orderId={order.id} />}
-          <button
-            onClick={() => setSearchParams({ tab: 'order-detail', id: order.id })}
-            className="cx-btn cx-btn-ghost flex-1 justify-between px-4 py-2.5 text-xs"
-          >
-            <span className="inline-flex items-center gap-1.5"><Receipt className="h-4 w-4" />Lihat detail</span>
-            <ChevronRight className="h-4 w-4" />
-          </button>
+          {!store && (
+            <button
+              onClick={() => setSearchParams({ tab: 'order-detail', id: order.id })}
+              className="cx-btn cx-btn-ghost inline-flex h-11 flex-1 items-center justify-center gap-2 px-4 text-xs"
+            >
+              <Receipt className="h-4 w-4 shrink-0" /><span className="leading-none">Lihat detail</span><ChevronRight className="h-4 w-4 shrink-0" />
+            </button>
+          )}
 
           {order.order_type === 'outlet_pickup' && !closed && <Button className="w-full" onClick={() => setSearchParams({ tab: 'tracking', orderId: order.id })}><Store className="mr-2 h-4 w-4" />Pantau Pick Up</Button>}
           {canTrack && (
             <button
               onClick={() => setSearchParams({ tab: 'tracking', orderId: order.id })}
-              className="cx-btn cx-btn-primary w-full px-4 py-2.5 text-xs"
+              className="cx-btn cx-btn-primary inline-flex h-11 w-full items-center justify-center gap-2 px-4 text-xs"
             >
               <Navigation className="h-4 w-4" /> Lacak rider
             </button>
           )}
 
           {canCallRider && (
-            <button onClick={() => contactRider(order.rider)} className="cx-btn cx-btn-ghost flex-1 px-4 py-2.5 text-xs">
+            <button onClick={() => contactRider(order.rider)} className="cx-btn cx-btn-ghost inline-flex h-11 flex-1 items-center justify-center gap-2 px-4 text-xs">
               <Phone className="h-4 w-4" /> Hubungi rider
             </button>
           )}
 
           {(['pending', 'pending_payment', 'accepted'].includes(order.status) || (order.order_type === 'on_the_wheels' && ['in_progress', 'arrived'].includes(order.status))) && (
-            <button onClick={() => cancelOrder(order.id)} className="cx-btn cx-btn-ghost w-full px-4 py-2.5 text-xs text-destructive">
+            <button onClick={() => cancelOrder(order.id)} className="cx-btn cx-btn-ghost inline-flex h-11 w-full items-center justify-center gap-2 px-4 text-xs text-destructive">
               <XCircle className="h-4 w-4" /> Batalkan pesanan
             </button>
           )}
 
-          {closed && !['cancelled', 'rejected'].includes(order.status) && (
-            <button onClick={() => handleReorder(order)} className="cx-btn cx-btn-primary flex-1 px-4 py-2.5 text-xs">
-              <RefreshCw className="h-4 w-4" /> Pesan lagi
+          {closed && !store && !['cancelled', 'rejected'].includes(order.status) && (
+            <button onClick={() => handleReorder(order)} className="cx-btn cx-btn-primary inline-flex h-11 flex-1 items-center justify-center gap-2 px-4 text-xs">
+              <RefreshCw className="h-4 w-4 shrink-0" /><span className="leading-none">Pesan lagi</span>
             </button>
           )}
         </div>

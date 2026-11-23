@@ -5750,6 +5750,19 @@ export type Database = {
         Returns: string
       }
       customer_order_tracking: { Args: { _order: string }; Returns: Json }
+      customer_store_purchases: {
+        Args: never
+        Returns: {
+          branch_name: string
+          created_at: string
+          id: string
+          items: Json
+          order_type: string
+          payment_method: string
+          total: number
+          transaction_number: string
+        }[]
+      }
       decrement_rider_stock: {
         Args: { p_product_id: string; p_quantity: number; p_rider_id: string }
         Returns: {
