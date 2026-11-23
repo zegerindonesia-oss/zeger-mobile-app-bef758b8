@@ -1,3 +1,4 @@
+import { renderWaReceipt } from '@/lib/wa-receipt';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -232,11 +233,12 @@ function TxDetail({ tx, branchId, branchName, onClose, onVoided, onReorder }: {
     setBusy(key);
     try { await fn(); toast.success(ok); } catch (e: any) { toast.error(e?.message || 'Gagal'); } finally { setBusy(null); }
   };
-  const text = [
-    `*${branchName}*`, `Struk ${tx.transaction_number}`, timeFmt(tx.created_at), tx.customer_name ? `Pelanggan: ${tx.customer_name}` : '', '',
-    ...items.map((i) => `${i.qty}x ${i.product_name}${i.size ? ` (${i.size})` : ''}  ${rp(i.subtotal_item)}`), '',
-    receipt.discount ? `Diskon: -${rp(receipt.discount)}` : '', `*Total: ${rp(tx.total)}*`, `Bayar: ${payLabel(tx.payment_method_1)}`, '', 'Terima kasih 🙏',
-  ].filter((l, i, a) => l !== '' || a[i - 1] !== '').join('\n');
+  const text = renderWaReceipt(settings?.waTemplate, {
+    outlet: branchName, nomor_struk: tx.transaction_number, tanggal: timeFmt(tx.created_at), kasir: tx.cashier_name || '', pelanggan: tx.customer_name || '',
+    rincian_item: items.map((i) => `${i.qty}x ${i.product_name}${i.size ? ` (${i.size})` : ''}  ${rp(i.subtotal_item)}`).join('\n'),
+    subtotal: rp(receipt.subtotal), diskon: receipt.discount ? `Diskon: -${rp(receipt.discount)}` : '', total: rp(tx.total), pembayaran: payLabel(tx.payment_method_1),
+    kembalian: Number(tx.change_amount) > 0 ? `Kembalian: ${rp(Number(tx.change_amount))}` : '', link_struk: `🧾 Struk digital: ${window.location.origin}/r/${tx.id}`,
+  });
   const sendWa = () => {
     let n = phone.replace(/\D/g, ''); if (n.startsWith('0')) n = '62' + n.slice(1);
     window.open(`https://wa.me/${n}?text=${encodeURIComponent(text)}`, '_blank');

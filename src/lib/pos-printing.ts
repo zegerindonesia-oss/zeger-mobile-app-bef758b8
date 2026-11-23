@@ -60,6 +60,8 @@ export interface PrintSettings {
   printers: PrinterConfig[];
   receiptHeader: string;
   receiptFooter: string;
+  /** WhatsApp receipt message template (see wa-receipt.ts tags). */
+  waTemplate?: string;
   layout?: Partial<ReceiptLayout>;
 }
 

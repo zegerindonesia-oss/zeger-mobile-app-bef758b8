@@ -33,7 +33,7 @@ export default function CustomerPaymentMethod({
   onSuccess,
 }: CustomerPaymentMethodProps) {
   const { toast } = useToast();
-  const [selectedMethod, setSelectedMethod] = useState<string>('QRIS');
+  const [selectedMethod, setSelectedMethod] = useState<string>('DOKU');
   const [loading, setLoading] = useState(false);
   const [showQRISModal, setShowQRISModal] = useState(false);
   const [qrString, setQrString] = useState('');
@@ -236,26 +236,6 @@ export default function CustomerPaymentMethod({
             </h2>
             <button
               type="button"
-              onClick={() => setSelectedMethod('QRIS')}
-              data-active={selectedMethod === 'QRIS'}
-              className="cx-opt flex w-full items-center gap-3 rounded-[22px] p-3.5 text-left"
-            >
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-slate-600 to-slate-800 text-white shadow-md">
-                <QrCode className="h-5 w-5" />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-sm font-bold">Scan QRIS Zeger</span>
-                <span className="block text-[11px] opacity-70">BCA, Livin, GoPay, OVO, ShopeePay, dll. Tanpa biaya tambahan</span>
-              </span>
-              <span className={cn(
-                'flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 transition',
-                selectedMethod === 'QRIS' ? 'border-white bg-white/25' : 'border-[hsl(var(--cx-line))]',
-              )}>
-                {selectedMethod === 'QRIS' && <Check className="h-3.5 w-3.5" />}
-              </span>
-            </button>
-            <button
-              type="button"
               onClick={() => setSelectedMethod('DOKU')}
               data-active={selectedMethod === 'DOKU'}
               className="cx-opt flex w-full items-center gap-3 rounded-[22px] p-3.5 text-left"
@@ -264,8 +244,8 @@ export default function CustomerPaymentMethod({
                 <ShieldCheck className="h-5 w-5" />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block text-sm font-bold">Bayar Online (DOKU)</span>
-                <span className="block text-[11px] opacity-70">QRIS, Virtual Account, e-wallet & kartu. Lunas otomatis</span>
+                <span className="block text-sm font-bold">QRIS & Bayar Online</span>
+                <span className="block text-[11px] opacity-70">Semua bank & e-wallet (GoPay, OVO, DANA, ShopeePay), VA. Lunas otomatis</span>
               </span>
               <span className={cn(
                 'flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 transition',

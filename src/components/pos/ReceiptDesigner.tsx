@@ -7,6 +7,8 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Slider } from '@/components/ui/slider';
 import { cn } from '@/lib/utils';
+import { Textarea } from '@/components/ui/textarea';
+import { DEFAULT_WA_TEMPLATE, WA_TAGS } from '@/lib/wa-receipt';
 import { DEFAULT_LAYOUT, PaperWidth, PrintSettings, ReceiptLayout, SAMPLE_RECEIPT, renderReceipt } from '@/lib/pos-printing';
 
 interface Props { settings: PrintSettings; onChange: (s: PrintSettings) => void; branchName?: string }
@@ -63,6 +65,12 @@ export const ReceiptDesigner = ({ settings, onChange, branchName }: Props) => {
             <div className="flex justify-between text-xs text-muted-foreground"><span>Rapat (hemat kertas)</span><span>Lega</span></div>
           </div>
           <Button type="button" size="sm" variant="ghost" onClick={() => set({ fontScale: 100, lineSpacing: 1.45 })}>Kembalikan standar</Button>
+        </section>
+        <section className="space-y-2">
+          <h3 className="font-semibold">Pesan Struk WhatsApp</h3>
+          <Textarea rows={9} value={settings.waTemplate ?? DEFAULT_WA_TEMPLATE} onChange={(e) => onChange({ ...settings, waTemplate: e.target.value })} />
+          <p className="text-xs text-muted-foreground">Tag otomatis: {WA_TAGS.map((t) => `{${t}}`).join(' · ')}. Tekan Simpan agar dipakai kasir.</p>
+          <Button type="button" size="sm" variant="ghost" onClick={() => onChange({ ...settings, waTemplate: DEFAULT_WA_TEMPLATE })}>Kembalikan pesan standar</Button>
         </section>
         <section className="space-y-2">
           <h3 className="font-semibold">Header & Branding</h3>

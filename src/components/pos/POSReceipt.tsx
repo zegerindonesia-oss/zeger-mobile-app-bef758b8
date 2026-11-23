@@ -1,3 +1,4 @@
+import { renderWaReceipt } from '@/lib/wa-receipt';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Printer, MessageCircle, CheckCircle, Mail, UserPlus, Tag, ChefHat, FileDown, RotateCcw, Undo2 } from 'lucide-react';
@@ -99,27 +100,13 @@ export const POSReceipt = ({ open, data, onClose, onPrint, onPrintStickers, onPr
   };
 
   const handleWhatsApp = () => {
-    const lines = [
-      `*${data.branch_name}*`,
-      `Struk: ${data.transaction_number}`,
-      `${new Date(data.created_at).toLocaleString('id-ID')}`,
-      `Kasir: ${data.kasir_name}`,
-      `Tipe: ${data.order_type}`,
-      '',
-      ...data.items.map((i) => `${i.qty}x ${i.product_name} - ${fmt(i.subtotal)}`),
-      '',
-      `Subtotal: ${fmt(data.subtotal)}`,
-      data.discount > 0 ? `Diskon: -${fmt(data.discount)}` : '',
-      `*TOTAL: ${fmt(data.total)}*`,
-      data.payment_method_2 ? '*SPLIT BILL*' : '',
-      `Bayar: ${data.payment_method_1.toUpperCase()} ${fmt(data.amount_1)}`,
-      data.payment_method_2 ? `Bayar: ${data.payment_method_2.toUpperCase()} ${fmt(data.amount_2 || 0)}` : '',
-      data.change_amount > 0 ? `Kembalian: ${fmt(data.change_amount)}` : '',
-      '',
-      link ? `🧾 Struk digital: ${link}` : '',
-      '',
-      'Terima kasih!',
-    ].filter(Boolean).join('\n');
+    const pay = `${data.payment_method_1.toUpperCase()} ${fmt(data.amount_1)}` + (data.payment_method_2 ? ` + ${data.payment_method_2.toUpperCase()} ${fmt(data.amount_2 || 0)}` : '');
+    const lines = renderWaReceipt(printSettings?.waTemplate, {
+      outlet: data.branch_name, nomor_struk: data.transaction_number, tanggal: new Date(data.created_at).toLocaleString('id-ID'),
+      kasir: data.kasir_name, pelanggan: cName || '', rincian_item: data.items.map((i) => `${i.qty}x ${i.product_name} - ${fmt(i.subtotal)}`).join('\n'),
+      subtotal: fmt(data.subtotal), diskon: data.discount > 0 ? `Diskon: -${fmt(data.discount)}` : '', total: fmt(data.total), pembayaran: pay,
+      kembalian: data.change_amount > 0 ? `Kembalian: ${fmt(data.change_amount)}` : '', link_struk: link ? `🧾 Struk digital: ${link}` : '',
+    });
     const wa = toWa(phone);
     window.open(`https://wa.me/${wa}?text=${encodeURIComponent(lines)}`, '_blank');
     saveCustomer();
