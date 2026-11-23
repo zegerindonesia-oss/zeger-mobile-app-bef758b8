@@ -26,7 +26,7 @@ const payLabel = (k?: string | null) => (k ? PAY[k] || k.replace(/_/g, ' ').repl
 const typeKind = (t: string) => {
   const s = (t || '').toLowerCase();
   if (s.includes('dine')) return 'dine';
-  if (s.includes('zeger')) return 'other';
+  if (s.includes('zeger')) return 'take';
   if (s.includes('take') || s.includes('pick')) return 'take';
   if (s.includes('deliv') || s.includes('food') || s.includes('grab') || s.includes('gojek') || s.includes('shopee')) return 'delivery';
   return 'other';
@@ -80,7 +80,7 @@ function TxHistory({ branchId, branchName }: { branchId: string | null; branchNa
   useEffect(() => {
     if (!branchId) return;
     (async () => {
-      setLoading(true);
+      setLoading((l) => l || txs.length === 0);
       const now = new Date(); let a = from, b = to;
       if (range === 'today') a = b = ymd(now);
       if (range === 'yesterday') { const y = new Date(now); y.setDate(y.getDate() - 1); a = b = ymd(y); }
@@ -93,16 +93,30 @@ function TxHistory({ branchId, branchName }: { branchId: string | null; branchNa
         rows = rows.concat(data || []);
         if (!data || data.length < 1000) break;
       }
+      // Paid Zeger App orders not yet marked "Selesai" still belong in history (already paid online).
+      if (a <= ymd(now) && b >= ymd(now)) {
+        const { data: app } = await (supabase as any).rpc('pos_app_orders', { _branch: branchId });
+        const pending = ((app || []) as any[]).filter((o) => o.status !== 'pending_payment' && o.status !== 'cancelled'
+          && !rows.some((r) => r.external_order_id === `APP-${o.id}`));
+        rows = pending.map((o) => ({
+          id: `app-${o.id}`, _app: true, _items: o.items, transaction_number: `APP-${o.id.slice(0, 8).toUpperCase()}`,
+          created_at: o.created_at, order_type: 'zeger_app', customer_name: o.customer_name, cashier_name: 'Zeger App',
+          total: Number(o.total_price || 0), status: 'paid', payment_method_1: o.payment_method === 'doku' ? 'qris' : o.payment_method,
+        })).concat(rows).sort((x, y) => String(y.created_at).localeCompare(String(x.created_at)));
+      }
       setTxs(rows);
       const ids = rows.map((r) => r.id); const c: Record<string, number> = {};
-      for (let i = 0; i < ids.length; i += 200) {
-        const { data } = await (supabase as any).from('pos_transaction_items').select('transaction_id,qty').in('transaction_id', ids.slice(i, i + 200));
+      rows.filter((r) => r._app).forEach((r) => { c[r.id] = (r._items || []).reduce((n: number, i: any) => n + Number(i.qty || 0), 0); });
+      const realIds = ids.filter((id) => !String(id).startsWith('app-'));
+      for (let i = 0; i < realIds.length; i += 200) {
+        const { data } = await (supabase as any).from('pos_transaction_items').select('transaction_id,qty').in('transaction_id', realIds.slice(i, i + 200));
         (data || []).forEach((it: any) => { c[it.transaction_id] = (c[it.transaction_id] || 0) + Number(it.qty || 0); });
       }
       setCounts(c);
       setLoading(false);
     })();
   }, [branchId, range, from, to, reload]);
+  useEffect(() => { const t = setInterval(() => setReload((r) => r + 1), 15000); return () => clearInterval(t); }, []);
 
   const methods = useMemo(() => Array.from(new Set(txs.flatMap((t) => [t.payment_method_1, t.payment_method_2]).filter(Boolean))), [txs]);
   const list = txs.filter((t) =>
@@ -165,7 +179,7 @@ function TxHistory({ branchId, branchName }: { branchId: string | null; branchNa
             ) : list.map((t) => {
               const K = TYPE_ICON[typeKind(t.order_type)]; const v = isVoid(t.status); const active = sel?.id === t.id;
               return (
-                <button key={t.id} onClick={() => setSel(t)}
+                <button key={t.id} onClick={() => { if (t._app) { toast.info('Pesanan Zeger App sudah lunas. Tekan Selesai di Pesanan App untuk detail lengkap.'); return; } setSel(t); }}
                   className={cn('w-full text-left rounded-2xl border bg-card p-3 md:p-4 flex items-center gap-3 transition-all active:scale-[0.99] hover:border-primary/40 hover:shadow-md',
                     active && 'border-primary ring-2 ring-primary/20', v && 'opacity-60')}>
                   <span className={cn('h-12 w-12 rounded-xl grid place-items-center shrink-0', v ? 'bg-destructive/10 text-destructive' : 'bg-primary/10 text-primary')}>

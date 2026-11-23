@@ -7,6 +7,8 @@ import { buildMapsScriptUrl, getGoogleMapsKey } from '@/config/maps';
 import { artworkFor, cxArt, formatRupiah, onArtError } from '@/lib/customer-art';
 import { describeMenu } from '@/lib/menu-descriptions';
 import LiveRiderMap, { VESPA_SVG } from './LiveRiderMap';
+import { AddressBook } from './AddressBook';
+import { useAddresses } from '@/lib/customer-addresses';
 
 interface StockItem {
   product_id: string;
@@ -256,6 +258,17 @@ const CustomerMap = ({ customerUser, onCallRider }: CustomerMapProps = {}) => {
     return () => window.clearInterval(t);
   }, [userLocation]);
 
+  // Saved address picklist: re-centre the search on the chosen address.
+  const { active: activeAddr } = useAddresses();
+  const [bookOpen, setBookOpen] = useState(false);
+  useEffect(() => {
+    if (!activeAddr?.lat || !activeAddr?.lng) return;
+    const loc = { lat: activeAddr.lat, lng: activeAddr.lng };
+    setUserLocation(loc);
+    fetchNearbyRiders(loc.lat, loc.lng);
+    if (map.current?.setCenter) map.current.setCenter(loc);
+  }, [activeAddr?.id, activeAddr?.lat, activeAddr?.lng]);
+
   const filteredRiders = useMemo(
     () => nearbyRiders.filter(r => r.lat === null || r.lng === null || radiusKm === Infinity || r.distance_km <= radiusKm),
     [nearbyRiders, radiusKm]
@@ -341,6 +354,39 @@ const CustomerMap = ({ customerUser, onCallRider }: CustomerMapProps = {}) => {
             <p className="truncate text-[11px] text-muted-foreground">Pilih rider terdekat untuk pesananmu</p>
           </div>
         </div>
+        <button onClick={() => setBookOpen(true)} className="cx-card mt-3 flex w-full items-center gap-3 rounded-[24px] p-4 text-left">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-zeger-soft text-zeger"><MapPin className="h-5 w-5" /></span>
+          <div className="min-w-0 flex-1">
+            <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Antar ke · {activeAddr?.label || 'Lokasi saat ini'}</p>
+            <p className="truncate text-sm font-extrabold">{activeAddr?.address || 'Pilih alamat tersimpan (Rumah, Kantor…)'}</p>
+          </div>
+          <span className="text-xs font-bold text-zeger">Ubah</span>
+        </button>
+        {(() => {
+          const near = [...filteredRiders].filter((r) => r.lat && r.lng).sort((a, b) => a.distance_km - b.distance_km)[0];
+          if (!near) return null;
+          return (
+            <div className="cx-card mt-3 rounded-[24px] p-4">
+              <div className="flex items-center gap-3 text-sm">
+                <Bike className="h-5 w-5 shrink-0 text-zeger" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-extrabold">{near.full_name}</p>
+                  <p className="text-[11px] text-muted-foreground">Rider terdekat</p>
+                </div>
+              </div>
+              <div className="my-2 ml-2.5 h-4 border-l-2 border-dashed border-border" />
+              <div className="flex items-center gap-3 text-sm">
+                <MapPin className="h-5 w-5 shrink-0 text-zeger" />
+                <p className="min-w-0 flex-1 truncate font-bold">{activeAddr?.label || 'Lokasi kamu'}</p>
+              </div>
+              <div className="mt-3 grid grid-cols-2 gap-2 text-center">
+                <div className="rounded-2xl bg-muted/60 py-2"><p className="text-[11px] text-muted-foreground">Jarak</p><p className="font-extrabold tabular-nums">{near.distance_km.toFixed(1).replace('.', ',')} km</p></div>
+                <div className="rounded-2xl bg-muted/60 py-2"><p className="text-[11px] text-muted-foreground">Estimasi tiba</p><p className="font-extrabold tabular-nums">± {Math.max(1, Math.round(near.eta_minutes))} mnt</p></div>
+              </div>
+            </div>
+          );
+        })()}
+        <AddressBook open={bookOpen} onClose={() => setBookOpen(false)} />
       </div>
 
       {/* Distance filter */}
