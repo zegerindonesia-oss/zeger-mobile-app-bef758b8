@@ -831,6 +831,7 @@ export type Database = {
           outlet_id: string | null
           payment_method: string | null
           qris_payment_proof_url: string | null
+          redemption_code: string | null
           rejection_reason: string | null
           rider_id: string | null
           rider_profile_id: string | null
@@ -866,6 +867,7 @@ export type Database = {
           outlet_id?: string | null
           payment_method?: string | null
           qris_payment_proof_url?: string | null
+          redemption_code?: string | null
           rejection_reason?: string | null
           rider_id?: string | null
           rider_profile_id?: string | null
@@ -901,6 +903,7 @@ export type Database = {
           outlet_id?: string | null
           payment_method?: string | null
           qris_payment_proof_url?: string | null
+          redemption_code?: string | null
           rejection_reason?: string | null
           rider_id?: string | null
           rider_profile_id?: string | null
@@ -1047,6 +1050,7 @@ export type Database = {
           remaining_quota: number
           starts_at: string
           status: string
+          tenant_id: string
           updated_at: string
           user_id: string
         }
@@ -1058,6 +1062,7 @@ export type Database = {
           remaining_quota?: number
           starts_at?: string
           status?: string
+          tenant_id?: string
           updated_at?: string
           user_id: string
         }
@@ -1069,6 +1074,7 @@ export type Database = {
           remaining_quota?: number
           starts_at?: string
           status?: string
+          tenant_id?: string
           updated_at?: string
           user_id?: string
         }
@@ -1648,6 +1654,8 @@ export type Database = {
       }
       loyalty_redemptions: {
         Row: {
+          benefit_image_url: string | null
+          benefit_terms: string | null
           code: string
           created_at: string
           discount_type: string
@@ -1662,6 +1670,7 @@ export type Database = {
           reward_id: string | null
           reward_name: string
           status: string
+          subscription_id: string | null
           updated_at: string
           used_amount: number | null
           used_at: string | null
@@ -1669,6 +1678,8 @@ export type Database = {
           used_reference: string | null
         }
         Insert: {
+          benefit_image_url?: string | null
+          benefit_terms?: string | null
           code: string
           created_at?: string
           discount_type?: string
@@ -1683,6 +1694,7 @@ export type Database = {
           reward_id?: string | null
           reward_name: string
           status?: string
+          subscription_id?: string | null
           updated_at?: string
           used_amount?: number | null
           used_at?: string | null
@@ -1690,6 +1702,8 @@ export type Database = {
           used_reference?: string | null
         }
         Update: {
+          benefit_image_url?: string | null
+          benefit_terms?: string | null
           code?: string
           created_at?: string
           discount_type?: string
@@ -1704,6 +1718,7 @@ export type Database = {
           reward_id?: string | null
           reward_name?: string
           status?: string
+          subscription_id?: string | null
           updated_at?: string
           used_amount?: number | null
           used_at?: string | null
@@ -1716,6 +1731,13 @@ export type Database = {
             columns: ["reward_id"]
             isOneToOne: false
             referencedRelation: "loyalty_rewards"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "loyalty_redemptions_subscription_id_fkey"
+            columns: ["subscription_id"]
+            isOneToOne: false
+            referencedRelation: "customer_subscriptions"
             referencedColumns: ["id"]
           },
         ]
@@ -2000,6 +2022,76 @@ export type Database = {
             columns: ["order_id"]
             isOneToOne: false
             referencedRelation: "customer_orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      plan_purchases: {
+        Row: {
+          amount: number
+          benefits: Json
+          created_at: string
+          id: string
+          member_id: string
+          payment_url: string | null
+          period_days: number
+          plan_id: string
+          plan_name: string
+          status: string
+          subscription_id: string | null
+          tenant_id: string
+          updated_at: string
+        }
+        Insert: {
+          amount: number
+          benefits: Json
+          created_at?: string
+          id?: string
+          member_id: string
+          payment_url?: string | null
+          period_days: number
+          plan_id: string
+          plan_name: string
+          status?: string
+          subscription_id?: string | null
+          tenant_id: string
+          updated_at?: string
+        }
+        Update: {
+          amount?: number
+          benefits?: Json
+          created_at?: string
+          id?: string
+          member_id?: string
+          payment_url?: string | null
+          period_days?: number
+          plan_id?: string
+          plan_name?: string
+          status?: string
+          subscription_id?: string | null
+          tenant_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "plan_purchases_member_id_fkey"
+            columns: ["member_id"]
+            isOneToOne: false
+            referencedRelation: "customer_users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "plan_purchases_plan_id_fkey"
+            columns: ["plan_id"]
+            isOneToOne: false
+            referencedRelation: "subscription_plans"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "plan_purchases_subscription_id_fkey"
+            columns: ["subscription_id"]
+            isOneToOne: false
+            referencedRelation: "customer_subscriptions"
             referencedColumns: ["id"]
           },
         ]
@@ -2758,6 +2850,7 @@ export type Database = {
           id: string
           kasir_id: string
           kitchen_status: string | null
+          member_discount_amount: number
           member_id: string | null
           notes: string | null
           order_type: string
@@ -2768,6 +2861,7 @@ export type Database = {
           point_earned: number
           point_redeemed: number
           queue_number: number | null
+          redemption_code: string | null
           refund_total: number
           service_charge: number
           shift_id: string | null
@@ -2798,6 +2892,7 @@ export type Database = {
           id?: string
           kasir_id: string
           kitchen_status?: string | null
+          member_discount_amount?: number
           member_id?: string | null
           notes?: string | null
           order_type?: string
@@ -2808,6 +2903,7 @@ export type Database = {
           point_earned?: number
           point_redeemed?: number
           queue_number?: number | null
+          redemption_code?: string | null
           refund_total?: number
           service_charge?: number
           shift_id?: string | null
@@ -2838,6 +2934,7 @@ export type Database = {
           id?: string
           kasir_id?: string
           kitchen_status?: string | null
+          member_discount_amount?: number
           member_id?: string | null
           notes?: string | null
           order_type?: string
@@ -2848,6 +2945,7 @@ export type Database = {
           point_earned?: number
           point_redeemed?: number
           queue_number?: number | null
+          redemption_code?: string | null
           refund_total?: number
           service_charge?: number
           shift_id?: string | null
@@ -4700,6 +4798,7 @@ export type Database = {
           period_days: number
           price: number
           quota: number
+          tenant_id: string
           tier: string
           updated_at: string
         }
@@ -4716,6 +4815,7 @@ export type Database = {
           period_days?: number
           price?: number
           quota?: number
+          tenant_id?: string
           tier?: string
           updated_at?: string
         }
@@ -4732,6 +4832,7 @@ export type Database = {
           period_days?: number
           price?: number
           quota?: number
+          tenant_id?: string
           tier?: string
           updated_at?: string
         }
@@ -5587,6 +5688,10 @@ export type Database = {
         Args: { alert_uuid: string; user_uuid: string }
         Returns: boolean
       }
+      activate_plan_purchase: {
+        Args: { _amount: number; _purchase: string }
+        Returns: string
+      }
       addauth: { Args: { "": string }; Returns: boolean }
       addgeometrycolumn:
         | {
@@ -5628,6 +5733,10 @@ export type Database = {
       app_order_number: {
         Args: { _created: string; _id: string; _type: string }
         Returns: string
+      }
+      apply_order_member_voucher: {
+        Args: { _code: string; _member: string; _order: string }
+        Returns: number
       }
       approve_stock_adjustment: {
         Args: { approver_uuid: string; movement_uuid: string }
@@ -6085,6 +6194,7 @@ export type Database = {
           member_id: string
           member_name: string
           min_transaction: number
+          product_id: string
           reward_name: string
           status: string
         }[]
@@ -6183,6 +6293,10 @@ export type Database = {
           phone: string
           points: number
         }[]
+      }
+      pos_record_member_sale: {
+        Args: { _items: Json; _tx: Json }
+        Returns: number
       }
       pos_set_product_sold_out: {
         Args: { _branch_id: string; _product_id: string; _sold_out: boolean }
@@ -6304,6 +6418,10 @@ export type Database = {
       rider_leftover_source: {
         Args: { _day: string; _rider: string }
         Returns: Json
+      }
+      rider_record_member_sale: {
+        Args: { _code: string; _items: Json; _tx: Json }
+        Returns: string
       }
       search_members: {
         Args: { _query: string }

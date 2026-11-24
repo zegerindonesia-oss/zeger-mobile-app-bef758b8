@@ -16,4 +16,8 @@ describe('member history and search access', () => {
   it('anonymous visitors cannot claim a member through QR or phone lookup', () => denied('lookup_member', { _code: '081234567890' }));
   it('anonymous visitors cannot read customer purchase history', () => denied('customer_store_purchases', {}));
   it('anonymous visitors cannot obtain another customer order reference', () => denied('order_transaction_references', { _orders: ['9ccefea1-1111-2222-3333-444444444444'] }));
+  it('anonymous visitors cannot activate a paid subscription', () => denied('activate_plan_purchase', {_purchase:'9ccefea1-1111-2222-3333-444444444444',_amount:9000}));
+  it('anonymous visitors cannot reserve a customer voucher', () => denied('apply_order_member_voucher', {_order:'9ccefea1-1111-2222-3333-444444444444',_member:'9ccefea1-1111-2222-3333-444444444444',_code:'PLNTEST'}));
+  it('anonymous visitors cannot save a cashier voucher sale', () => denied('pos_record_member_sale', {_tx:{},_items:[]}));
+  it('anonymous visitors cannot save a rider voucher sale', () => denied('rider_record_member_sale', {_tx:{},_items:[],_code:'PLNTEST'}));
 });

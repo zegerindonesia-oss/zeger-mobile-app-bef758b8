@@ -152,6 +152,7 @@ export default function CustomerPaymentMethod({
         body: { action: 'create', order_id: orderId, return_url: `${window.location.origin}/customer-app` },
       });
       setLoading(false);
+      if (data?.paid && !error) { onSuccess('voucher'); return; }
       if (error || !data?.payment_url) {
         toast({ title: 'Pembayaran gagal dibuat', description: data?.error || 'Coba lagi sebentar.', variant: 'destructive' });
         return;

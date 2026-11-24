@@ -6,6 +6,7 @@ import { Loader2, Gift } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { redeemReward, lookupRedemption, previewRedemptionDiscount, type RedemptionInfo } from "@/lib/loyalty";
+import type { MemberDiscountTerms } from '@/lib/member-discount';
 
 export interface AppliedRedemption {
   code: string;
@@ -13,6 +14,7 @@ export interface AppliedRedemption {
   reward_name: string;
   points_spent: number;
   remaining_points: number;
+  terms?: MemberDiscountTerms;
 }
 
 interface Reward {
@@ -33,10 +35,11 @@ interface Props {
   memberPoints: number;
   /** Current bill amount, used to preview the discount. Pass 0 for a plain redeem (customer app). */
   amount?: number;
+  rewardFilter?: 'all' | 'discount';
   onRedeemed: (r: AppliedRedemption) => void;
 }
 
-export function LoyaltyRedeemDialog({ open, onOpenChange, memberId, memberPoints, amount = 0, onRedeemed }: Props) {
+export function LoyaltyRedeemDialog({ open, onOpenChange, memberId, memberPoints, amount = 0, onRedeemed, rewardFilter = 'all' }: Props) {
   const [rewards, setRewards] = useState<Reward[]>([]);
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -52,7 +55,7 @@ export function LoyaltyRedeemDialog({ open, onOpenChange, memberId, memberPoints
           .eq("is_active", true)
           .order("points_required");
         if (error) throw error;
-        setRewards((data || []) as any);
+        setRewards((data || []).filter((r: any) => rewardFilter !== 'discount' || (r.reward_type !== 'free_product' && Number(r.reward_value?.discount_value || r.reward_value?.value || 0) > 0)) as any);
       } catch (e: any) {
         toast.error("Gagal memuat reward: " + e.message);
       } finally {
@@ -60,7 +63,7 @@ export function LoyaltyRedeemDialog({ open, onOpenChange, memberId, memberPoints
       }
     };
     load();
-  }, [open]);
+  }, [open, rewardFilter]);
 
   const handleRedeem = async (reward: Reward) => {
     if (!memberId) return;
@@ -72,16 +75,15 @@ export function LoyaltyRedeemDialog({ open, onOpenChange, memberId, memberPoints
     try {
       const res = await redeemReward(memberId, reward.id);
       let discount = 0;
-      if (amount > 0) {
-        const info: RedemptionInfo | null = await lookupRedemption(res.code);
-        if (info) discount = previewRedemptionDiscount(info, amount);
-      }
+      const info: RedemptionInfo | null = await lookupRedemption(res.code);
+      if (amount > 0 && info) discount = previewRedemptionDiscount(info, amount);
       onRedeemed({
         code: res.code,
         discount,
         reward_name: reward.reward_name,
         points_spent: res.points_spent,
         remaining_points: res.remaining_points,
+        terms: info || undefined,
       });
       toast.success(`Poin ditukar. Kode: ${res.code}`);
       onOpenChange(false);
@@ -97,7 +99,7 @@ export function LoyaltyRedeemDialog({ open, onOpenChange, memberId, memberPoints
       <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Gift className="h-5 w-5" /> Tukar Poin
+            <Gift className="h-5 w-5" /> {rewardFilter === 'discount' ? 'Potongan Diskon' : 'Tukar Poin'}
           </DialogTitle>
         </DialogHeader>
         <p className="text-sm text-muted-foreground">Saldo poin: <strong>{memberPoints}</strong></p>
@@ -106,7 +108,7 @@ export function LoyaltyRedeemDialog({ open, onOpenChange, memberId, memberPoints
             <Loader2 className="h-5 w-5 animate-spin" />
           </div>
         ) : rewards.length === 0 ? (
-          <p className="py-6 text-center text-sm text-muted-foreground">Belum ada reward tersedia</p>
+          <p className="py-6 text-center text-sm text-muted-foreground">{rewardFilter === 'discount' ? 'Belum ada reward diskon yang diatur di Back Office.' : 'Belum ada reward tersedia'}</p>
         ) : (
           <div className="max-h-[60vh] space-y-2 overflow-y-auto">
             {rewards.map((r) => {

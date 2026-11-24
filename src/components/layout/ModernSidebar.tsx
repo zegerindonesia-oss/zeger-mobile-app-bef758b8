@@ -211,6 +211,9 @@ const getMenuItems = (userRole: string): MenuItem[] => [
             path: "/settings/app-management"
           },
           {
+            id: "subscription-plans", label: "Zeger Plan", icon: Smartphone, path: "/settings/app-management/subscriptions"
+          },
+          {
             id: "promo-banners",
             label: "Promo & Banners",
             icon: Image,

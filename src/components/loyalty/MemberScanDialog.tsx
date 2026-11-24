@@ -76,7 +76,7 @@ export function MemberScanDialog({ open, onOpenChange, onSelect, amount = 0 }: P
     setLoading(true);
     try {
       // A scanned reward voucher (RDM…) resolves to its owner so the cashier sees all benefits.
-      if (/^RDM/i.test(trimmed)) {
+      if (/^(RDM|PLN)/i.test(trimmed)) {
         const { data: rd } = await (supabase as any).rpc('lookup_redemption', { _code: trimmed });
         const r = Array.isArray(rd) ? rd[0] : rd;
         if (!r) { toast.error('Voucher tidak ditemukan'); return; }

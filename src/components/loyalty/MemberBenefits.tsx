@@ -43,7 +43,7 @@ export function expiryLabel(iso: string | null) {
 const STATUS: Record<string, string> = { active: 'Bisa dipakai', used: 'Sudah dipakai', expired: 'Kedaluwarsa' };
 
 /** POS: every reward the member owns, so the cashier sees exactly what the customer app shows. */
-export function MemberBenefitsDialog({ open, onOpenChange, memberId, memberName, points, onUse, onRedeemMore }: {
+export function MemberBenefitsDialog({ open, onOpenChange, memberId, memberName, points, onUse, onRedeemMore, onDiscount }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   memberId: string | null | undefined;
@@ -51,13 +51,16 @@ export function MemberBenefitsDialog({ open, onOpenChange, memberId, memberName,
   points: number;
   onUse: (b: MemberBenefit) => void;
   onRedeemMore: () => void;
+  onDiscount?: () => void;
 }) {
   const [items, setItems] = useState<MemberBenefit[]>([]);
   const [loading, setLoading] = useState(false);
   useEffect(() => {
     if (!open || !memberId) return;
     setLoading(true);
-    fetchMemberBenefits(memberId).then(setItems).catch(() => setItems([])).finally(() => setLoading(false));
+    let alive=true;
+    const load=() => fetchMemberBenefits(memberId).then(data => {if(alive) setItems(data);}).catch(() => {if(alive) setItems([]);}).finally(() => {if(alive) setLoading(false);});
+    void load(); const timer=setInterval(load,10000); return () => {alive=false;clearInterval(timer);};
   }, [open, memberId]);
 
   const active = items.filter((b) => b.status === 'active');
@@ -69,9 +72,9 @@ export function MemberBenefitsDialog({ open, onOpenChange, memberId, memberName,
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2"><Gift className="h-5 w-5" /> Benefit {memberName || 'Member'}</DialogTitle>
         </DialogHeader>
-        <div className="flex items-center justify-between rounded-lg bg-muted/50 p-3 text-sm">
+        <div className="flex items-center justify-between gap-2 rounded-lg bg-muted/50 p-3 text-sm">
           <span>Saldo poin: <strong>{points}</strong></span>
-          <Button size="sm" variant="outline" onClick={onRedeemMore}>Tukar poin</Button>
+          <div className="flex flex-wrap justify-end gap-2"><Button size="sm" variant="outline" onClick={onRedeemMore}>Tukar poin</Button>{onDiscount && <Button size="sm" onClick={onDiscount}>Potongan diskon</Button>}</div>
         </div>
         {loading ? (
           <div className="flex justify-center py-8"><Loader2 className="h-5 w-5 animate-spin" /></div>
@@ -97,7 +100,7 @@ export function MemberBenefitsDialog({ open, onOpenChange, memberId, memberName,
                 <p className="pt-2 text-xs font-semibold uppercase text-muted-foreground">Riwayat</p>
                 <div className="space-y-1.5">
                   {past.map((b) => (
-                    <div key={b.id} className="flex items-center justify-between rounded-lg border px-3 py-2 text-sm opacity-70">
+                    <div key={b.id} className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm opacity-70">
                       <span className="truncate">{b.reward_name}</span>
                       <Badge variant="secondary" className="text-[10px]">{STATUS[b.status] || b.status}</Badge>
                     </div>

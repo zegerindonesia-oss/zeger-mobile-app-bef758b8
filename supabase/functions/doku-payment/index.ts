@@ -31,8 +31,11 @@ const safeReturnUrl = (u?: string) => {
 }
 
 const Body = z.object({
-  action: z.enum(['create', 'status']),
-  order_id: z.string().uuid(),
+  action: z.enum(['create', 'status', 'create_plan', 'status_plan', 'apply_order_voucher']),
+  order_id: z.string().uuid().optional(),
+  plan_id: z.string().uuid().optional(),
+  purchase_id: z.string().uuid().optional(),
+  voucher_code: z.string().min(3).max(80).optional(),
   return_url: z.string().url().max(500).optional(),
 })
 
@@ -68,11 +71,20 @@ Deno.serve(async (req) => {
     return { paid: status === 'SUCCESS', status, amount: Number(data?.order?.amount) || 0 }
   }
   const markPaid = async (orderId: string, amount: number) => {
+    const { data: purchase } = await admin.from('plan_purchases').select('id,amount,status').eq('id',orderId).maybeSingle()
+    if (purchase) {
+      if (purchase.status !== 'paid') {
+        const { error } = await admin.rpc('activate_plan_purchase', {_purchase:orderId,_amount:amount})
+        if (error) throw error
+      }
+      return
+    }
     const { data: o } = await admin.from('customer_orders').select('total_price, status').eq('id', orderId).maybeSingle()
     if (!o || o.status !== 'pending_payment') return
-    if (Math.round(Number(o.total_price)) > amount) { console.error('doku amount mismatch', orderId); return }
-    await admin.from('customer_orders').update({ status: 'pending', payment_method: 'doku' })
+    if (Math.round(Number(o.total_price)) !== amount) throw new Error('Nominal pembayaran tidak sesuai pesanan');
+    const { error } = await admin.from('customer_orders').update({ status: 'pending', payment_method: 'doku' })
       .eq('id', orderId).eq('status', 'pending_payment')
+    if (error) throw error
     console.log('doku paid', orderId)
   }
 
@@ -100,15 +112,63 @@ Deno.serve(async (req) => {
 
     const parsed = Body.safeParse(JSON.parse(rawBody || '{}'))
     if (!parsed.success) return json({ error: parsed.error.flatten().fieldErrors }, 400)
-    const { action, order_id, return_url } = parsed.data
+    const { action, order_id, return_url, plan_id, purchase_id, voucher_code } = parsed.data
 
     // Caller must be able to see the order under their own RLS.
     const userSb = createClient(url, Deno.env.get('SUPABASE_ANON_KEY')!, {
       global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } },
     })
+    const { data: identity, error: authError } = await userSb.auth.getUser()
+    if (authError || !identity.user) return json({error:'Login diperlukan'},401)
+    if (action === 'create_plan' || action === 'status_plan') {
+      const { data: member } = await userSb.from('customer_users').select('id,tenant_id,name,phone,email').eq('user_id',identity.user.id).eq('is_active',true).maybeSingle()
+      if (!member) return json({error:'Member tidak ditemukan'},403)
+      if (action === 'status_plan') {
+        if (!purchase_id) return json({error:'Pembelian wajib'},400)
+        const { data: purchase } = await userSb.from('plan_purchases').select('id,status').eq('id',purchase_id).eq('member_id',member.id).maybeSingle()
+        if (!purchase) return json({error:'Pembelian tidak ditemukan'},404)
+        if (purchase.status === 'paid') return json({paid:true,status:'SUCCESS'})
+        const state = await checkPaid(purchase.id)
+        if (state.paid) await markPaid(purchase.id,state.amount)
+        return json({paid:state.paid,status:state.status})
+      }
+      if (!plan_id) return json({error:'Paket wajib'},400)
+      const { data: plan } = await userSb.from('subscription_plans').select('*').eq('id',plan_id).eq('tenant_id',member.tenant_id).eq('is_active',true).maybeSingle()
+      if (!plan || Number(plan.price)<=0) return json({error:'Paket berbayar tidak tersedia'},400)
+      const benefits = Array.isArray(plan.benefits) ? plan.benefits as any[] : []
+      if (!benefits.length || benefits.some(b => !['free_product','fixed','percentage'].includes(b.kind) || !Number.isInteger(b.qty) || b.qty<1 || b.qty>1000 || (b.kind==='free_product' ? !b.product_id : Number(b.value)<=0))) return json({error:'Benefit paket belum lengkap. Hubungi pengelola untuk mengatur menu dan nilai benefit.'},400)
+      if (!Number.isInteger(plan.period_days) || plan.period_days < 1 || benefits.some(b => b.kind==='percentage' && Number(b.value)>100 || Number(b.min_transaction || 0)<0 || Number(b.max_discount || 0)<0)) return json({error:'Aturan paket tidak valid'},400)
+      for (const b of benefits.filter(b => b.kind==='free_product')) {
+        const {data:product} = await admin.from('products').select('id').eq('id',b.product_id).eq('tenant_id',member.tenant_id).eq('is_active',true).maybeSingle()
+        if (!product) return json({error:'Menu benefit tidak tersedia untuk bisnis ini'},400)
+      }
+      const { data: active } = await userSb.from('customer_subscriptions').select('id').eq('user_id',member.id).eq('status','active').gt('ends_at',new Date().toISOString()).limit(1)
+      if (active?.length) return json({error:'Paket member masih aktif'},409)
+      // Reuse one checkout so repeat taps cannot create duplicate payments.
+      const { data: existing } = await admin.from('plan_purchases').select('*').eq('member_id',member.id).eq('plan_id',plan.id).eq('status','pending').gt('created_at',new Date(Date.now()-25*60000).toISOString()).order('created_at',{ascending:false}).limit(1).maybeSingle()
+      if (existing?.payment_url) return json({payment_url:existing.payment_url,payment_id:existing.id,amount:existing.amount})
+      const { data: purchase, error: createError } = await admin.from('plan_purchases').insert({member_id:member.id,tenant_id:member.tenant_id,plan_id:plan.id,amount:Number(plan.price),plan_name:plan.name,period_days:plan.period_days,benefits:plan.benefits}).select().single()
+      if (createError || !purchase) throw createError || new Error('Pembelian gagal')
+      const callback = new URL(safeReturnUrl(return_url)); callback.searchParams.set('tab','subscription'); callback.searchParams.set('plan_payment',purchase.id)
+      const {ok,data} = await doku('POST','/checkout/v1/payment', {order:{amount:purchase.amount,invoice_number:purchase.id,currency:'IDR',callback_url:callback.toString(),auto_redirect:true},payment:{payment_due_date:30},customer:{id:member.id,name:member.name || 'Member Zeger',phone:member.phone || undefined,email:member.email || undefined}})
+      const paymentUrl = data?.response?.payment?.url
+      if (!ok || !paymentUrl) return json({error:'Pembayaran DOKU belum dapat dibuat'},502)
+      const {error: saveError} = await admin.from('plan_purchases').update({payment_url:paymentUrl,updated_at:new Date().toISOString()}).eq('id',purchase.id)
+      if (saveError) throw saveError
+      return json({payment_url:paymentUrl,payment_id:purchase.id,amount:purchase.amount})
+    }
+    if (!order_id) return json({error:'Pesanan wajib'},400)
     const { data: order } = await userSb.from('customer_orders').select('id, total_price, status, user_id').eq('id', order_id).maybeSingle()
     if (!order) return json({ error: 'Pesanan tidak ditemukan' }, 404)
 
+    if (action === 'apply_order_voucher') {
+      if (!voucher_code) return json({error:'Voucher wajib'},400)
+      const {data:member} = await userSb.from('customer_users').select('id').eq('user_id',identity.user.id).eq('id',order.user_id).maybeSingle()
+      if (!member) return json({error:'Pesanan bukan milik member'},403)
+      const {data:total,error} = await admin.rpc('apply_order_member_voucher',{_order:order.id,_member:member.id,_code:voucher_code})
+      if (error) return json({error:error.message},400)
+      return json({total_price:total})
+    }
     if (action === 'status') {
       const s = await checkPaid(order.id)
       if (s.paid) await markPaid(order.id, s.amount)
@@ -117,6 +177,11 @@ Deno.serve(async (req) => {
 
     if (order.status !== 'pending_payment') return json({ error: 'Pesanan sudah dibayar atau tidak menunggu pembayaran' }, 400)
     const amount = Math.round(Number(order.total_price))
+    if (amount === 0) {
+      const {error} = await admin.from('customer_orders').update({status:'pending',payment_method:'voucher'}).eq('id',order.id).eq('status','pending_payment')
+      if (error) throw error
+      return json({paid:true,amount:0})
+    }
     const { data: cust } = await admin.from('customer_users').select('name, phone, email').eq('id', order.user_id).maybeSingle()
     const { ok, data } = await doku('POST', '/checkout/v1/payment', {
       order: {

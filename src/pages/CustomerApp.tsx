@@ -155,7 +155,7 @@ function CustomerAppInner() {
   const tab = searchParams.get('tab');
   const orderId = searchParams.get('id');
 
-  useEffect(() => { if (tab === 'orders' || tab === 'tracking') setActiveView('orders'); }, [tab]);
+  useEffect(() => { if (tab === 'orders' || tab === 'tracking') setActiveView('orders'); if (tab === 'subscription') setActiveView('subscription'); }, [tab]);
 
   // Check authentication and fetch customer profile
   useEffect(() => {
@@ -609,7 +609,7 @@ function CustomerAppInner() {
           latitude: orderData.deliveryLat,
           longitude: orderData.deliveryLng,
           payment_method: 'pending', // Will be updated after payment method selection
-          total_price: orderData.totalPrice,
+          total_price: orderData.totalPrice + (orderData.benefitDiscount || 0),
           delivery_fee: orderData.deliveryFee,
           discount_amount: orderData.discount,
           status: 'pending_payment',
@@ -644,6 +644,11 @@ function CustomerAppInner() {
       }
 
       console.log('✅ Order items created');
+      if (orderData.benefitCode) {
+        const {data,error} = await supabase.functions.invoke('doku-payment',{body:{action:'apply_order_voucher',order_id:order.id,voucher_code:orderData.benefitCode}});
+        if (error || data?.error) throw new Error(data?.error || 'Voucher belum dapat dipakai');
+        orderData = {...orderData,totalPrice:data.total_price};
+      }
 
       // 3. Save order data with order ID
       setPendingOrderData({

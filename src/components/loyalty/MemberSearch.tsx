@@ -46,7 +46,7 @@ export function MemberSearch({ onSelect, value, onChange, placeholder = 'Cari me
       onBlur={() => { blurTimer.current = setTimeout(() => setExpanded(false), 150); }}
       onKeyDown={event => { if (event.key === 'Escape') setExpanded(false); }}
       onChange={event => { setLocal(event.target.value); onChange?.(event.target.value); setExpanded(true); }} />
-    {expanded && query.trim().length >= 2 && <div className="absolute inset-x-0 top-full z-50 mt-2 max-h-72 overflow-y-auto rounded-xl border bg-popover text-popover-foreground shadow-lg">
+    {expanded && query.trim().length >= 2 && <div className="pos-member-results absolute inset-x-0 top-full z-50 mt-2 max-h-72 overflow-y-auto rounded-xl border bg-card text-card-foreground shadow-lg">
       {loading ? <div role="status" className="flex items-center gap-2 p-3 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Mencari member…</div>
         : error ? <p role="alert" className="p-3 text-sm text-destructive">{error}</p>
         : results.length === 0 ? <p className="p-3 text-sm text-muted-foreground">Member tidak ditemukan</p>

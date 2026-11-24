@@ -1,3 +1,4 @@
+import { fetchMemberBenefits, benefitLabel, type MemberBenefit } from '@/components/loyalty/MemberBenefits';
 import { useState, useEffect, useMemo } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
@@ -98,6 +99,9 @@ export default function CustomerCheckout({
   const paymentMethod: string = "e_wallet";
   const [usePoints, setUsePoints] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [benefits, setBenefits] = useState<MemberBenefit[]>([]);
+  const [selectedBenefit, setSelectedBenefit] = useState<MemberBenefit | null>(null);
+  useEffect(() => { if (customerUser?.id && !guestMode) fetchMemberBenefits(customerUser.id).then(v => setBenefits(v.filter(b => b.status==='active'))).catch(() => setBenefits([])); }, [customerUser?.id,guestMode]);
   const [vouchers, setVouchers] = useState<ClaimedVoucher[]>([]);
   const [selectedVoucher, setSelectedVoucher] = useState<ClaimedVoucher | null>(null);
   const [showVouchers, setShowVouchers] = useState(false);
@@ -171,10 +175,17 @@ export default function CustomerCheckout({
     [selectedVoucher, subtotal, shippingDue],
   );
 
+  const benefitDiscount = useMemo(() => {
+    const b=selectedBenefit; if (!b || subtotal < b.min_transaction) return 0;
+    let discount=b.discount_type==='percentage' ? subtotal*b.discount_value/100 : b.discount_value;
+    if (b.product_id) discount=Math.min(discount,cart.filter(i => i.id===b.product_id).reduce((n,i) => n+unitPrice(i as any)*i.quantity,0));
+    if (b.max_discount) discount=Math.min(discount,b.max_discount);
+    return Math.max(0,Math.min(Math.round(discount),subtotal));
+  }, [selectedBenefit,cart,subtotal]);
   const payableBeforePoints = Math.max(0, subtotal + takeAwayCharge + shippingDue - voucherDiscount);
   const maxPointsCanUse = Math.max(0, Math.min(customerUser.points || 0, Math.floor(payableBeforePoints / 500)));
   const pointsDiscount = usePoints ? maxPointsCanUse * 500 : 0;
-  const total = Math.max(0, subtotal + deliveryFee + takeAwayCharge - deliveryDiscount - voucherDiscount - pointsDiscount);
+  const total = Math.max(0, subtotal + deliveryFee + takeAwayCharge - deliveryDiscount - voucherDiscount - pointsDiscount - benefitDiscount);
   const earnedPoints = pointsFor(total);
 
   useEffect(() => {
@@ -208,6 +219,8 @@ export default function CustomerCheckout({
       courier: orderType === "outlet_delivery" && courier ? courier : undefined,
       takeAwayCharge,
       discount: deliveryDiscount + pointsDiscount + voucherDiscount,
+      benefitCode: benefitDiscount > 0 ? selectedBenefit?.code : undefined,
+      benefitDiscount,
       voucherDiscount,
       userVoucherId: voucherDiscount > 0 ? selectedVoucher?.id : undefined,
       voucherCode: voucherDiscount > 0 ? selectedVoucher?.voucher?.code : undefined,
@@ -441,6 +454,7 @@ export default function CustomerCheckout({
           </button>
         )}
 
+        {!guestMode && benefits.length > 0 && <section className="space-y-2"><p className="text-sm font-bold">Benefit & Voucher Member</p>{benefits.map(b => {const eligible=subtotal>=b.min_transaction && (!b.product_id || cart.some(i => i.id===b.product_id));return <Button key={b.id} variant={selectedBenefit?.id===b.id ? 'default' : 'outline'} disabled={!eligible} className="h-auto min-h-14 w-full justify-between whitespace-normal p-3 text-left" onClick={() => {setSelectedBenefit(selectedBenefit?.id===b.id ? null : b);setSelectedVoucher(null);setUsePoints(false);}}><span>{b.reward_name}<span className="block text-xs">{benefitLabel(b)}{!eligible && ' · Tambahkan menu / penuhi minimum belanja'}</span></span>{selectedBenefit?.id===b.id && <Check className="shrink-0" />}</Button>;})}</section>}
         {/* Best voucher */}
         {bestVoucher && selectedVoucher?.id !== bestVoucher.uv.id && (
           <div className="flex items-center gap-3 rounded-3xl border-2 border-zeger/40 bg-zeger-soft/50 p-4">
@@ -449,7 +463,7 @@ export default function CustomerCheckout({
               <p className="text-sm font-bold">1 voucher terbaik untukmu</p>
               <p className="text-[11px] font-semibold text-zeger">Dapat diskon {formatRupiah(bestVoucher.value)}</p>
             </div>
-            <button type="button" onClick={() => setSelectedVoucher(bestVoucher.uv)} className="cx-btn cx-btn-ghost px-4 py-2 text-xs">Pakai</button>
+            <button type="button" onClick={() => {setSelectedVoucher(bestVoucher.uv);setSelectedBenefit(null);}} className="cx-btn cx-btn-ghost px-4 py-2 text-xs">Pakai</button>
           </div>
         )}
 
@@ -490,7 +504,7 @@ export default function CustomerCheckout({
                   key={uv.id}
                   type="button"
                   disabled={!!blocked}
-                  onClick={() => setSelectedVoucher(active ? null : uv)}
+                  onClick={() => {setSelectedVoucher(active ? null : uv);setSelectedBenefit(null);}}
                   data-active={active}
                   className={cn('cx-opt w-full px-4 py-3 flex items-center gap-3 text-left', blocked && 'opacity-50')}
                 >
@@ -528,7 +542,7 @@ export default function CustomerCheckout({
             role="switch"
             aria-checked={usePoints}
             disabled={maxPointsCanUse === 0}
-            onClick={() => setUsePoints((v) => !v)}
+            onClick={() => {setUsePoints((v) => !v);setSelectedBenefit(null);}}
             className={cn(
               'relative h-7 w-12 rounded-full transition-all shrink-0 disabled:opacity-40',
               usePoints ? 'bg-zeger shadow-[inset_0_1px_3px_hsl(355_70%_30%/0.5)]' : 'bg-[hsl(var(--cx-rail))]'
@@ -583,6 +597,7 @@ export default function CustomerCheckout({
               {takeAwayCharge > 0 && <Row label="Biaya kemasan" value={formatRupiah(takeAwayCharge)} />}
               {deliveryFee > 0 && <Row label="Ongkos kirim" value={formatRupiah(deliveryFee)} />}
               {deliveryDiscount > 0 && <Row label={`Diskon ongkir ${cfg.order.delivery_discount_percent}%`} value={`-${formatRupiah(deliveryDiscount)}`} accent />}
+              {benefitDiscount > 0 && <Row label={selectedBenefit?.reward_name || 'Benefit'} value={`-${formatRupiah(benefitDiscount)}`} accent />}
               {voucherDiscount > 0 && <Row label={`Voucher ${selectedVoucher?.voucher?.code}`} value={`-${formatRupiah(voucherDiscount)}`} accent />}
               {pointsDiscount > 0 && <Row label={`Zeger Point (${maxPointsCanUse})`} value={`-${formatRupiah(pointsDiscount)}`} accent />}
             </div>

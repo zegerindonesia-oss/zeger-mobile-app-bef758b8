@@ -1,3 +1,6 @@
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import type { PlanBenefit } from '@/lib/plan-benefits';
 import { useEffect, useMemo, useState } from 'react';
 import { Cake, ChevronLeft, Coffee, Gift, Package, Percent } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
@@ -5,7 +8,7 @@ import { useToast } from '@/hooks/use-toast';
 import { cxArt, formatRupiah } from '@/lib/customer-art';
 
 interface Props { customerUser: any; onBack: () => void }
-interface Benefit { title: string; subtitle?: string; qty?: number }
+type Benefit = PlanBenefit;
 interface Plan {
   id: string; name: string; description: string | null; price: number; quota: number;
   period_days: number; image_url: string | null; tier: string; is_best: boolean; benefits: Benefit[];
@@ -27,6 +30,9 @@ export function CustomerSubscription({ customerUser, onBack }: Props) {
   const [mySub, setMySub] = useState<Sub | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [detail, setDetail] = useState<Benefit | null>(null);
+  const [paymentUrl, setPaymentUrl] = useState('');
+  const [purchaseId, setPurchaseId] = useState(() => new URLSearchParams(window.location.search).get('plan_payment') || localStorage.getItem(`zeger-plan-payment-${customerUser?.id}`) || '');
 
   const load = async () => {
     const [{ data: p }, { data: s }] = await Promise.all([
@@ -42,6 +48,15 @@ export function CustomerSubscription({ customerUser, onBack }: Props) {
     setMySub(s && s.length ? (s[0] as any) : null);
     setLoading(false);
   };
+
+  useEffect(() => { const refresh = () => { void load(); }; const timer = setInterval(refresh,15000); window.addEventListener('focus',refresh); return () => {clearInterval(timer);window.removeEventListener('focus',refresh);}; }, [customerUser?.id]);
+
+  useEffect(() => {
+    if (!purchaseId || !customerUser?.id) return;
+    let stopped=false;
+    const check = async () => { const {data} = await supabase.functions.invoke('doku-payment',{body:{action:'status_plan',purchase_id:purchaseId}}); if (!stopped && data?.paid) {setPaymentUrl('');setPurchaseId('');localStorage.removeItem(`zeger-plan-payment-${customerUser.id}`);toast({title:'Zeger Plan aktif',description:'Voucher benefit sudah tersedia.'});void load();} };
+    void check(); const timer=setInterval(check,5000); return () => {stopped=true;clearInterval(timer);};
+  }, [purchaseId,customerUser?.id]);
 
   useEffect(() => { load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [customerUser?.id]);
 
@@ -61,12 +76,19 @@ export function CustomerSubscription({ customerUser, onBack }: Props) {
   const subscribe = async () => {
     if (!plan || !customerUser?.id) return;
     setBusy(true);
-    // Activation is server-side: free plans only; paid plans are activated by staff after payment.
-    const { error } = await (supabase as any).rpc('subscribe_free_plan', { _plan: plan.id });
-    setBusy(false);
-    if (error) { toast({ title: 'Gagal berlangganan', description: error.message, variant: 'destructive' }); return; }
-    toast({ title: 'Selamat, kamu member MyZeger Plan!', description: plan.name });
-    load();
+    try {
+      if (plan.price > 0) {
+        const { data, error } = await supabase.functions.invoke('doku-payment', {body:{action:'create_plan',plan_id:plan.id,return_url:`${window.location.origin}${window.location.pathname}?tab=subscription`}});
+        if (error || !data?.payment_url) throw new Error(data?.error || 'Pembayaran DOKU belum tersedia');
+        localStorage.setItem(`zeger-plan-payment-${customerUser.id}`,data.payment_id);
+        setPurchaseId(data.payment_id); setPaymentUrl(data.payment_url);
+      } else {
+        const { error } = await supabase.rpc('subscribe_free_plan', {_plan:plan.id});
+        if (error) throw error;
+        toast({ title:'Zeger Plan aktif',description:plan.name }); await load();
+      }
+    } catch(e:any) { toast({title:'Belum bisa berlangganan',description:e.message,variant:'destructive'}); }
+    finally { setBusy(false); }
   };
 
   return (
@@ -114,14 +136,14 @@ export function CustomerSubscription({ customerUser, onBack }: Props) {
         <>
           <div className="cx-seg mx-4 mt-5 grid gap-1" style={{ gridTemplateColumns: `repeat(${Math.min(plans.length, 3)}, minmax(0,1fr))` }}>
             {plans.slice(0, 3).map((p) => (
-              <button key={p.id} onClick={() => setSelected(p.id)} data-active={selected === p.id} className="cx-seg-item relative py-3 text-sm">
+              <Button variant="ghost" key={p.id} onClick={() => setSelected(p.id)} data-active={selected === p.id} className="cx-seg-item relative py-3 text-sm">
                 {p.name}
                 {p.is_best && (
                   <span className="absolute -top-2 right-1.5 rounded-full bg-zeger-gold px-2 py-0.5 text-[10px] font-extrabold text-[hsl(30_60%_18%)] shadow-sm">
                     Best
                   </span>
                 )}
-              </button>
+              </Button>
             ))}
           </div>
 
@@ -132,11 +154,11 @@ export function CustomerSubscription({ customerUser, onBack }: Props) {
                 <article key={i} className="cx-ticket flex items-stretch overflow-hidden">
                   <div className="flex flex-1 items-center gap-3 p-3.5">
                     <span className="cx-stage flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-zeger">
-                      <Icon className="h-6 w-6" />
+                      <span>{b.image_url ? <img src={b.image_url} alt={b.title} className="h-12 w-12 rounded-lg object-cover" /> : <Icon className="h-6 w-6" />}</span>
                     </span>
                     <div className="min-w-0">
                       <p className="text-sm font-extrabold leading-tight">{b.title}</p>
-                      {b.subtitle && <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">{b.subtitle}</p>}
+                      {b.subtitle && <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">{b.subtitle}</p>}<Button size="sm" variant="link" className="px-0" onClick={() => setDetail(b)}>Ketentuan <ChevronLeft className="rotate-180" /></Button>
                     </div>
                   </div>
                   <div className="cx-dash relative flex w-[84px] shrink-0 flex-col items-center justify-center">
@@ -162,13 +184,15 @@ export function CustomerSubscription({ customerUser, onBack }: Props) {
             {formatRupiah(plan.price)} <span className="text-sm font-semibold text-muted-foreground">/ {plan.period_days} hari</span>
           </p>
           <p className="mt-0.5 text-[11px] text-muted-foreground">
-            Diperpanjang otomatis seharga {formatRupiah(plan.price)} pada {renewDate}
+            Berlaku {plan.period_days} hari setelah pembayaran; perpanjangan dilakukan saat kamu membeli lagi.
           </p>
-          <button onClick={subscribe} disabled={!!mySub || busy} className="cx-btn cx-btn-primary mt-3 w-full py-3.5 text-base">
+          <Button onClick={subscribe} disabled={!!mySub || busy} className="cx-btn cx-btn-primary mt-3 w-full py-3.5 text-base">
             {mySub ? 'Kamu sudah berlangganan' : busy ? 'Memproses…' : 'Langganan Sekarang'}
-          </button>
+          </Button>
         </div>
       )}
+      <Dialog open={!!detail} onOpenChange={v => {if (!v) setDetail(null);}}><DialogContent className="max-w-md rounded-2xl bg-background"><DialogHeader><DialogTitle>{detail?.title}</DialogTitle></DialogHeader>{detail?.image_url && <img src={detail.image_url} alt={detail.title} className="aspect-square max-h-60 w-full rounded-lg object-contain" />}<p>{detail?.subtitle}</p><p className="whitespace-pre-line text-sm">{detail?.terms || 'Berlaku selama masa aktif paket, satu voucher untuk satu transaksi.'}</p><p className="text-sm">{detail?.qty || 1} voucher · Minimum belanja {formatRupiah(detail?.min_transaction || 0)}</p></DialogContent></Dialog>
+      <Dialog open={!!paymentUrl} onOpenChange={v => {if (!v) setPaymentUrl('');}}><DialogContent className="flex h-[90dvh] max-w-xl flex-col bg-background"><DialogHeader><DialogTitle>Pembayaran Zeger Plan</DialogTitle></DialogHeader><iframe title="Pembayaran DOKU" src={paymentUrl || undefined} className="h-full min-h-0 w-full flex-1 border-0" /><Button variant="outline" onClick={() => window.location.assign(paymentUrl)}>Buka pembayaran DOKU</Button></DialogContent></Dialog>
     </div>
   );
 }

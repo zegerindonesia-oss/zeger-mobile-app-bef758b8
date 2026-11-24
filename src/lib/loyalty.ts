@@ -17,6 +17,7 @@ export interface RedemptionInfo {
   max_discount: number | null;
   min_transaction: number;
   status: string;
+  product_id?: string | null;
 }
 
 export interface PointHistoryRow {

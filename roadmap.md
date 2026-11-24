@@ -1,4 +1,6 @@
 # Roadmap
+- [x] Dropdown member solid; filter/tag channel transaksi; potongan mengikuti reward; editor benefit Zeger Plan + DOKU + voucher bersama. 32 uji lulus, 6 aturan aktivasi/kuota diuji tanpa menyimpan data percobaan; tampilan ponsel/tablet diverifikasi dengan data simulasi.
+- [ ] Uji pembayaran paket DOKU → pemakaian voucher di kasir/rider/customer melalui akun asli — sesi Supabase eksternal tidak tersedia; paket lama memerlukan konfigurasi benefit menu/nilai oleh pengelola sebelum dijual.
 - [x] Riwayat customer tanpa kedip, nomor transaksi resmi yang sama, pencarian nama/HP/kode dan scan member bersama di POS kasir/rider; 20 uji lulus dan layar ponsel/tablet diuji dengan data contoh.
 - [ ] Uji belanja member → poin → riwayat customer melalui kasir/rider asli dan scan kamera fisik — sesi Supabase eksternal serta perangkat kamera asli tidak tersedia.
 - [x] Perbaiki Pick Up: status tanpa rider, unduh QR tanpa navigasi, pesanan/bukti bayar di POS cabang; 12 uji lulus dan layar ponsel/kasir diuji dengan pesanan simulasi. Satu pesanan riil yang tertahan dipulihkan menjadi pending.

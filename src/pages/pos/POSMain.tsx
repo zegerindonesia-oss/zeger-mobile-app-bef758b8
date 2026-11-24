@@ -42,7 +42,7 @@ import { MemberScanDialog, awardLoyaltyPoints, type LoyaltyMember } from '@/comp
 import { LoyaltyRedeemDialog, type AppliedRedemption } from '@/components/loyalty/LoyaltyRedeemDialog';
 import { PointsHistoryList } from '@/components/loyalty/PointsHistoryList';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { getLoyaltyEarnSettings, useRedemption, DEFAULT_EARN_SETTINGS, type LoyaltyEarnSettings } from '@/lib/loyalty';
+import { getLoyaltyEarnSettings, DEFAULT_EARN_SETTINGS, type LoyaltyEarnSettings } from '@/lib/loyalty';
 
 import { POSPrinterSettings } from '@/components/pos/POSPrinterSettings';
 import { POSShiftReport } from '@/components/pos/POSShiftReport';
@@ -50,7 +50,7 @@ import { loadPrintSettings, printReceipt, printKitchen, printStickersOnly, DEFAU
 import { enqueueOfflineSale } from '@/lib/pos-offline';
 import { POSVoiceOrder } from '@/components/pos/POSVoiceOrder';
 import type { POSCartItem } from '@/hooks/usePOSCart';
-import { MemberBenefitsDialog, type MemberBenefit } from '@/components/loyalty/MemberBenefits';
+import { MemberBenefitsDialog, fetchMemberBenefits, type MemberBenefit } from '@/components/loyalty/MemberBenefits';
 import { lookupRedemption as lookupRdm, previewRedemptionDiscount as previewRdm } from '@/lib/loyalty';
 
 /** Modifiers + free notes combined for receipt, KDS, and reports. */
@@ -111,6 +111,7 @@ const POSMain = () => {
   const [reportsOpen, setReportsOpen] = useState(false);
   const receiptPhoneRef = useRef<string>('');
   const [redeemOpen, setRedeemOpen] = useState(false);
+  const [redeemFilter, setRedeemFilter] = useState<'all' | 'discount'>('all');
   const [benefitsOpen, setBenefitsOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [redemption, setRedemption] = useState<AppliedRedemption | null>(null);
@@ -273,6 +274,7 @@ const POSMain = () => {
       }
 
       const isOffline = !navigator.onLine;
+      if (isOffline && redemption) throw new Error('Pembayaran voucher memerlukan koneksi online');
       const txRow = {
           id: tableTxnId || crypto.randomUUID(),
           transaction_number: txNum,
@@ -299,6 +301,8 @@ const POSMain = () => {
           status: 'paid',
           paid_at: new Date().toISOString(),
           member_id: member?.id || null,
+          redemption_code: redemption?.code || null,
+          member_discount_amount: redemptionDiscount,
       };
       const tx = { id: txRow.id };
       const itemsPayload = cart.items.map((i) => ({
@@ -322,21 +326,25 @@ const POSMain = () => {
           stock: cart.items.filter((i) => !i.is_custom).map((i) => ({ product_id: i.product_id, qty: i.qty })),
         });
       } else {
-        const { data: txIns, error: txErr } = await supabase.from('pos_transactions').insert(txRow as any).select('queue_number' as any).maybeSingle();
-        if (txErr) throw txErr;
-        queueNo = (txIns as any)?.queue_number ?? null;
-        const { error: itemErr } = await supabase.from('pos_transaction_items').insert(itemsPayload);
-        if (itemErr) throw itemErr;
+        if (redemption) {
+          const { data, error } = await supabase.rpc('pos_record_member_sale', { _tx: txRow, _items: itemsPayload });
+          if (error) throw error;
+          queueNo = data;
+        } else {
+          const { data: txIns, error: txErr } = await supabase.from('pos_transactions').insert(txRow as any).select('queue_number' as any).maybeSingle();
+          if (txErr) throw txErr;
+          queueNo = (txIns as any)?.queue_number ?? null;
+          const { error: itemErr } = await supabase.from('pos_transaction_items').insert(itemsPayload);
+          if (itemErr) throw itemErr;
+        }
 
         // Secondary bookkeeping runs in the background so the receipt shows immediately.
         const stockItems = cart.items.map((i) => ({ product_id: i.product_id, qty: i.qty, is_custom: i.is_custom }));
-        const redemptionCode = redemption?.code;
-        const redemptionBase = cart.totals.total - voucherDiscount;
         void Promise.allSettled([
           decrementInventory(userProfile.branch_id, stockItems),
           (supabase as any).rpc('deduct_recipe_for_transaction', { _transaction_id: tx.id }),
           voucher?.voucher_id ? markVoucherUsed(voucher.voucher_id, tx.id) : Promise.resolve(),
-          redemptionCode ? useRedemption(redemptionCode, redemptionBase, 'pos', tx.id) : Promise.resolve(),
+
         ]).then((r) => r.forEach((x) => x.status === 'rejected' && console.error('post-payment task failed', x.reason)));
       }
 
@@ -620,6 +628,22 @@ const POSMain = () => {
   };
 
   const totalPromoDiscount = promo.totalPromoDiscount;
+  useEffect(() => {
+    if (!redemption?.code || !member?.id) return;
+    let alive=true;
+    void fetchMemberBenefits(member.id).then(list => {
+      const b=list.find(x => x.code===redemption.code);
+      if (!alive) return;
+      if (!b || b.status!=='active') {setRedemption(null);return;}
+      const base=Math.max(0,cart.totals.total-totalPromoDiscount);
+      let discount = base < b.min_transaction ? 0 : b.discount_type==='percentage' ? base*b.discount_value/100 : b.discount_value;
+      if (b.product_id) discount=Math.min(discount,cart.items.filter(i => i.product_id===b.product_id).reduce((n,i) => n+(i.price-i.discount_item)*i.qty,0));
+      if (b.max_discount) discount=Math.min(discount,b.max_discount);
+      discount=Math.max(0,Math.min(Math.round(discount),base));
+      setRedemption(r => r && r.discount!==discount ? {...r,discount} : r);
+    });
+    return () => {alive=false;};
+  }, [redemption?.code,member?.id,cart.totals.total,totalPromoDiscount,JSON.stringify(cart.items)]);
   const paymentTotal = pendingSplit
     ? pendingSplit.splits[splitIndex]?.amount || 0
     : Math.max(0, cart.totals.total - totalPromoDiscount - (redemption?.discount || 0));
@@ -906,10 +930,12 @@ const POSMain = () => {
         memberId={member?.id}
         memberName={member?.name}
         points={member?.points ?? 0}
-        onRedeemMore={() => { setBenefitsOpen(false); setRedeemOpen(true); }}
+        onRedeemMore={() => { setRedeemFilter('all'); setBenefitsOpen(false); setRedeemOpen(true); }}
+        onDiscount={() => { setRedeemFilter('discount'); setBenefitsOpen(false); setRedeemOpen(true); }}
         onUse={(b) => { applyBenefit(b).catch((e) => toast.error(e.message || 'Gagal memakai voucher')); }}
       />
       <LoyaltyRedeemDialog
+        rewardFilter={redeemFilter}
         open={redeemOpen}
         onOpenChange={setRedeemOpen}
         memberId={member?.id}
