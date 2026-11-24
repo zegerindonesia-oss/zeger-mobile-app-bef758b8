@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchPaidAppSales } from '@/lib/paid-app-sales';
 import { useAuth } from "@/hooks/useAuth";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -39,9 +40,10 @@ export default function POSProfitLoss() {
         pageAll((x, y) => db.from("pos_transactions").select("id,status,void_at,subtotal,discount_item,discount_bill,service_charge,tax,total").eq("branch_id", branchId).gte("created_at", a).lte("created_at", b).range(x, y)),
         db.rpc("pos_profit_loss_expenses", { _branch_id: branchId, _from: a, _to: b }).then((r: any) => r.data || []),
       ]);
-      const paid = txs.filter((t: any) => t.status === "paid" && !t.void_at);
-      const ids = paid.map((t: any) => t.id);
-      const items: any[] = [];
+      const app = await fetchPaidAppSales(from, to, branchId);
+      const paid = [...txs.filter((t: any) => t.status === "paid" && !t.void_at), ...app];
+      const ids = paid.filter((t: any) => !t._app).map((t: any) => t.id);
+      const items: any[] = app.flatMap(row => row.pos_transaction_items);
       for (let i = 0; i < ids.length; i += 200) {
         const { data } = await db.from("pos_transaction_items").select("product_id,qty").in("transaction_id", ids.slice(i, i + 200));
         items.push(...(data || []));

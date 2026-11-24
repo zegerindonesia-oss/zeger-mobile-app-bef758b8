@@ -1,3 +1,4 @@
+import { fetchPaidAppSales } from '@/lib/paid-app-sales';
 import { SALES_CHANNELS, salesChannel, salesChannelLabel } from '@/lib/sales-channel';
 import { csvCell } from '@/lib/csv-safe';
 import { useState, useEffect } from "react";
@@ -244,6 +245,7 @@ export const TransactionDetails = () => {
         }
       }
       if (selectedRider === "all") {
+        const appRows = await fetchPaidAppSales(startDate, endDate, branchFilter);
         for (let from = 0; ; from += 1000) {
           let pq = supabase
             .from('pos_transactions')
@@ -256,7 +258,7 @@ export const TransactionDetails = () => {
           if (branchFilter) pq = pq.eq('branch_id', branchFilter);
           const { data: page,error } = await pq.range(from, from + 999);
           if (error) throw error;
-          (page || []).forEach((t: any) => {
+          [...(page || []), ...(from === 0 ? appRows : [])].forEach((t: any) => {
             (t.pos_transaction_items || []).forEach((i: any, idx: number) => {
               const qty = Number(i.qty || 0);
               const price = Number(i.price || 0);

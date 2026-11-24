@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { fetchPaidAppSales } from './paid-app-sales';
 
 // Utility functions for consistent financial calculations across all reports
 
@@ -629,5 +630,5 @@ export const fetchPosSales = async (startStr: string, endStr: string, branchId?:
     if (data.length < 1000) break;
     from += 1000;
   }
-  return rows;
+  return [...rows, ...await fetchPaidAppSales(startStr, endStr, branchId)];
 };

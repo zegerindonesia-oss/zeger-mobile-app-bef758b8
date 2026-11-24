@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchPaidAppSales } from '@/lib/paid-app-sales';
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -29,7 +30,7 @@ const pageAll = async (build: (a: number, b: number) => any) => {
   return out;
 };
 
-export default function POSBackOfficeReports({ embedded = false }: { embedded?: boolean } = {}) {
+export default function POSBackOfficeReports({ embedded = false, branchOverride }: { embedded?: boolean; branchOverride?: string } = {}) {
   const { userProfile } = useAuth();
   const isHO = HO.includes(userProfile?.role || "");
   const today = ymd(new Date());
@@ -55,7 +56,7 @@ export default function POSBackOfficeReports({ embedded = false }: { embedded?: 
   }, []);
   useEffect(() => { if (!isHO && userProfile?.branch_id) setBranch(userProfile.branch_id); }, [isHO, userProfile?.branch_id]);
 
-  const bId = branch === "all" ? null : branch;
+  const bId = branchOverride || (branch === "all" ? null : branch);
   const bName = useMemo(() => new Map(branches.map((b) => [b.id, b.name])), [branches]);
 
   useEffect(() => {
@@ -77,8 +78,9 @@ export default function POSBackOfficeReports({ embedded = false }: { embedded?: 
         const { data } = await db.from("pos_transaction_items").select("transaction_id,product_id,product_name,category,qty,price,subtotal_item,notes").in("transaction_id", ids.slice(i, i + 200));
         its = its.concat(data || []);
       }
+      const app = await fetchPaidAppSales(from, to, bId || undefined);
       if (off) return;
-      setTxs(t); setShifts(s); setCash(c); setTables(tb.filter((x: any) => x.open_bill || x.status === "occupied")); setItems(its); setLoading(false);
+      setTxs([...t, ...app]); setShifts(s); setCash(c); setTables(tb.filter((x: any) => x.open_bill || x.status === "occupied")); setItems([...its, ...app.flatMap(row => row.pos_transaction_items)]); setLoading(false);
     })();
     return () => { off = true; };
   }, [from, to, bId]);
@@ -211,7 +213,7 @@ export default function POSBackOfficeReports({ embedded = false }: { embedded?: 
         <p className="text-sm text-muted-foreground">Semua laporan kasir dari setiap cabang, bisa diunduh PDF & Excel.</p>
       </div>}
       <div className="bo-card p-4 flex flex-wrap gap-2 items-center">
-        <Select value={branch} onValueChange={setBranch} disabled={!isHO}>
+        <Select value={branchOverride || branch} onValueChange={setBranch} disabled={!!branchOverride || !isHO}>
           <SelectTrigger className="w-56"><SelectValue /></SelectTrigger>
           <SelectContent>
             {isHO && <SelectItem value="all">Semua Cabang</SelectItem>}

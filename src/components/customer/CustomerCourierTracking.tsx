@@ -5,7 +5,8 @@ import { ArrowLeft, Phone, Check, ExternalLink, Store, MapPin } from 'lucide-rea
 import { supabase } from '@/integrations/supabase/client';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
-import { courierStep, courierStatusText } from '@/lib/courier-tracking';
+import { canManuallyBookCourier, courierStep, courierStatusText, safeCourierTrackingUrl } from '@/lib/courier-tracking';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 export { courierStep } from '@/lib/courier-tracking';
 
 interface Props { orderId: string; onBack: () => void; onCompleted: () => void }
@@ -22,6 +23,8 @@ export default function CustomerCourierTracking({ orderId, onBack, onCompleted }
   const [outlet, setOutlet] = useState<any>(null);
   const [trackingError, setTrackingError] = useState('');
   const [retrying, setRetrying] = useState(false);
+  const [confirmBooking, setConfirmBooking] = useState(false);
+  const booking = useRef(false);
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
 
@@ -71,31 +74,35 @@ export default function CustomerCourierTracking({ orderId, onBack, onCompleted }
   }, [outlet, order?.latitude, step]);
 
   const statusText = order ? courierStatusText(order) : 'Memuat…';
+  const trackingLink = safeCourierTrackingUrl(order?.courier_tracking_url);
   const retryBooking = async () => {
+    if (booking.current || !order || !canManuallyBookCourier(order)) return;
+    booking.current = true;
+    setConfirmBooking(false);
     setRetrying(true);
     try {
       const { data, error } = await supabase.functions.invoke('courier-delivery', { body: { action: 'book', order_id: orderId } });
       setTrackingError(data?.error || (error ? 'Kurir belum dapat dipanggil. Hubungi outlet.' : ''));
       const { data: fresh } = await supabase.from('customer_orders').select('*').eq('id', orderId).maybeSingle();
       if (fresh) setOrder(fresh);
-    } finally { setRetrying(false); }
+    } finally { booking.current = false; setRetrying(false); }
   };
 
   return (
     <div className="cx-app min-h-screen bg-background pb-8">
-      <div className="relative">
-        <div ref={el} className="h-[52vh] w-full bg-muted" />
+      <div className="relative isolate z-0">
+        <div ref={el} className="relative z-0 h-[52vh] w-full bg-muted" />
         <Button variant="secondary" size="icon" onClick={onBack} aria-label="Kembali" className="absolute left-4 top-4 z-[500] rounded-full bg-card shadow-lg">
           <ArrowLeft className="h-5 w-5" />
         </Button>
       </div>
-      <div className="relative -mt-6 z-[500] mx-3 rounded-3xl bg-card p-5 shadow-xl space-y-5">
+      <div className="relative -mt-6 z-10 mx-3 rounded-3xl bg-card p-5 shadow-xl space-y-5">
         <div>
           <p className="text-xs uppercase tracking-wide text-muted-foreground">Status pesanan</p>
           <h2 className="text-lg font-bold">{statusText}</h2>
           {trackingError && <p role="alert" className="mt-2 text-sm text-destructive">{trackingError}</p>}
-          {order?.courier_status === 'booking_failed' && ['pending', 'accepted', 'confirmed', 'preparing', 'ready'].includes(order.status) && (
-            <Button onClick={retryBooking} disabled={retrying} className="mt-3 w-full">{retrying ? 'Memanggil kurir…' : 'Coba panggil kurir lagi'}</Button>
+          {order && canManuallyBookCourier(order) && (
+            <Button onClick={() => setConfirmBooking(true)} disabled={retrying} className="mt-3 w-full">{retrying ? 'Memanggil kurir…' : 'Panggil kurir cadangan'}</Button>
           )}
         </div>
         <ol className="space-y-3">
@@ -127,8 +134,8 @@ export default function CustomerCourierTracking({ orderId, onBack, onCompleted }
           <p className="flex gap-2"><Store className="h-4 w-4 shrink-0 text-primary" />{outlet?.name || '-'}</p>
           <p className="flex gap-2"><MapPin className="h-4 w-4 shrink-0 text-primary" />{order?.delivery_address || '-'}</p>
         </div>
-        {order?.courier_tracking_url && (
-          <a href={order.courier_tracking_url} target="_blank" rel="noreferrer" className="flex items-center justify-center gap-2 rounded-2xl border p-3 text-sm font-semibold">
+        {trackingLink && (
+          <a href={trackingLink} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-2 rounded-2xl border p-3 text-sm font-semibold">
             Lihat posisi driver live <ExternalLink className="h-4 w-4" />
           </a>
         )}
@@ -136,6 +143,9 @@ export default function CustomerCourierTracking({ orderId, onBack, onCompleted }
           <Button onClick={onCompleted} className="w-full rounded-2xl font-bold">Selesai</Button>
         )}
       </div>
+      <AlertDialog open={confirmBooking} onOpenChange={setConfirmBooking}>
+        <AlertDialogContent className="bg-background"><AlertDialogHeader><AlertDialogTitle>Panggil kurir untuk pesanan ini?</AlertDialogTitle><AlertDialogDescription>Kurir belum terpesan. Pemanggilan memakai layanan {order?.courier_name || order?.courier_code} {order?.courier_service_code} yang kamu pilih dan dikenakan ongkir Biteship. Pesanan yang sudah memiliki kurir tidak dipanggil ulang.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Batal</AlertDialogCancel><AlertDialogAction disabled={retrying} onClick={() => void retryBooking()}>Ya, panggil kurir</AlertDialogAction></AlertDialogFooter></AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

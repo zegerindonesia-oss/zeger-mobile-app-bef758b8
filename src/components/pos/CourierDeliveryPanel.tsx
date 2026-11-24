@@ -51,7 +51,7 @@ export function CourierDeliveryPanel({ orderId }: { orderId: string }) {
     </> : !error && <p className="text-sm text-muted-foreground">Memuat pengiriman…</p>}
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     <AlertDialog open={confirm} onOpenChange={setConfirm}>
-      <AlertDialogContent className="bg-card"><AlertDialogHeader><AlertDialogTitle>Panggil kurir untuk pesanan ini?</AlertDialogTitle><AlertDialogDescription>Kurir belum terpesan. Pemanggilan menggunakan layanan {order?.courier_name || order?.courier_code} {order?.courier_service_code} yang dipilih pelanggan dan dikenakan ongkir Biteship. Pesanan yang sudah memiliki kurir tidak akan dipesan ulang.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Batal</AlertDialogCancel><AlertDialogAction disabled={busy} onClick={() => void book()}>Ya, panggil kurir</AlertDialogAction></AlertDialogFooter></AlertDialogContent>
+      <AlertDialogContent className="bg-background"><AlertDialogHeader><AlertDialogTitle>Panggil kurir untuk pesanan ini?</AlertDialogTitle><AlertDialogDescription>Kurir belum terpesan. Pemanggilan menggunakan layanan {order?.courier_name || order?.courier_code} {order?.courier_service_code} yang dipilih pelanggan dan dikenakan ongkir Biteship. Pesanan yang sudah memiliki kurir tidak akan dipesan ulang.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Batal</AlertDialogCancel><AlertDialogAction disabled={busy} onClick={() => void book()}>Ya, panggil kurir</AlertDialogAction></AlertDialogFooter></AlertDialogContent>
     </AlertDialog>
   </section>;
 }

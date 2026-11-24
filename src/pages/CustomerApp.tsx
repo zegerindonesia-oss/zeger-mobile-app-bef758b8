@@ -196,7 +196,10 @@ function CustomerAppInner() {
         }
 
         if (orderData) {
-          if (orderData.order_type === 'outlet_pickup' && ['pending','accepted','preparing','ready'].includes(orderData.status)) {
+          if (orderData.order_type === 'outlet_delivery' && ['pending','accepted','confirmed','preparing','ready','on_delivery','on_the_way'].includes(orderData.status)) {
+            setTrackingOrderId(savedOrderId);
+            setActiveView('courier-tracking');
+          } else if (orderData.order_type === 'outlet_pickup' && ['pending','accepted','preparing','ready'].includes(orderData.status)) {
             setTrackingOrderId(savedOrderId);
             setActiveView('pickup-tracking');
           } else if (orderData.status === 'accepted' || orderData.status === 'on_the_way') {

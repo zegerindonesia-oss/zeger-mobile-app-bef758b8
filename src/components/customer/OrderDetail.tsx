@@ -13,6 +13,7 @@ import { artworkFor, formatRupiah, onArtError } from "@/lib/customer-art";
 import { describeCustomizations } from "@/lib/customer-pricing";
 import { cn } from "@/lib/utils";
 import { PaymentProof } from './PaymentProof';
+import { CourierDeliveryPanel } from '@/components/pos/CourierDeliveryPanel';
 
 interface OrderDetailProps {
   orderId: string;
@@ -335,6 +336,8 @@ export const OrderDetail = ({ orderId, userRole, onBack }: OrderDetailProps) => 
             </div>
           </div>
         </section>
+
+        {order.order_type === 'outlet_delivery' && <CourierDeliveryPanel orderId={order.id} />}
 
         {/* Delivery / customer */}
         <section className="cx-card cx-rise space-y-3 rounded-[26px] p-5">

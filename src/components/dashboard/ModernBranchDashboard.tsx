@@ -1814,7 +1814,7 @@ export const ModernBranchDashboard = () => {
                     <div 
                       key={order.id} 
                       className="flex items-center justify-between p-4 border rounded-lg hover:bg-gray-50 cursor-pointer transition-colors"
-                      onClick={() => navigate(`/customer-app?tab=order-detail&id=${order.id}`)}
+                      onClick={() => navigate(`/orders-management?orderId=${order.id}`)}
                     >
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-3 mb-2">

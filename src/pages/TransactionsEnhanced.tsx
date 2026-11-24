@@ -1,4 +1,6 @@
 import { SALES_CHANNELS, salesChannel, salesChannelLabel } from '@/lib/sales-channel';
+import { fetchPaidAppSales } from '@/lib/paid-app-sales';
+import { CourierDeliveryPanel } from '@/components/pos/CourierDeliveryPanel';
 import { summarizeChannelSales } from '@/lib/sales-channel-summary';
 import { csvCell } from '@/lib/csv-safe';
 import { useState, useEffect } from "react";
@@ -441,7 +443,7 @@ export const TransactionsEnhanced = () => {
         for (let from = 0; ; from += 1000) {
           let pq = supabase
             .from('pos_transactions')
-            .select('id, transaction_number, created_at, order_type, subtotal, discount_bill, discount_item, total, status, payment_method_1, payment_method_2, amount_1, amount_2, customer_name, cashier_name, pos_transaction_items(id, product_id, product_name, qty, price, subtotal_item)')
+            .select('id, external_order_id, notes, transaction_number, created_at, order_type, subtotal, discount_bill, discount_item, total, status, payment_method_1, payment_method_2, amount_1, amount_2, customer_name, cashier_name, pos_transaction_items(id, product_id, product_name, qty, price, subtotal_item)')
             .eq('status', 'paid')
             .is('void_at', null)
             .gte('created_at', `${startDate}T00:00:00+07:00`)
@@ -453,6 +455,7 @@ export const TransactionsEnhanced = () => {
           posRows.push(...(page || []));
           if (!page || page.length < 1000) break;
         }
+        posRows.push(...await fetchPaidAppSales(startDate, endDate, branchFilter));
         if (selectedPaymentMethod !== "all") {
           posRows = posRows.filter((t) => [t.payment_method_1, t.payment_method_2].some((m) => m && posPaymentBucket(m) === selectedPaymentMethod));
         }
@@ -466,6 +469,8 @@ export const TransactionsEnhanced = () => {
       const posMapped = posRows.map((t) => ({
         id: t.id,
         _pos: true,
+        _orderId: t._orderId || (t.external_order_id?.startsWith('APP-') ? t.external_order_id.slice(4) : undefined),
+        _service: t._service || (t.notes?.includes('Delivery') ? 'outlet_delivery' : undefined),
         sales_channel: salesChannel(t.order_type),
         transaction_number: t.transaction_number || '-',
         transaction_date: t.created_at,
@@ -1037,6 +1042,7 @@ export const TransactionsEnhanced = () => {
                         <tr>
                           <td colSpan={9} className="py-0">
                             <div className="bg-gray-50 p-4 border-l-4 border-primary">
+                              {(transaction as any)._orderId && (transaction as any)._service === 'outlet_delivery' && <CourierDeliveryPanel orderId={(transaction as any)._orderId} />}
                               <h4 className="font-medium text-gray-900 mb-3">Detail Menu:</h4>
                               <div className="grid gap-2">
                                 {transaction.transaction_items.map((item) => (

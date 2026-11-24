@@ -41,7 +41,7 @@ Deno.serve(async (req) => {
 
     // Tracking is read-only at the provider: it must never silently order a new driver.
     let trackingError: string | undefined
-    if (order.courier_order_id) {
+    if (order.courier_order_id && !['completed', 'delivered', 'cancelled', 'rejected', 'refunded', 'closed'].includes(order.status)) {
       const response = await fetch(`${BITESHIP_API}/orders/${encodeURIComponent(order.courier_order_id)}`, {
         headers: biteshipHeaders(key), signal: AbortSignal.timeout(15000),
       })

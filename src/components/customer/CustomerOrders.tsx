@@ -13,6 +13,7 @@ import { cn } from '@/lib/utils';
 import CustomerOrderTracking from './CustomerOrderTracking';
 import { PaymentProof } from './PaymentProof';
 import CustomerPickupTracking from './CustomerPickupTracking';
+import CustomerCourierTracking from './CustomerCourierTracking';
 import { Button } from '@/components/ui/button';
 import { appOrderNumber, preserveUnchangedOrders } from '@/lib/order-reference';
 
@@ -236,6 +237,7 @@ export function CustomerOrders({ customerUser, onReorder }: CustomerOrdersProps)
   if (currentTab === 'tracking' && trackingOrderId && !loading) {
     const t = orders.find(o => o.id === trackingOrderId);
     if (t?.order_type === 'outlet_pickup') return <CustomerPickupTracking orderId={t.id} onBack={() => setSearchParams({ tab: 'orders' })} />;
+    if (t?.order_type === 'outlet_delivery') return <CustomerCourierTracking orderId={t.id} onBack={() => setSearchParams({ tab: 'orders' })} onCompleted={() => { setSearchParams({ tab: 'orders' }); fetchOrders(); }} />;
     if (t && t.rider && t.latitude && t.longitude) {
       return (
         <CustomerOrderTracking
@@ -399,6 +401,7 @@ const OrderCard = React.memo(function OrderCard({ order, setSearchParams, contac
           )}
 
           {order.order_type === 'outlet_pickup' && !closed && <Button className="w-full" onClick={() => setSearchParams({ tab: 'tracking', orderId: order.id })}><Store className="mr-2 h-4 w-4" />Pantau Pick Up</Button>}
+          {order.order_type === 'outlet_delivery' && !closed && <Button className="w-full" onClick={() => setSearchParams({ tab: 'tracking', orderId: order.id })}><Navigation className="mr-2 h-4 w-4" />Lacak pengiriman</Button>}
           {canTrack && (
             <button
               onClick={() => setSearchParams({ tab: 'tracking', orderId: order.id })}

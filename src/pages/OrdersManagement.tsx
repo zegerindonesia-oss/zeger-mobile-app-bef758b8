@@ -136,6 +136,8 @@ export default function OrdersManagement() {
         if (page.length < 1000) break;
       }
       setOrders(rows);
+      const linkedId = new URLSearchParams(window.location.search).get('orderId');
+      if (linkedId) setSelectedOrder(previous => previous || rows.find(order => order.id === linkedId) || null);
     } catch (error) {
       console.error('Error fetching orders:', error);
       toast.error('Gagal memuat data orders');
