@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -69,7 +69,9 @@ const statusConfig = {
 
 export default function OrdersManagement() {
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
-  const { userProfile } = useAuth();
+  const { user, userProfile, loading: authLoading } = useAuth();
+  const fetchVersion = useRef(0);
+  const [fetchError, setFetchError] = useState('');
   const [orders, setOrders] = useState<Order[]>([]);
   const [filteredOrders, setFilteredOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
@@ -87,11 +89,12 @@ export default function OrdersManagement() {
   });
 
   useEffect(() => {
+    if (authLoading || !user?.id) return;
     fetchOrders();
 
     // Real-time subscription
     const channel = supabase
-      .channel('orders-management')
+      .channel(`orders-management-${crypto.randomUUID()}`)
       .on(
         'postgres_changes',
         {
@@ -115,10 +118,11 @@ export default function OrdersManagement() {
     }, 30000);
 
     return () => {
+      fetchVersion.current++;
       supabase.removeChannel(channel);
       clearInterval(interval);
     };
-  }, [autoRefresh, userProfile?.branch_id]);
+  }, [autoRefresh, user?.id, authLoading, userProfile?.tenant_id, userProfile?.branch_id]);
 
   useEffect(() => {
     filterOrders();
@@ -126,6 +130,8 @@ export default function OrdersManagement() {
   }, [orders, searchQuery, statusFilter]);
 
   const fetchOrders = async () => {
+    if (authLoading || !user?.id) return;
+    const version = ++fetchVersion.current;
     try {
       const rows: Order[] = [];
       for (let offset = 0; ; offset += 1000) {
@@ -135,14 +141,17 @@ export default function OrdersManagement() {
         rows.push(...page);
         if (page.length < 1000) break;
       }
-      setOrders(rows);
+      if (version !== fetchVersion.current) return;
+      setFetchError(''); setOrders(rows);
       const linkedId = new URLSearchParams(window.location.search).get('orderId');
       if (linkedId) setSelectedOrder(previous => previous || rows.find(order => order.id === linkedId) || null);
     } catch (error) {
+      if (version !== fetchVersion.current) return;
       console.error('Error fetching orders:', error);
+      setFetchError('Pesanan belum dapat dimuat. Klik Refresh untuk mencoba kembali.');
       toast.error('Gagal memuat data orders');
     } finally {
-      setLoading(false);
+      if (version === fetchVersion.current) setLoading(false);
     }
   };
 
@@ -224,6 +233,7 @@ export default function OrdersManagement() {
 
       <Dialog open={!!selectedOrder} onOpenChange={open => { if (!open) setSelectedOrder(null); }}><DialogContent className="bg-card max-h-[85dvh] overflow-y-auto"><DialogHeader><DialogTitle>Detail pesanan</DialogTitle><DialogDescription>{selectedOrder?.id}</DialogDescription></DialogHeader>{selectedOrder && <><p className="font-semibold">{selectedOrder.customer_users?.name} · Rp {selectedOrder.total_price.toLocaleString('id-ID')}</p><p className="text-sm">{selectedOrder.status} · {selectedOrder.payment_method}</p><ul className="text-sm space-y-2">{selectedOrder.order_items.map((i,k) => <li key={k}>{i.quantity}× {i.product?.name || 'Menu'}</li>)}</ul>{selectedOrder.order_type === 'outlet_delivery' && <CourierDeliveryPanel orderId={selectedOrder.id} />}</>}</DialogContent></Dialog>
       {/* Stats Cards */}
+      {fetchError && <p role="alert" className="text-destructive">{fetchError}</p>}
       <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
         <Card>
           <CardHeader className="pb-2">
@@ -342,7 +352,7 @@ export default function OrdersManagement() {
               {filteredOrders.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={9} className="text-center text-muted-foreground">
-                    Tidak ada order
+                    {fetchError ? 'Gagal memuat pesanan' : 'Tidak ada order'}
                   </TableCell>
                 </TableRow>
               ) : (

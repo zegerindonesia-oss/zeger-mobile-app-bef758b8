@@ -3,8 +3,9 @@ import { createClient } from 'npm:@supabase/supabase-js@2'
 import { z } from 'npm:zod@3'
 
 import { BITESHIP_API, biteshipHeaders, bookCustomerCourier } from '../_shared/courier-booking.ts'
+import { canRecoverCourier, recoveryRates } from '../_shared/courier-recovery.ts'
 
-const Body = z.object({ action: z.enum(['book', 'track']), order_id: z.string().uuid() })
+const Body = z.object({ action: z.enum(['book', 'track', 'rates', 'recover']), order_id: z.string().uuid(), courier_code: z.enum(['grab','gojek']).optional(), service_code: z.string().max(60).optional(), max_price: z.number().nonnegative().optional(), confirm_not_delivered: z.boolean().optional() })
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
   status, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
 })
@@ -30,18 +31,32 @@ Deno.serve(async (req) => {
     const { data: visible } = await userSb.from('customer_orders').select('*').eq('id', order_id).maybeSingle()
     const { data: member } = visible ? await userSb.from('customer_users').select('id').eq('id', visible.user_id)
       .eq('user_id', identity.user.id).eq('tenant_id', visible.tenant_id).maybeSingle() : { data: null }
-    if (!member) {
-      const { data: allowed, error } = await userSb.rpc('pos_can_handle_order', { _order: order_id })
-      if (error || allowed !== true) return json({ error: 'Pesanan tidak diizinkan' }, 403)
-    }
+    const { data: allowed } = await userSb.rpc('pos_can_handle_order', { _order: order_id })
+    const staff = allowed === true
+    if (!member && !staff) return json({ error: 'Pesanan tidak diizinkan' }, 403)
     const { data: order } = await admin.from('customer_orders').select('*').eq('id', order_id).maybeSingle()
     if (!order) return json({ error: 'Pesanan tidak ditemukan' }, 404)
     if (order.order_type !== 'outlet_delivery') return json({ error: 'Bukan pesanan antar' }, 400)
+    if (action === 'rates' || action === 'recover') {
+      if (!staff) return json({ error: 'Hanya staf outlet yang dapat memilih kurir cadangan.' }, 403)
+      if (!canRecoverCourier(order)) return json({ error: 'Kurir sudah diproses atau pesanan tidak memenuhi syarat.' }, 409)
+      const rates = await recoveryRates(admin, order, key)
+      if (action === 'rates') return json({ rates, delivery_fee: order.delivery_fee })
+      const rate = rates.find(r => r.courier_code === parsed.data.courier_code && r.service_code === parsed.data.service_code)
+      if (!rate || parsed.data.max_price == null || rate.price > parsed.data.max_price) return json({ error: 'Tarif atau layanan berubah. Periksa pilihan dan konfirmasi kembali.', rates }, 409)
+      if (parsed.data.confirm_not_delivered !== true) return json({ error: 'Konfirmasi pesanan belum diantar diperlukan.' }, 400)
+      const { data: claimed, error: claimError } = await admin.rpc('staff_claim_courier_recovery', {
+        _order: order.id, _courier: rate.courier_code, _service: rate.service_code, _name: rate.name,
+        _confirm_not_delivered: true, _actor: identity.user.id,
+      })
+      if (claimError || !claimed) return json({ error: 'Kurir sudah diproses atau izin pesanan berubah. Perbarui status sebelum mencoba lagi.' }, 409)
+      return json(await bookCustomerCourier(admin, order.id, key, fetch, claimed))
+    }
     if (action === 'book') return json(await bookCustomerCourier(admin, order.id, key))
 
     // Tracking is read-only at the provider: it must never silently order a new driver.
     let trackingError: string | undefined
-    if (order.courier_order_id && !['completed', 'delivered', 'cancelled', 'rejected', 'refunded', 'closed'].includes(order.status)) {
+    if (order.courier_order_id && !['delivered', 'cancelled', 'rejected', 'refunded', 'closed'].includes(order.status) && !['delivered','cancelled'].includes(order.courier_status)) {
       const response = await fetch(`${BITESHIP_API}/orders/${encodeURIComponent(order.courier_order_id)}`, {
         headers: biteshipHeaders(key), signal: AbortSignal.timeout(15000),
       })
@@ -63,7 +78,7 @@ Deno.serve(async (req) => {
       'id,status,order_type,payment_method,delivery_address,courier_code,courier_service_code,courier_order_id,courier_name,courier_status,courier_waybill,courier_tracking_url,courier_driver_name,courier_driver_phone',
     ).eq('id', order.id).maybeSingle()
     if (error) throw error
-    return json({ order: fresh, error: trackingError })
+    return json({ order: fresh ? { ...fresh, can_recover: staff && canRecoverCourier(fresh) } : null, error: trackingError })
   } catch (error) {
     console.error('courier delivery error', { name: (error as Error).name })
     return json({ error: 'Pengiriman belum dapat diperbarui. Coba lagi atau hubungi outlet.' }, 500)

@@ -1,9 +1,19 @@
 import { describe, expect, test } from 'bun:test';
 import { canManuallyBookCourier, safeCourierTrackingUrl } from '../src/lib/courier-tracking';
 import { mergeAppHistory, appHistoryItems } from '../src/lib/pos-app-history';
+import { canRecoverCourier } from '../supabase/functions/_shared/courier-recovery';
 
 const delivery = { id: 'order', status: 'ready', order_type: 'outlet_delivery', payment_method: 'doku', courier_code: 'grab', courier_service_code: 'instant', courier_status: null, courier_order_id: null };
 describe('courier fallback only', () => {
+  test('staff recovery permits the paid legacy completed delivery with missing selection', () => {
+    expect(canRecoverCourier({ ...delivery, status: 'completed', courier_code: null, courier_service_code: null })).toBe(true);
+  });
+  test('staff recovery never permits existing or ambiguous bookings', () => {
+    for (const patch of [{courier_order_id: 'shipment'}, {courier_status: 'booking'}, {courier_status: 'booking_unknown'}]) expect(canRecoverCourier({...delivery,...patch})).toBe(false);
+  });
+  test('staff recovery excludes delivered, cancelled, unpaid, pickup and Wheels', () => {
+    for (const patch of [{status:'delivered'}, {status:'cancelled'}, {status:'pending_payment'}, {order_type:'outlet_pickup'}, {order_type:'on_the_wheels'}]) expect(canRecoverCourier({...delivery,...patch})).toBe(false);
+  });
   test('paid delivery without booking can use fallback', () => expect(canManuallyBookCourier(delivery)).toBe(true));
   test('existing Biteship order never allows another courier', () => expect(canManuallyBookCourier({ ...delivery, courier_order_id: 'shipment' })).toBe(false));
   test('uncertain provider outcome blocks another courier', () => expect(canManuallyBookCourier({ ...delivery, courier_status: 'booking_unknown' })).toBe(false));

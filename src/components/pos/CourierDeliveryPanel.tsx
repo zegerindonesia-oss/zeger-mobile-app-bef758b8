@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ExternalLink, Loader2, MapPin, Phone, RefreshCw, Truck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { supabase } from '@/integrations/supabase/client';
 import { canManuallyBookCourier, courierStatusText, safeCourierTrackingUrl, type CourierOrder } from '@/lib/courier-tracking';
@@ -11,6 +12,10 @@ export function CourierDeliveryPanel({ orderId }: { orderId: string }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState(false);
+  const [rates, setRates] = useState<Array<{courier_code: string; service_code: string; name: string; price: number; eta?: string}>>([]);
+  const [selected, setSelected] = useState('');
+  const [deliveryFee, setDeliveryFee] = useState<number | null>(null);
+  const rate = rates.find(r => `${r.courier_code}:${r.service_code}` === selected);
   const request = useRef(0);
   const booking = useRef(false);
   const refresh = useCallback(async () => {
@@ -21,18 +26,28 @@ export function CourierDeliveryPanel({ orderId }: { orderId: string }) {
     if (data?.order) setOrder(data.order);
   }, [orderId]);
   useEffect(() => {
-    setOrder(null); setError(''); void refresh();
+    setOrder(null); setError(''); setRates([]); setSelected(''); setConfirm(false); setDeliveryFee(null); void refresh();
     const interval = setInterval(() => { if (!document.hidden && !booking.current) void refresh(); }, 20000);
     return () => { request.current++; clearInterval(interval); };
   }, [refresh]);
   const book = async () => {
-    if (booking.current || !order || !canManuallyBookCourier(order)) return;
+    if (booking.current || !order || !(rate ? order.can_recover : canManuallyBookCourier(order))) return;
     booking.current = true; setBusy(true); setConfirm(false);
     try {
-      const { data, error: failure } = await supabase.functions.invoke('courier-delivery', { body: { action: 'book', order_id: orderId } });
+      const { data, error: failure } = await supabase.functions.invoke('courier-delivery', { body: rate ? { action: 'recover', order_id: orderId, courier_code: rate.courier_code, service_code: rate.service_code, max_price: rate.price, confirm_not_delivered: true } : { action: 'book', order_id: orderId } });
       await refresh();
       if (data?.error || failure) setError(data?.error || 'Kurir belum dapat dipanggil. Periksa status Biteship sebelum mencoba lagi.');
     } finally { booking.current = false; setBusy(false); }
+  };
+  const loadRates = async () => {
+    if (busy) return;
+    setBusy(true); setError('');
+    try {
+      const { data, error: failure } = await supabase.functions.invoke('courier-delivery', { body: { action: 'rates', order_id: orderId } });
+      if (failure || data?.error) { setError(data?.error || 'Pilihan kurir belum dapat dimuat. Coba lagi.'); return; }
+      setRates(data?.rates || []); setSelected(''); setDeliveryFee(data?.delivery_fee ?? null);
+      if (!data?.rates?.length) setError('Belum ada layanan Grab/GoSend Instant untuk alamat ini.');
+    } finally { setBusy(false); }
   };
   const link = safeCourierTrackingUrl(order?.courier_tracking_url);
   return <section className="space-y-3 border-t border-border pt-4">
@@ -47,11 +62,18 @@ export function CourierDeliveryPanel({ orderId }: { orderId: string }) {
       {order.delivery_address && <p className="flex gap-2 text-sm text-muted-foreground"><MapPin className="h-4 w-4 shrink-0" />{order.delivery_address}</p>}
       {link ? <Button variant="outline" asChild className="w-full"><a href={link} target="_blank" rel="noopener noreferrer"><ExternalLink className="mr-2 h-4 w-4" />Lacak driver</a></Button> : order.courier_order_id && <p className="text-xs text-muted-foreground">Tautan pelacakan belum tersedia dari Biteship.</p>}
       {canManuallyBookCourier(order) && <Button className="w-full" disabled={busy} onClick={() => setConfirm(true)}>{busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Truck className="mr-2 h-4 w-4" />}Panggil kurir cadangan</Button>}
-      {!order.courier_order_id && !order.courier_code && <p className="text-xs text-destructive">Pilihan kurir belum tersimpan pada pesanan ini. Jangan memesan ulang tanpa konfirmasi pengiriman dengan outlet.</p>}
+      {order.can_recover && !canManuallyBookCourier(order) && <div className="space-y-3">
+        <p className="text-sm text-muted-foreground">{order.status === 'completed' ? 'Pesanan tercatat selesai. Pastikan pelanggan belum menerima pesanan sebelum memanggil kurir cadangan.' : 'Pilih layanan kurir cadangan untuk pesanan ini.'}</p>
+        <Button variant="outline" className="w-full" disabled={busy} onClick={() => void loadRates()}>{busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}Cek pilihan & tarif kurir</Button>
+        {rates.length > 0 && <><Select value={selected} onValueChange={setSelected} disabled={busy}><SelectTrigger aria-label="Pilih kurir cadangan" className="h-auto min-h-10 bg-background [&>span]:whitespace-normal [&>span]:text-left"><SelectValue placeholder="Pilih Grab / GoSend" /></SelectTrigger><SelectContent className="bg-background">{rates.map(r => <SelectItem key={`${r.courier_code}:${r.service_code}`} value={`${r.courier_code}:${r.service_code}`}>{r.name} · Rp {r.price.toLocaleString('id-ID')}{r.eta ? ` · ${r.eta}` : ''}</SelectItem>)}</SelectContent></Select>
+        {rate && <p className="text-xs text-muted-foreground">Ongkir Biteship Rp {rate.price.toLocaleString('id-ID')}{deliveryFee != null ? `; ongkir pada nota Rp ${deliveryFee.toLocaleString('id-ID')}` : ''}. Selisih ditanggung outlet; total pelanggan tidak berubah.</p>}
+        <Button className="w-full" disabled={busy || !rate} onClick={() => setConfirm(true)}><Truck className="mr-2 h-4 w-4" />Panggil kurir cadangan</Button></>}
+      </div>}
+      {!order.can_recover && !order.courier_order_id && !order.courier_code && <p className="text-xs text-destructive">Pilihan kurir belum tersimpan. Hubungi outlet untuk memilih kurir cadangan.</p>}
     </> : !error && <p className="text-sm text-muted-foreground">Memuat pengiriman…</p>}
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     <AlertDialog open={confirm} onOpenChange={setConfirm}>
-      <AlertDialogContent className="bg-background"><AlertDialogHeader><AlertDialogTitle>Panggil kurir untuk pesanan ini?</AlertDialogTitle><AlertDialogDescription>Kurir belum terpesan. Pemanggilan menggunakan layanan {order?.courier_name || order?.courier_code} {order?.courier_service_code} yang dipilih pelanggan dan dikenakan ongkir Biteship. Pesanan yang sudah memiliki kurir tidak akan dipesan ulang.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Batal</AlertDialogCancel><AlertDialogAction disabled={busy} onClick={() => void book()}>Ya, panggil kurir</AlertDialogAction></AlertDialogFooter></AlertDialogContent>
+      <AlertDialogContent className="bg-background"><AlertDialogHeader><AlertDialogTitle>Pesanan belum diantar?</AlertDialogTitle><AlertDialogDescription>Saya sudah memastikan pesanan belum diantar dan belum ada kurir lain. Panggil {rate ? `${rate.name} dengan ongkir Rp ${rate.price.toLocaleString('id-ID')}` : `${order?.courier_name || order?.courier_code} ${order?.courier_service_code || ''}`} melalui Biteship. Pemanggilan dikenakan biaya; kurir yang sudah diproses tidak akan dipesan ulang.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Batal</AlertDialogCancel><AlertDialogAction disabled={busy} onClick={() => void book()}>Ya, belum diantar — panggil</AlertDialogAction></AlertDialogFooter></AlertDialogContent>
     </AlertDialog>
   </section>;
 }

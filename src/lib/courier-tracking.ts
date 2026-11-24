@@ -5,6 +5,7 @@ export interface CourierOrder {
   courier_name?: string | null; courier_tracking_url?: string | null;
   courier_waybill?: string | null; courier_driver_name?: string | null;
   courier_driver_phone?: string | null; delivery_address?: string | null;
+  can_recover?: boolean;
 }
 
 export function canManuallyBookCourier(order: CourierOrder): boolean {

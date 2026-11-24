@@ -38,6 +38,11 @@ function database(order = paidDelivery()) {
 }
 
 describe('paid delivery booking', () => {
+  test('protected staff claim books a legacy delivery without changing its completed status or paid total', async () => {
+    const db = database(); db.state.status = 'completed'; db.state.courier_status = 'booking';
+    const result = await bookCustomerCourier(db.client, 'order-1', 'test', async () => Response.json({success:true,id:'recovered-shipment'}), {...db.state});
+    expect(result.ok).toBe(true); expect(db.state.courier_order_id).toBe('recovered-shipment'); expect(db.state.status).toBe('completed'); expect(db.state.total_price).toBe(20000);
+  });
   test('DOKU payment books the saved Grab Instant selection and saves tracking', async () => {
     const db = database();
     let payload: any;

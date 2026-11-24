@@ -1,4 +1,5 @@
 # Roadmap
+- [x] Online Orders menunggu sesi siap, admin melihat semua pesanan tenant dan kasir hanya cabangnya; pilihan tarif kurir cadangan termasuk pesanan lama selesai dengan konfirmasi belum diantar, pengunci ganda, 44 uji dan uji SQL riil lulus; dialog ponsel/tablet diuji dengan simulasi. Tidak memanggil driver berbayar.
 - [x] Pemeriksaan lintas alur: pelacakan dari riwayat/detail/pemulihan customer, POS, dan Back Office; tombol cadangan terkonfirmasi; laporan/rincian/dashboard/laba-rugi membaca pesanan app berbayar tanpa duplikasi; 60 uji lulus dan alur pelanggan/kasir diuji dengan simulasi. Pesanan lama, izin, dan pengaturan tidak diubah.
 - [x] Kurir: tombol cadangan hanya jika belum terpesan, status/link pelacakan bersama di POS dan Back Office; riwayat Zeger App kasir dapat dibuka dan mengikuti cabang. 37 uji lulus, layar desktop/tablet/ponsel diuji dengan pengiriman simulasi; akses tanpa login ditolak.
 - [ ] Uji riwayat/pelacakan melalui akun kasir dan Back Office asli — sesi Supabase eksternal tidak tersedia; pesanan lama selesai tanpa pilihan kurir tidak dipanggil ulang.

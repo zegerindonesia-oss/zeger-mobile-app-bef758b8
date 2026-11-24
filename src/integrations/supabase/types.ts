@@ -7117,6 +7117,17 @@ export type Database = {
         Returns: unknown
       }
       staff_can_search_members: { Args: never; Returns: boolean }
+      staff_claim_courier_recovery: {
+        Args: {
+          _actor: string
+          _confirm_not_delivered: boolean
+          _courier: string
+          _name: string
+          _order: string
+          _service: string
+        }
+        Returns: Json
+      }
       submit_customer_qris_proof: { Args: { _order: string }; Returns: boolean }
       submit_table_guest_order: {
         Args: {

@@ -19,14 +19,15 @@ export function canBookCourier(order: Record<string, any>): boolean {
  * The database claim is atomic; uncertain provider responses NEVER release the claim.
  */
 export async function bookCustomerCourier(admin: SupabaseClient, orderId: string, key: string | undefined,
-  request: typeof fetch = fetch) {
-  const { data: order, error: readError } = await admin.from('customer_orders').select('*').eq('id', orderId).maybeSingle()
+  request: typeof fetch = fetch, claimedOrder?: Record<string, any>) {
+  // claimedOrder comes only from the protected staff recovery RPC, never from request JSON.
+  const { data: order, error: readError } = claimedOrder ? { data: claimedOrder, error: null } : await admin.from('customer_orders').select('*').eq('id', orderId).maybeSingle()
   if (readError) throw readError
   if (!order) return { ok: false, error: 'Pesanan tidak ditemukan' }
   if (order.courier_order_id) return { ok: true, already: true }
-  if (!canBookCourier(order)) return { ok: false, error: 'Pesanan belum dapat memanggil kurir', status: order.courier_status }
+  if (!claimedOrder && !canBookCourier(order)) return { ok: false, error: 'Pesanan belum dapat memanggil kurir', status: order.courier_status }
   if (!key) return { ok: false, error: 'Pengiriman belum dikonfigurasi' }
-  const { data: claimed, error: claimError } = await admin.rpc('claim_customer_courier_booking', { _order: orderId })
+  const { data: claimed, error: claimError } = claimedOrder ? { data: true, error: null } : await admin.rpc('claim_customer_courier_booking', { _order: orderId })
   if (claimError) throw claimError
   if (!claimed) return { ok: true, in_progress: true }
 
