@@ -4,7 +4,9 @@ import 'leaflet/dist/leaflet.css';
 import { ArrowLeft, Phone, Check, ExternalLink, Store, MapPin } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { cn } from '@/lib/utils';
-import { VESPA_SVG } from './LiveRiderMap';
+import { Button } from '@/components/ui/button';
+import { courierStep, courierStatusText } from '@/lib/courier-tracking';
+export { courierStep } from '@/lib/courier-tracking';
 
 interface Props { orderId: string; onBack: () => void; onCompleted: () => void }
 
@@ -15,18 +17,11 @@ const STEPS = [
   { key: 'done', label: 'Pesanan sampai' },
 ];
 
-/** Maps courier statuses to a simple 4-step progress the customer understands. */
-export function courierStep(s?: string | null): number {
-  if (!s || ['confirmed', 'booking_failed', 'pending'].includes(s)) return 0;
-  if (['allocated', 'picking_up'].includes(s)) return 1;
-  if (['picked', 'dropping_off', 'on_hold'].includes(s)) return 2;
-  if (s === 'delivered') return 3;
-  return 0;
-}
-
 export default function CustomerCourierTracking({ orderId, onBack, onCompleted }: Props) {
   const [order, setOrder] = useState<any>(null);
   const [outlet, setOutlet] = useState<any>(null);
+  const [trackingError, setTrackingError] = useState('');
+  const [retrying, setRetrying] = useState(false);
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
 
@@ -42,8 +37,10 @@ export default function CustomerCourierTracking({ orderId, onBack, onCompleted }
       }
     };
     const refresh = async () => {
-      await supabase.functions.invoke('courier-delivery', { body: { action: 'track', order_id: orderId } }).catch(() => null);
-      load();
+      const { data, error } = await supabase.functions.invoke('courier-delivery', { body: { action: 'track', order_id: orderId } });
+      if (!alive) return;
+      setTrackingError(data?.error || (error ? 'Status kurir belum dapat diperbarui. Hubungi outlet jika tertunda.' : ''));
+      await load();
     };
     load(); refresh();
     const t = setInterval(refresh, 20000);
@@ -54,7 +51,8 @@ export default function CustomerCourierTracking({ orderId, onBack, onCompleted }
     if (!el.current || !order?.latitude || map.current) return;
     map.current = L.map(el.current, { attributionControl: false }).setView([order.latitude, order.longitude], 14);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map.current);
-    L.circleMarker([order.latitude, order.longitude], { radius: 9, color: '#fff', weight: 4, fillColor: '#3b82f6', fillOpacity: 1 })
+    const tokens = getComputedStyle(document.documentElement);
+    L.circleMarker([order.latitude, order.longitude], { radius: 9, color: `hsl(${tokens.getPropertyValue('--card')})`, weight: 4, fillColor: `hsl(${tokens.getPropertyValue('--primary')})`, fillOpacity: 1 })
       .addTo(map.current).bindTooltip('Lokasi kamu', { permanent: true, direction: 'top' });
     return () => { map.current?.remove(); map.current = null; };
   }, [order?.latitude]);
@@ -63,35 +61,42 @@ export default function CustomerCourierTracking({ orderId, onBack, onCompleted }
 
   useEffect(() => {
     if (!map.current || !outlet?.latitude || !order?.latitude) return;
-    const icon = L.divIcon({ html: VESPA_SVG(true), className: 'cx-vespa-pin', iconSize: [58, 58], iconAnchor: [29, 29] });
-    // Without live GPS from the courier, place the driver along the route by progress.
-    const f = [0, 0, 0.5, 1][step];
-    const lat = outlet.latitude + (order.latitude - outlet.latitude) * f;
-    const lng = outlet.longitude + (order.longitude - outlet.longitude) * f;
+    // Display pickup/destination only. Provider status is not a driver's GPS position.
     const layer = L.layerGroup().addTo(map.current);
     L.marker([outlet.latitude, outlet.longitude]).addTo(layer).bindTooltip(outlet.name);
-    L.polyline([[outlet.latitude, outlet.longitude], [order.latitude, order.longitude]], { color: '#EA2831', weight: 4, dashArray: '8 8' }).addTo(layer);
-    if (step >= 1) L.marker([lat, lng], { icon, zIndexOffset: 1000 }).addTo(layer);
+    const tokens = getComputedStyle(document.documentElement);
+    L.polyline([[outlet.latitude, outlet.longitude], [order.latitude, order.longitude]], { color: `hsl(${tokens.getPropertyValue('--primary')})`, weight: 4, dashArray: '8 8' }).addTo(layer);
     map.current.fitBounds(L.latLngBounds([[outlet.latitude, outlet.longitude], [order.latitude, order.longitude]]), { padding: [40, 40] });
     return () => { layer.remove(); };
   }, [outlet, order?.latitude, step]);
 
-  const statusText = !order ? 'Memuat…'
-    : order.courier_status === 'cancelled' ? 'Pengantaran dibatalkan, outlet akan menghubungi kamu'
-    : ['Kami sedang mencarikan driver untukmu', 'Driver sedang menuju outlet', 'Driver sedang mengantar pesananmu', 'Pesanan sudah sampai. Selamat menikmati!'][step];
+  const statusText = order ? courierStatusText(order) : 'Memuat…';
+  const retryBooking = async () => {
+    setRetrying(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('courier-delivery', { body: { action: 'book', order_id: orderId } });
+      setTrackingError(data?.error || (error ? 'Kurir belum dapat dipanggil. Hubungi outlet.' : ''));
+      const { data: fresh } = await supabase.from('customer_orders').select('*').eq('id', orderId).maybeSingle();
+      if (fresh) setOrder(fresh);
+    } finally { setRetrying(false); }
+  };
 
   return (
     <div className="cx-app min-h-screen bg-background pb-8">
       <div className="relative">
         <div ref={el} className="h-[52vh] w-full bg-muted" />
-        <button onClick={onBack} aria-label="Kembali" className="absolute left-4 top-4 z-[500] rounded-full bg-card p-2.5 shadow-lg">
+        <Button variant="secondary" size="icon" onClick={onBack} aria-label="Kembali" className="absolute left-4 top-4 z-[500] rounded-full bg-card shadow-lg">
           <ArrowLeft className="h-5 w-5" />
-        </button>
+        </Button>
       </div>
       <div className="relative -mt-6 z-[500] mx-3 rounded-3xl bg-card p-5 shadow-xl space-y-5">
         <div>
           <p className="text-xs uppercase tracking-wide text-muted-foreground">Status pesanan</p>
           <h2 className="text-lg font-bold">{statusText}</h2>
+          {trackingError && <p role="alert" className="mt-2 text-sm text-destructive">{trackingError}</p>}
+          {order?.courier_status === 'booking_failed' && ['pending', 'accepted', 'confirmed', 'preparing', 'ready'].includes(order.status) && (
+            <Button onClick={retryBooking} disabled={retrying} className="mt-3 w-full">{retrying ? 'Memanggil kurir…' : 'Coba panggil kurir lagi'}</Button>
+          )}
         </div>
         <ol className="space-y-3">
           {STEPS.map((s, i) => (
@@ -128,7 +133,7 @@ export default function CustomerCourierTracking({ orderId, onBack, onCompleted }
           </a>
         )}
         {step === 3 && (
-          <button onClick={onCompleted} className="w-full rounded-2xl bg-primary p-3.5 font-bold text-primary-foreground">Selesai</button>
+          <Button onClick={onCompleted} className="w-full rounded-2xl font-bold">Selesai</Button>
         )}
       </div>
     </div>

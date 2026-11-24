@@ -1,7 +1,6 @@
 export function orderTrackingView(order: { order_type: string; courier_code?: string | null }) {
   if (order.order_type === 'outlet_pickup') return 'pickup-tracking' as const;
-  if (order.order_type === 'outlet_delivery' && order.courier_code) return 'courier-tracking' as const;
-  if (order.order_type === 'outlet_delivery') return 'pickup-tracking' as const;
+  if (order.order_type === 'outlet_delivery') return 'courier-tracking' as const;
   return 'order-tracking' as const;
 }
 

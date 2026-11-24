@@ -5791,6 +5791,10 @@ export type Database = {
         }
         Returns: boolean
       }
+      claim_customer_courier_booking: {
+        Args: { _order: string }
+        Returns: boolean
+      }
       claim_voucher: { Args: { _voucher_id: string }; Returns: string }
       confirm_rider_stock_receipt: {
         Args: { _movement_ids: string[] }

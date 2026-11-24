@@ -4,9 +4,9 @@ import { orderTrackingView, pickupStage, canAdvanceAppOrder } from '../src/lib/c
 test('Pick Up never opens rider tracking, even when courier metadata exists', () => {
   expect(orderTrackingView({ order_type: 'outlet_pickup', courier_code: 'courier' })).toBe('pickup-tracking');
 });
-test('delivery uses courier tracking only when a courier is assigned', () => {
+test('delivery always opens courier tracking, including an order not yet booked', () => {
   expect(orderTrackingView({ order_type: 'outlet_delivery', courier_code: 'courier' })).toBe('courier-tracking');
-  expect(orderTrackingView({ order_type: 'outlet_delivery' })).toBe('pickup-tracking');
+  expect(orderTrackingView({ order_type: 'outlet_delivery' })).toBe('courier-tracking');
 });
 test('pickup progresses from confirmation to preparation, ready and handoff', () => {
   expect(['pending','preparing','ready','completed'].map(pickupStage)).toEqual([0,1,2,3]);

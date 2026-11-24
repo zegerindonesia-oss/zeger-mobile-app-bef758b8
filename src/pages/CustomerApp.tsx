@@ -596,6 +596,9 @@ function CustomerAppInner() {
     }
     if (!customerUser) return;
     try {
+      if (orderData.orderType === 'outlet_delivery' && !orderData.courier) {
+        throw new Error('Pilih layanan kurir sebelum melanjutkan pembayaran');
+      }
       console.log('🛒 Creating order with pending payment status...');
       
       // 1. Create order FIRST with status 'pending_payment'
@@ -611,6 +614,11 @@ function CustomerAppInner() {
           payment_method: 'pending', // Will be updated after payment method selection
           total_price: orderData.totalPrice + (orderData.benefitDiscount || 0),
           delivery_fee: orderData.deliveryFee,
+          ...(orderData.orderType === 'outlet_delivery' ? {
+            courier_code: orderData.courier.courier_code,
+            courier_service_code: orderData.courier.service_code,
+            courier_name: orderData.courier.name,
+          } : {}),
           discount_amount: orderData.discount,
           status: 'pending_payment',
           ...(tableCtx && orderData.outletId === tableCtx.branchId ? { table_number: tableCtx.table } : {}),
@@ -688,13 +696,7 @@ function CustomerAppInner() {
         if (error || !confirmed || confirmed.status === 'pending_payment') throw new Error('Pembayaran belum terkonfirmasi');
       }
 
-      // Call the courier automatically for delivery orders (customer never deals with it)
-      if (pendingOrderData.orderType === 'outlet_delivery' && pendingOrderData.courier) {
-        supabase.functions.invoke('courier-delivery', { body: {
-          action: 'book', order_id: pendingOrderData.orderId,
-          courier_code: pendingOrderData.courier.courier_code, service_code: pendingOrderData.courier.service_code,
-        } }).catch((e) => console.error('courier booking', e));
-      }
+      // Courier booking is performed by the verified payment server, not browser state.
 
       // Update user points if used
       if (pendingOrderData.pointsUsed > 0) {

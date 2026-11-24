@@ -1,6 +1,7 @@
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors'
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { z } from 'npm:zod@3'
+import { bookCustomerCourier } from '../_shared/courier-booking.ts'
 import { encodeBase64 } from 'https://deno.land/std@0.224.0/encoding/base64.ts'
 
 // DOKU Checkout for customer-app orders (QRIS, VA, e-wallet, card on DOKU's hosted page).
@@ -45,8 +46,10 @@ Deno.serve(async (req) => {
   const secret = Deno.env.get('DOKU_SECRET_KEY')
   if (!clientId || !secret) return json({ error: 'Pembayaran DOKU belum dikonfigurasi' }, 500)
   const API = Deno.env.get('DOKU_ENV') === 'sandbox' ? 'https://api-sandbox.doku.com' : 'https://api.doku.com'
-  const url = Deno.env.get('SUPABASE_URL')!
-  const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
+  const url = Deno.env.get('SUPABASE_URL')
+  const service = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
+  if (!url || !service) return json({ error: 'Pembayaran belum dikonfigurasi' }, 503)
+  const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } })
 
   const doku = async (method: 'GET' | 'POST', target: string, body?: unknown) => {
     const requestId = crypto.randomUUID()
@@ -80,11 +83,16 @@ Deno.serve(async (req) => {
       return
     }
     const { data: o } = await admin.from('customer_orders').select('total_price, status').eq('id', orderId).maybeSingle()
-    if (!o || o.status !== 'pending_payment') return
+    if (!o) return
     if (Math.round(Number(o.total_price)) !== amount) throw new Error('Nominal pembayaran tidak sesuai pesanan');
-    const { error } = await admin.from('customer_orders').update({ status: 'pending', payment_method: 'doku' })
-      .eq('id', orderId).eq('status', 'pending_payment')
-    if (error) throw error
+    if (o.status === 'pending_payment') {
+      const { error } = await admin.from('customer_orders').update({ status: 'pending', payment_method: 'doku' })
+        .eq('id', orderId).eq('status', 'pending_payment')
+      if (error) throw error
+    }
+    // Await durable booking here, independent of the customer's browser/payment callback.
+    // Duplicate status checks and notifications share the atomic booking claim.
+    await bookCustomerCourier(admin, orderId, Deno.env.get('BITESHIP_API_KEY'))
     console.log('doku paid', orderId)
   }
 
@@ -99,7 +107,7 @@ Deno.serve(async (req) => {
       const expected = 'HMACSHA256=' + (await hmacb64(secret, comp))
       if (req.headers.get('Client-Id') !== clientId || !safeEq(expected, sig)) {
         console.error('doku bad signature', target)
-        return new Response('bad signature', { status: 401 })
+        return new Response('bad signature', { status: 401, headers: corsHeaders })
       }
       const n = JSON.parse(rawBody || '{}')
       const inv = String(n?.order?.invoice_number ?? '')
@@ -107,7 +115,7 @@ Deno.serve(async (req) => {
         const s = await checkPaid(inv)
         if (s.paid) await markPaid(inv, s.amount)
       }
-      return new Response('OK')
+      return new Response('OK', { headers: corsHeaders })
     }
 
     const parsed = Body.safeParse(JSON.parse(rawBody || '{}'))
@@ -180,6 +188,7 @@ Deno.serve(async (req) => {
     if (amount === 0) {
       const {error} = await admin.from('customer_orders').update({status:'pending',payment_method:'voucher'}).eq('id',order.id).eq('status','pending_payment')
       if (error) throw error
+      await bookCustomerCourier(admin, order.id, Deno.env.get('BITESHIP_API_KEY'))
       return json({paid:true,amount:0})
     }
     const { data: cust } = await admin.from('customer_users').select('name, phone, email').eq('id', order.user_id).maybeSingle()

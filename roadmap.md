@@ -1,4 +1,6 @@
 # Roadmap
+- [x] Delivery: kurir tersimpan saat checkout, booking server setelah pembayaran terverifikasi, pengunci booking ganda, tracking/kegagalan jelas; 40 uji lulus, tarif Biteship live berhasil, sesi tidak sah ditolak. Pesanan lama selesai tidak dipanggil ulang.
+- [ ] Uji booking/driver Biteship nyata — memerlukan pesanan baru berbayar dan akun pelanggan asli; tidak membuat panggilan kurir berbayar untuk pengujian.
 - [x] Dropdown member solid; filter/tag channel transaksi; potongan mengikuti reward; editor benefit Zeger Plan + DOKU + voucher bersama. 32 uji lulus, 6 aturan aktivasi/kuota diuji tanpa menyimpan data percobaan; tampilan ponsel/tablet diverifikasi dengan data simulasi.
 - [ ] Uji pembayaran paket DOKU → pemakaian voucher di kasir/rider/customer melalui akun asli — sesi Supabase eksternal tidak tersedia; paket lama memerlukan konfigurasi benefit menu/nilai oleh pengelola sebelum dijual.
 - [x] Riwayat customer tanpa kedip, nomor transaksi resmi yang sama, pencarian nama/HP/kode dan scan member bersama di POS kasir/rider; 20 uji lulus dan layar ponsel/tablet diuji dengan data contoh.

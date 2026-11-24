@@ -1,6 +1,7 @@
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors'
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { z } from 'npm:zod@3'
+import { biteshipHeaders } from '../_shared/courier-booking.ts'
 
 // Instant couriers for F&B: GoSend and GrabExpress only
 const COURIERS = 'gojek,grab'
@@ -27,14 +28,18 @@ Deno.serve(async (req) => {
     const b = parsed.data
 
     // Outlet coordinates are public pickup points; read them server-side so customer RLS does not hide them.
-    const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
+    const url = Deno.env.get('SUPABASE_URL')
+    const service = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
+    if (!url || !service) return json({ error: 'Pengiriman belum dikonfigurasi', rates: [] }, 503)
+    const sb = createClient(url, service)
     const { data: outlet } = await sb.from('branches').select('latitude, longitude').eq('id', b.outlet_id).maybeSingle()
     const o = outlet as { latitude?: number; longitude?: number } | null
     if (!o?.latitude || !o?.longitude) return json({ error: 'Lokasi outlet belum diatur', rates: [] }, 200)
 
     const res = await fetch('https://api.biteship.com/v1/rates/couriers', {
       method: 'POST',
-      headers: { Authorization: key, 'Content-Type': 'application/json' },
+      headers: biteshipHeaders(key),
+      signal: AbortSignal.timeout(15000),
       body: JSON.stringify({
         origin_latitude: o.latitude, origin_longitude: o.longitude,
         destination_latitude: b.dest_lat, destination_longitude: b.dest_lng,
