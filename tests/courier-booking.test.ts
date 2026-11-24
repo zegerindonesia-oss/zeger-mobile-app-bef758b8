@@ -111,3 +111,9 @@ describe('paid delivery booking', () => {
     expect(courierStep('delivered')).toBe(3); expect(courierStep('booking_failed')).toBe(0);
   });
 });
+import { normalizeIdPhone } from '../supabase/functions/_shared/courier-booking';
+describe('courier phone format', () => {
+  test('outlet phone with dashes is sent as plain digits', () => expect(normalizeIdPhone('081-333653444')).toBe('081333653444'));
+  test('62 prefix becomes local 08 format', () => expect(normalizeIdPhone('6285126806769')).toBe('085126806769'));
+  test('+62 with spaces becomes local 08 format', () => expect(normalizeIdPhone('+62 812 0000 0001')).toBe('081200000001'));
+});
