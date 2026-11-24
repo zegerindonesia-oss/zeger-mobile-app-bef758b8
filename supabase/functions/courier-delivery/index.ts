@@ -52,7 +52,12 @@ Deno.serve(async (req) => {
       if (claimError || !claimed) return json({ error: 'Kurir sudah diproses atau izin pesanan berubah. Perbarui status sebelum mencoba lagi.' }, 409)
       return json(await bookCustomerCourier(admin, order.id, key, fetch, claimed))
     }
-    if (action === 'book') return json(await bookCustomerCourier(admin, order.id, key))
+    if (action === 'book') {
+      const result: Record<string, any> = await bookCustomerCourier(admin, order.id, key)
+      // Provider details (codes, balance hints) are for outlet staff only.
+      if (!staff && result.ok === false && result.code) result.error = 'Kurir belum berhasil dipesan. Outlet sudah dapat mencoba memanggil kurir lagi.'
+      return json(result)
+    }
 
     // Tracking is read-only at the provider: it must never silently order a new driver.
     let trackingError: string | undefined
