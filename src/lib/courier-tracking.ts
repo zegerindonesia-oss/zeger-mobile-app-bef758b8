@@ -1,3 +1,28 @@
+export interface CourierOrder {
+  id: string; status: string; order_type: string; payment_method: string;
+  courier_code?: string | null; courier_service_code?: string | null;
+  courier_status?: string | null; courier_order_id?: string | null;
+  courier_name?: string | null; courier_tracking_url?: string | null;
+  courier_waybill?: string | null; courier_driver_name?: string | null;
+  courier_driver_phone?: string | null; delivery_address?: string | null;
+}
+
+export function canManuallyBookCourier(order: CourierOrder): boolean {
+  return order.order_type === 'outlet_delivery'
+    && ['pending', 'accepted', 'confirmed', 'preparing', 'ready'].includes(order.status)
+    && ['doku', 'voucher'].includes(order.payment_method)
+    && ['grab', 'gojek'].includes(order.courier_code ?? '')
+    && Boolean(order.courier_service_code)
+    && !order.courier_order_id
+    && [null, undefined, 'pending', 'booking_failed'].includes(order.courier_status);
+}
+
+export function safeCourierTrackingUrl(url?: string | null): string | null {
+  if (!url) return null;
+  try { const parsed = new URL(url); return parsed.protocol === 'https:' ? parsed.href : null; }
+  catch { return null; }
+}
+
 export function courierStep(status?: string | null): number {
   if (['allocated', 'picking_up'].includes(status ?? '')) return 1;
   if (['picked', 'dropping_off', 'on_hold'].includes(status ?? '')) return 2;

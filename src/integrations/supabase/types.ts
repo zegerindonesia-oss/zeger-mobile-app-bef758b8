@@ -6271,7 +6271,96 @@ export type Database = {
           total_price: number
         }[]
       }
+      pos_branch_transaction_history: {
+        Args: { _branch: string; _from: string; _offset?: number; _to: string }
+        Returns: {
+          amount_1: number
+          amount_2: number
+          branch_id: string
+          cash_received: number
+          cashier_name: string | null
+          change_amount: number
+          created_at: string
+          customer_id: string | null
+          customer_name: string | null
+          discount_bill: number
+          discount_item: number
+          external_order_id: string | null
+          id: string
+          kasir_id: string
+          kitchen_status: string | null
+          member_discount_amount: number
+          member_id: string | null
+          notes: string | null
+          order_type: string
+          paid_at: string | null
+          parent_transaction_id: string | null
+          payment_method_1: string | null
+          payment_method_2: string | null
+          point_earned: number
+          point_redeemed: number
+          queue_number: number | null
+          redemption_code: string | null
+          refund_total: number
+          service_charge: number
+          shift_id: string | null
+          status: string
+          subtotal: number
+          table_number: string | null
+          tax: number
+          tenant_id: string
+          total: number
+          transaction_number: string
+          void_at: string | null
+          void_by: string | null
+          void_reason: string | null
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "pos_transactions"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
       pos_can_handle_branch: { Args: { _branch: string }; Returns: boolean }
+      pos_can_handle_order: { Args: { _order: string }; Returns: boolean }
+      pos_history_items: {
+        Args: { _tx: string }
+        Returns: {
+          category: string | null
+          created_at: string
+          discount_item: number
+          id: string
+          notes: string | null
+          price: number
+          product_code: string | null
+          product_id: string | null
+          product_name: string
+          qty: number
+          size: string | null
+          subtotal_item: number
+          transaction_id: string
+          void_amount: number
+          void_at: string | null
+          void_by: string | null
+          void_qty: number
+          void_reason: string | null
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "pos_transaction_items"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      pos_management_orders: {
+        Args: { _branch?: string; _offset?: number }
+        Returns: Json
+      }
+      pos_paid_app_history: {
+        Args: { _branch: string; _from: string; _offset?: number; _to: string }
+        Returns: Json
+      }
       pos_profit_loss_expenses: {
         Args: { _branch_id: string; _from: string; _to: string }
         Returns: {

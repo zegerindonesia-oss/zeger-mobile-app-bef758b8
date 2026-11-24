@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Smartphone, Check, ChefHat, PackageCheck, X, Printer, Loader2, RefreshCw, Eye } from 'lucide-react';
+import { Smartphone, Check, ChefHat, PackageCheck, X, Printer, Loader2, RefreshCw, Eye, Truck, Receipt } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { supabase } from '@/integrations/supabase/client';
@@ -13,6 +13,8 @@ import { PaymentProof } from '@/components/customer/PaymentProof';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { canAdvanceAppOrder } from '@/lib/customer-order-flow';
 import { appOrderNumber } from '@/lib/order-reference';
+import { useNavigate } from 'react-router-dom';
+import { CourierDeliveryPanel } from './CourierDeliveryPanel';
 
 /** Zeger App pick-up/delivery orders for this branch: alarm on new paid order, accept → stickers, ready → customer notified. */
 interface AppOrder {
@@ -30,6 +32,8 @@ const STEP: Record<string, { label: string; next?: string; action?: string }> = 
 };
 
 export const POSAppOrders = ({ branchId, printSettings }: { branchId: string | null; printSettings: PrintSettings }) => {
+  const navigate = useNavigate();
+  const [courierId, setCourierId] = useState<string | null>(null);
   const [branches, setBranches] = useState<{ id: string; name: string }[]>([]);
   const [chosenBranch, setChosenBranch] = useState<string>('');
   const effectiveBranch = branchId || chosenBranch;
@@ -42,7 +46,7 @@ export const POSAppOrders = ({ branchId, printSettings }: { branchId: string | n
       if (error) { setLoadError(error.message); return; }
       const list = data || [];
       setBranches(list);
-      if (!branchId && list.length === 1) setChosenBranch(list[0].id);
+      if (!branchId) setChosenBranch(list.find(b => b.id === sessionStorage.getItem('pos_view_branch'))?.id || (list.length === 1 ? list[0].id : ''));
     });
     return () => { cancelled = true; };
   }, [branchId]);
@@ -132,8 +136,9 @@ export const POSAppOrders = ({ branchId, printSettings }: { branchId: string | n
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="h-[85dvh] w-[92vw] max-w-[80vw] overflow-y-auto">
           <DialogHeader><DialogTitle>Pesanan Zeger App</DialogTitle><DialogDescription>{waiting ? `${waiting} pesanan menunggu diterima` : 'Pesanan aktif cabang ini'}</DialogDescription></DialogHeader>
-          {!branchId && <Select value={chosenBranch} onValueChange={setChosenBranch}><SelectTrigger aria-label="Cabang pesanan app"><SelectValue placeholder="Pilih cabang pesanan" /></SelectTrigger><SelectContent>{branches.map(b => <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>)}</SelectContent></Select>}
+          {!branchId && <Select value={chosenBranch} onValueChange={id => { setChosenBranch(id); sessionStorage.setItem('pos_view_branch', id); }}><SelectTrigger aria-label="Cabang pesanan app"><SelectValue placeholder="Pilih cabang pesanan" /></SelectTrigger><SelectContent>{branches.map(b => <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>)}</SelectContent></Select>}
           {effectiveBranch && <p className="text-xs font-semibold text-muted-foreground">{branches.find(b => b.id === effectiveBranch)?.name || 'Cabang kasir'} · <Button variant="ghost" size="sm" onClick={() => void load()}><RefreshCw className="mr-1 h-3 w-3" />Perbarui</Button></p>}
+          <Button variant="outline" onClick={() => { if (effectiveBranch) sessionStorage.setItem('pos_view_branch', effectiveBranch); setOpen(false); navigate('/pos/transactions'); }}><Receipt className="mr-2 h-4 w-4" />Riwayat transaksi</Button>
           {loadError && <p role="alert" className="text-sm text-destructive">Pesanan belum dapat dimuat: {loadError}</p>}
           <div className="mt-4 overflow-x-auto rounded-xl border">
             {orders.length === 0 && !loadError && <p className="text-sm text-muted-foreground py-10 text-center">{effectiveBranch ? 'Belum ada pesanan aktif' : 'Pilih cabang untuk melihat pesanan'}</p>}
@@ -155,7 +160,8 @@ export const POSAppOrders = ({ branchId, printSettings }: { branchId: string | n
                       ? <Button variant="outline" size="sm" onClick={() => setProofId(o.id)}><Eye className="h-4 w-4" />Bukti</Button>
                       : <span className="text-xs">{o.payment_method === 'mayar' ? 'Lunas (Online)' : o.payment_method}</span>}</td>
                     <td className="p-2"><span className="text-xs font-semibold rounded-full bg-primary/10 text-primary px-2 py-1 whitespace-nowrap">{s.label}</span></td>
-                    <td className="p-2"><div className="flex gap-1.5">
+                    <td className="p-2"><div className="flex flex-wrap gap-1.5">
+                      {o.order_type === 'outlet_delivery' && <Button variant="outline" size="sm" onClick={() => setCourierId(o.id)}><Truck className="mr-1 h-4 w-4" />Kurir & Pelacakan</Button>}
                       {s.next && <Button size="sm" className="h-auto min-h-9 whitespace-normal" disabled={busy !== null} onClick={() => { if (s.next) advance(o, s.next); }}>
                         {busy === o.id ? <Loader2 className="h-4 w-4 animate-spin" /> : o.status === 'preparing' ? <PackageCheck className="h-4 w-4" /> : o.status === 'ready' ? <Check className="h-4 w-4" /> : <ChefHat className="h-4 w-4" />}{s.action}</Button>}
                       {o.status !== 'pending' && <Button variant="outline" size="icon" title="Cetak ulang stiker" onClick={() => printFor(o)}><Printer className="h-4 w-4" /></Button>}
@@ -169,6 +175,7 @@ export const POSAppOrders = ({ branchId, printSettings }: { branchId: string | n
           </div>
         </DialogContent>
       </Dialog>
+      <Dialog open={!!courierId} onOpenChange={open => { if (!open) setCourierId(null); }}><DialogContent className="max-w-lg max-h-[85dvh] overflow-y-auto bg-card"><DialogHeader><DialogTitle>Pengiriman pesanan</DialogTitle><DialogDescription>Status dan pelacakan kurir Biteship</DialogDescription></DialogHeader>{courierId && <CourierDeliveryPanel orderId={courierId} />}</DialogContent></Dialog>
       <Dialog open={!!proofId} onOpenChange={(v) => !v && setProofId(null)}>
         <DialogContent className="h-[85dvh] w-[92vw] max-w-3xl overflow-y-auto">
           <DialogHeader><DialogTitle>Bukti Pembayaran</DialogTitle><DialogDescription>Cocokkan nominal dengan mutasi bank sebelum terima.</DialogDescription></DialogHeader>

@@ -26,14 +26,17 @@ Deno.serve(async (req) => {
     const parsed = Body.safeParse(await req.json())
     if (!parsed.success) return json({ error: parsed.error.flatten().fieldErrors }, 400)
     const { action, order_id } = parsed.data
-    const { data: order } = await userSb.from('customer_orders').select('*').eq('id', order_id).maybeSingle()
-    if (!order) return json({ error: 'Pesanan tidak ditemukan' }, 404)
-    // RLS includes staff views; this customer endpoint requires explicit ownership too.
-    const { data: member } = await userSb.from('customer_users').select('id').eq('id', order.user_id)
-      .eq('user_id', identity.user.id).eq('tenant_id', order.tenant_id).maybeSingle()
-    if (!member) return json({ error: 'Pesanan bukan milik pelanggan' }, 403)
-    if (order.order_type !== 'outlet_delivery') return json({ error: 'Bukan pesanan antar' }, 400)
     const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } })
+    const { data: visible } = await userSb.from('customer_orders').select('*').eq('id', order_id).maybeSingle()
+    const { data: member } = visible ? await userSb.from('customer_users').select('id').eq('id', visible.user_id)
+      .eq('user_id', identity.user.id).eq('tenant_id', visible.tenant_id).maybeSingle() : { data: null }
+    if (!member) {
+      const { data: allowed, error } = await userSb.rpc('pos_can_handle_order', { _order: order_id })
+      if (error || allowed !== true) return json({ error: 'Pesanan tidak diizinkan' }, 403)
+    }
+    const { data: order } = await admin.from('customer_orders').select('*').eq('id', order_id).maybeSingle()
+    if (!order) return json({ error: 'Pesanan tidak ditemukan' }, 404)
+    if (order.order_type !== 'outlet_delivery') return json({ error: 'Bukan pesanan antar' }, 400)
     if (action === 'book') return json(await bookCustomerCourier(admin, order.id, key))
 
     // Tracking is read-only at the provider: it must never silently order a new driver.
@@ -56,8 +59,8 @@ Deno.serve(async (req) => {
         if (error) throw error
       } else trackingError = 'Status kurir belum dapat diperbarui. Coba lagi sebentar.'
     }
-    const { data: fresh, error } = await userSb.from('customer_orders').select(
-      'id,status,courier_order_id,courier_name,courier_status,courier_waybill,courier_tracking_url,courier_driver_name,courier_driver_phone',
+    const { data: fresh, error } = await admin.from('customer_orders').select(
+      'id,status,order_type,payment_method,delivery_address,courier_code,courier_service_code,courier_order_id,courier_name,courier_status,courier_waybill,courier_tracking_url,courier_driver_name,courier_driver_phone',
     ).eq('id', order.id).maybeSingle()
     if (error) throw error
     return json({ order: fresh, error: trackingError })

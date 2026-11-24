@@ -20,7 +20,8 @@ import {
 } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { useNavigate } from "react-router-dom";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { CourierDeliveryPanel } from "@/components/pos/CourierDeliveryPanel";
 import { 
   ShoppingBag, Search, Eye, Truck, MapPin, 
   Clock, CheckCircle, XCircle, AlertCircle, RefreshCw,
@@ -67,7 +68,7 @@ const statusConfig = {
 };
 
 export default function OrdersManagement() {
-  const navigate = useNavigate();
+  const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const { userProfile } = useAuth();
   const [orders, setOrders] = useState<Order[]>([]);
   const [filteredOrders, setFilteredOrders] = useState<Order[]>([]);
@@ -117,7 +118,7 @@ export default function OrdersManagement() {
       supabase.removeChannel(channel);
       clearInterval(interval);
     };
-  }, [autoRefresh]);
+  }, [autoRefresh, userProfile?.branch_id]);
 
   useEffect(() => {
     filterOrders();
@@ -126,29 +127,15 @@ export default function OrdersManagement() {
 
   const fetchOrders = async () => {
     try {
-      let query = supabase
-        .from('customer_orders')
-        .select(`
-          *,
-          customer_users!customer_orders_user_id_fkey(name, phone),
-          rider:customer_users!customer_orders_rider_id_fkey(name, phone),
-          order_items:customer_order_items(
-            quantity,
-            product:products(name)
-          )
-        `)
-        .order('created_at', { ascending: false });
-
-      // Branch filtering
-      if (userProfile?.role === 'branch_manager' && userProfile?.branch_id) {
-        // Add branch filtering if needed
+      const rows: Order[] = [];
+      for (let offset = 0; ; offset += 1000) {
+        const { data, error } = await supabase.rpc('pos_management_orders', { _offset: offset });
+        if (error) throw error;
+        const page = Array.isArray(data) ? data as unknown as Order[] : [];
+        rows.push(...page);
+        if (page.length < 1000) break;
       }
-
-      const { data, error } = await query;
-
-      if (error) throw error;
-
-      setOrders(data || []);
+      setOrders(rows);
     } catch (error) {
       console.error('Error fetching orders:', error);
       toast.error('Gagal memuat data orders');
@@ -170,8 +157,8 @@ export default function OrdersManagement() {
       const query = searchQuery.toLowerCase();
       filtered = filtered.filter(order => 
         order.id.toLowerCase().includes(query) ||
-        order.customer_users.name.toLowerCase().includes(query) ||
-        order.customer_users.phone.includes(query)
+        order.customer_users?.name?.toLowerCase().includes(query) ||
+        order.customer_users?.phone?.includes(query)
       );
     }
 
@@ -195,7 +182,7 @@ export default function OrdersManagement() {
   };
 
   const handleViewDetail = (orderId: string) => {
-    navigate(`/customer-app?tab=order-detail&id=${orderId}`);
+    setSelectedOrder(orders.find(o => o.id === orderId) || null);
   };
 
   if (loading) {
@@ -233,6 +220,7 @@ export default function OrdersManagement() {
         </div>
       </div>
 
+      <Dialog open={!!selectedOrder} onOpenChange={open => { if (!open) setSelectedOrder(null); }}><DialogContent className="bg-card max-h-[85dvh] overflow-y-auto"><DialogHeader><DialogTitle>Detail pesanan</DialogTitle><DialogDescription>{selectedOrder?.id}</DialogDescription></DialogHeader>{selectedOrder && <><p className="font-semibold">{selectedOrder.customer_users?.name} · Rp {selectedOrder.total_price.toLocaleString('id-ID')}</p><p className="text-sm">{selectedOrder.status} · {selectedOrder.payment_method}</p><ul className="text-sm space-y-2">{selectedOrder.order_items.map((i,k) => <li key={k}>{i.quantity}× {i.product?.name || 'Menu'}</li>)}</ul>{selectedOrder.order_type === 'outlet_delivery' && <CourierDeliveryPanel orderId={selectedOrder.id} />}</>}</DialogContent></Dialog>
       {/* Stats Cards */}
       <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
         <Card>
@@ -366,8 +354,8 @@ export default function OrdersManagement() {
                       <TableCell className="text-sm">
                         {format(new Date(order.created_at), 'dd/MM HH:mm')}
                       </TableCell>
-                      <TableCell>{order.customer_users.name}</TableCell>
-                      <TableCell>{order.customer_users.phone}</TableCell>
+                      <TableCell>{order.customer_users?.name}</TableCell>
+                      <TableCell>{order.customer_users?.phone}</TableCell>
                       <TableCell>
                         <div className="text-sm">
                           {order.order_items.slice(0, 2).map((item, idx) => (
@@ -408,7 +396,7 @@ export default function OrdersManagement() {
                           onClick={() => handleViewDetail(order.id)}
                         >
                           <Eye className="h-4 w-4 mr-1" />
-                          Detail
+                          {order.order_type === 'outlet_delivery' ? 'Detail & Kurir' : 'Detail'}
                         </Button>
                       </TableCell>
                     </TableRow>
