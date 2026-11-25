@@ -42,3 +42,6 @@ verify_jwt = false
 
 [functions.doku-payment]
 verify_jwt = false
+
+[functions.customer-access]
+verify_jwt = false

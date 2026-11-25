@@ -646,6 +646,62 @@ export type Database = {
           },
         ]
       }
+      customer_access_codes: {
+        Row: {
+          consumed_at: string | null
+          created_at: string
+          created_by: string
+          expires_at: string
+          id: string
+          member_id: string
+          token_hash: string
+        }
+        Insert: {
+          consumed_at?: string | null
+          created_at?: string
+          created_by: string
+          expires_at?: string
+          id?: string
+          member_id: string
+          token_hash: string
+        }
+        Update: {
+          consumed_at?: string | null
+          created_at?: string
+          created_by?: string
+          expires_at?: string
+          id?: string
+          member_id?: string
+          token_hash?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "customer_access_codes_member_id_fkey"
+            columns: ["member_id"]
+            isOneToOne: false
+            referencedRelation: "customer_users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      customer_access_limits: {
+        Row: {
+          attempts: number
+          scope: string
+          window_started: string
+        }
+        Insert: {
+          attempts?: number
+          scope: string
+          window_started?: string
+        }
+        Update: {
+          attempts?: number
+          scope?: string
+          window_started?: string
+        }
+        Relationships: []
+      }
       customer_addresses: {
         Row: {
           address: string
@@ -5791,6 +5847,10 @@ export type Database = {
         }
         Returns: boolean
       }
+      claim_customer_access_code: {
+        Args: { _code: string; _phone: string }
+        Returns: Json
+      }
       claim_customer_courier_booking: {
         Args: { _order: string }
         Returns: boolean
@@ -5853,6 +5913,8 @@ export type Database = {
         Returns: string
       }
       current_tenant_id: { Args: never; Returns: string }
+      customer_access_lookup: { Args: { _phone: string }; Returns: Json }
+      customer_access_rate: { Args: { _scope: string }; Returns: boolean }
       customer_cancel_order: { Args: { _order: string }; Returns: undefined }
       customer_create_wheels_order: {
         Args: {
@@ -5933,6 +5995,10 @@ export type Database = {
       equals: { Args: { geom1: unknown; geom2: unknown }; Returns: boolean }
       expire_loyalty_points: { Args: never; Returns: number }
       expire_old_reservations: { Args: never; Returns: number }
+      finish_customer_access: {
+        Args: { _claim: string; _user: string }
+        Returns: string
+      }
       fulfill_rider_stock_request: {
         Args: { _hub_notes?: string; _request_id: string }
         Returns: number
@@ -6152,6 +6218,10 @@ export type Database = {
       is_tenant_member: {
         Args: { _tenant: string; _uid: string }
         Returns: boolean
+      }
+      issue_customer_access_code: {
+        Args: { _actor: string; _member: string; _ownership_confirmed: boolean }
+        Returns: Json
       }
       kds_kiosk_tickets: { Args: { _token: string }; Returns: Json }
       kds_kiosk_toggle_item: {

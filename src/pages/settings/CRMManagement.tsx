@@ -22,6 +22,7 @@ import { ThankYouSettings } from '@/components/crm/ThankYouSettings';
 import { PushBroadcast } from '@/components/crm/PushBroadcast';
 import { ThankYouDialog } from '@/components/crm/ThankYouDialog';
 import { thankYouMessage, type MessageContext } from '@/lib/member-marketing';
+import { MemberAccess } from '@/components/crm/MemberAccess';
 
 interface Cust {
   id: string; name: string; phone: string | null; email: string | null; address: string | null; birthday: string | null;
@@ -325,6 +326,7 @@ function CustomerSheet({ id, customer, branches, onClose, onSaved }: { id: strin
           setWaDraft(thankYouMessage(data as unknown as MessageContext, customer));
         }}><MessageCircle />{preparingWa ? 'Menyiapkan…' : 'WhatsApp Poin & Ulasan'}</Button>}
         {waDraft !== null && customer?.phone && <ThankYouDialog phone={customer.phone} message={waDraft} onClose={() => setWaDraft(null)} />}
+        {customer && <MemberAccess key={customer.id} member={customer} />}
         {customer && (
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-4">
             {[["Total Belanja", rp(customer.total_spent)], ["Transaksi", customer.order_count], ["Rata-rata", rp(customer.order_count ? customer.total_spent / customer.order_count : 0)], ["Poin", customer.points]].map(([l, v]) => (

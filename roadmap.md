@@ -1,4 +1,5 @@
 # Roadmap
+- [ ] Sederhanakan masuk member: nomor HP → PIN/aktivasi, pertahankan poin/riwayat, pemulihan gratis tanpa mengambil alih akun berdasarkan nama/nomor saja.
 - [x] Lokasi customer: izin saat membuka aplikasi, tanpa tujuan bawaan, alamat mengikuti pin, ongkir sesuai titik terbaru dan konfirmasi sebelum bayar; 36 uji lulus, layar pembuka riil dan checkout simulasi GPS aktif/ditolak/perubahan titik diuji tanpa kesalahan.
 - [ ] Uji delivery lokasi melalui akun pelanggan asli dan PWA/iOS/Android fisik — sesi Supabase eksternal dan perangkat fisik tidak tersedia; tarif/pembayaran/panggilan kurir nyata tidak diuji pada perubahan ini.
 - [x] Online Orders menunggu sesi siap, admin melihat semua pesanan tenant dan kasir hanya cabangnya; pilihan tarif kurir cadangan termasuk pesanan lama selesai dengan konfirmasi belum diantar, pengunci ganda, 44 uji dan uji SQL riil lulus; dialog ponsel/tablet diuji dengan simulasi. Tidak memanggil driver berbayar.
