@@ -28,11 +28,11 @@ export default function AddressPinMap({ value, fallback, onChange }: Props) {
     const start = value || fallback;
     const m = L.map(el.current, { zoomControl: true, attributionControl: false }).setView([start.lat, start.lng], 16);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(m);
-    const mk = L.marker([start.lat, start.lng], { icon: pinIcon, draggable: true }).addTo(m);
+    const mk = L.marker([start.lat, start.lng], { icon: pinIcon, draggable: true });
+    if (value) mk.addTo(m);
     mk.on('dragend', () => { const p = mk.getLatLng(); cb.current({ lat: p.lat, lng: p.lng }); });
-    m.on('click', (e: L.LeafletMouseEvent) => { mk.setLatLng(e.latlng); cb.current({ lat: e.latlng.lat, lng: e.latlng.lng }); });
+    m.on('click', (e: L.LeafletMouseEvent) => { mk.setLatLng(e.latlng).addTo(m); cb.current({ lat: e.latlng.lat, lng: e.latlng.lng }); });
     map.current = m; marker.current = mk;
-    if (!value) cb.current(start);
     setTimeout(() => m.invalidateSize(), 200);
     return () => { m.remove(); map.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -45,6 +45,9 @@ export default function AddressPinMap({ value, fallback, onChange }: Props) {
         marker.current.setLatLng([value.lat, value.lng]);
         map.current.setView([value.lat, value.lng], 16);
       }
+      marker.current.addTo(map.current);
+    } else if (!value && marker.current && map.current) {
+      map.current.removeLayer(marker.current);
     }
   }, [value]);
 

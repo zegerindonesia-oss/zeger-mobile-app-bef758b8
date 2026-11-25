@@ -67,7 +67,8 @@ export function useAddresses() {
 
 export async function reverseGeocode(lat: number, lng: number): Promise<string> {
   try {
-    const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&accept-language=id`);
+    const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&accept-language=id`, { signal: AbortSignal.timeout(10000) });
+    if (!r.ok) throw new Error('Alamat belum tersedia');
     const j = await r.json();
     if (j?.display_name) return j.display_name;
   } catch { /* keep coords */ }

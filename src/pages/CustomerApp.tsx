@@ -58,6 +58,7 @@ import { CustomerNotifications } from '@/components/customer/CustomerNotificatio
 import { useToast } from '@/hooks/use-toast';
 import { cartSubtotal, cartItemCount, unitPrice } from '@/lib/customer-pricing';
 import { loadCustomerMenu } from '@/lib/customer-menu-loader';
+import { CustomerLocationNotice } from '@/components/customer/CustomerLocationNotice';
 
 interface CustomerUser {
   id: string;
@@ -1104,6 +1105,5 @@ export default function CustomerApp() {
   const [showIntro, setShowIntro] = useState(() => {
     try { return !readTableContext() && !localStorage.getItem(ONBOARDING_KEY); } catch { return false; }
   });
-  if (showIntro) return <CustomerOnboarding onDone={() => setShowIntro(false)} />;
-  return <CustomerAppInner />;
+  return <><CustomerLocationNotice />{showIntro ? <CustomerOnboarding onDone={() => setShowIntro(false)} /> : <CustomerAppInner />}</>;
 }

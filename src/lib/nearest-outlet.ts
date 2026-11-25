@@ -1,5 +1,5 @@
 import { supabase } from '@/integrations/supabase/client';
-import { ACTIVE_KEY } from '@/lib/customer-addresses';
+import { requestCustomerLocation } from '@/lib/customer-location';
 
 export interface NearestOutlet { id: string; name: string; address: string; distance?: string }
 
@@ -12,27 +12,10 @@ export const distanceKm = (lat1: number, lon1: number, lat2: number, lon2: numbe
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 };
 
-const getPosition = () =>
-  new Promise<{ lat: number; lng: number } | null>((resolve) => {
-    if (!navigator.geolocation) return resolve(null);
-    navigator.geolocation.getCurrentPosition(
-      (p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude }),
-      () => resolve(null),
-      { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 },
-    );
-  });
-
-/** Picks the closest active outlet for the channel. Delivery prefers the saved delivery address. */
+/** Default outlet and default checkout destination both use fresh device GPS, never unrelated saved text. */
 export async function findNearestOutlet(channel: string, mode: 'pickup' | 'delivery'): Promise<NearestOutlet | null> {
-  let here: { lat: number; lng: number } | null = null;
-  if (mode === 'delivery') {
-    try {
-      const a = JSON.parse(localStorage.getItem(ACTIVE_KEY) || 'null');
-      if (a?.lat && a?.lng) here = { lat: Number(a.lat), lng: Number(a.lng) };
-    } catch { /* ignore */ }
-  }
   const [pos, { data }] = await Promise.all([
-    here ? Promise.resolve(here) : getPosition(),
+    requestCustomerLocation(),
     supabase.from('branches').select('id, name, address, latitude, longitude')
       .in('branch_type', ['hub', 'small']).eq('customer_channel', channel as any).eq('is_active', true).order('name'),
   ]);
