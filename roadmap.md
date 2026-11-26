@@ -1,4 +1,6 @@
 # Roadmap
+- [ ] Perbaiki navigasi kembali customer (tombol, browser/Android, halaman sebelumnya) dan rapikan login/PIN tanpa mengizinkan pengambilalihan akun.
+- [ ] Pemulihan PIN gratis lewat email yang terhubung ke akun, tanpa customer care; pertahankan nama, poin dan riwayat.
 - [ ] Sederhanakan masuk member: nomor HP → PIN/aktivasi, pertahankan poin/riwayat, pemulihan gratis tanpa mengambil alih akun berdasarkan nama/nomor saja.
 - [x] Lokasi customer: izin saat membuka aplikasi, tanpa tujuan bawaan, alamat mengikuti pin, ongkir sesuai titik terbaru dan konfirmasi sebelum bayar; 36 uji lulus, layar pembuka riil dan checkout simulasi GPS aktif/ditolak/perubahan titik diuji tanpa kesalahan.
 - [ ] Uji delivery lokasi melalui akun pelanggan asli dan PWA/iOS/Android fisik — sesi Supabase eksternal dan perangkat fisik tidak tersedia; tarif/pembayaran/panggilan kurir nyata tidak diuji pada perubahan ini.
