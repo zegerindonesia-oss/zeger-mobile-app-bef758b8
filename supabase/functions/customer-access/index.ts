@@ -10,7 +10,7 @@ const schema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('check'), phone }),
   z.object({ action: z.literal('login'), phone, pin }),
   z.object({ action: z.literal('register'), phone, pin, name: z.string().trim().min(2).max(80) }),
-  z.object({ action: z.literal('activate'), phone, pin, code: z.string().regex(/^[A-Fa-f0-9]{8}$/) }),
+  z.object({ action: z.literal('activate'), phone, pin, code: z.string().regex(/^[A-Fa-f0-9]{8}$/).optional() }),
   z.object({ action: z.literal('issue'), memberId: z.string().uuid(), ownershipConfirmed: z.literal(true) }),
 ]);
 const reply = (status: number, body: unknown) => Response.json(body, { status, headers: corsHeaders });
@@ -61,6 +61,15 @@ Deno.serve(async req => {
       account = { email: created.data.user.email, user_id: createdId };
     }
     if (body.action === 'activate') {
+      if (state !== 'activate') return reply(409, { error: 'Nomor ini sudah punya PIN. Masuk dengan PIN.', state });
+      if (!body.code) {
+        // First app sign-in for a cashier-registered member: no existing login to take over.
+        if (!account?.member_id || account?.user_id) return reply(409, { error: 'Gunakan Lupa PIN untuk akun ini.', state });
+        const code = Array.from(crypto.getRandomValues(new Uint8Array(4))).map(x => x.toString(16).padStart(2, '0')).join('').toUpperCase();
+        const ins = await admin.from('customer_access_codes').insert({ member_id: account.member_id, token_hash: await hash(code), created_by: account.member_id });
+        if (ins.error) return reply(503, { error: 'Belum bisa membuat PIN. Coba lagi.' });
+        body.code = code;
+      }
       const claim = await admin.rpc('claim_customer_access_code', { _phone: body.phone, _code: body.code.toUpperCase() });
       if (claim.error || !claim.data) return reply(400, { error: 'Kode salah, sudah dipakai, atau kedaluwarsa. Minta kode baru ke Zeger Care.' });
       account = claim.data;

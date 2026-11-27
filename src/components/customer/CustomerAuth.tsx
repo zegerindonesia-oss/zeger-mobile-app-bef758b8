@@ -158,7 +158,7 @@ export function CustomerAuth({ onAuthSuccess }: CustomerAuthProps) {
     if (action === 'register' && formData.name.trim().length < 2) { setAccessError('Masukkan namamu.'); return; }
     setLoading(true); setAccessError('');
     try {
-      const result = await requestCustomerAccess({ action, phone: digits, pin, ...(action === 'activate' ? { code: accessCode } : {}), ...(action === 'register' ? { name: formData.name.trim() } : {}) });
+      const result = await requestCustomerAccess({ action, phone: digits, pin, ...(action === 'activate' && accessCode ? { code: accessCode } : {}), ...(action === 'register' ? { name: formData.name.trim() } : {}) });
       await acceptCustomerSession(result);
       setPin(''); setPin2(''); setAccessCode('');
       onAuthSuccess();
@@ -188,14 +188,12 @@ export function CustomerAuth({ onAuthSuccess }: CustomerAuthProps) {
   </div>;
   const renderActivation = () => <form onSubmit={e => void submitAccess('activate', e)} className="space-y-4">
     {numberSummary()}
-    <p className="text-sm text-muted-foreground">Aktifkan member lama atau pulihkan PIN dengan kode dari Zeger Care. Poin dan riwayat tetap tersimpan.</p>
-    <Button asChild variant="outline" className="w-full"><a href={forgotPinUrl()} target="_blank" rel="noopener noreferrer">Minta kode lewat WhatsApp</a></Button>
-    <Field id="member-access-code" label="Kode aktivasi / pemulihan" icon={ShieldCheck} autoComplete="off" maxLength={8} value={accessCode} onChange={e => setAccessCode(e.target.value.replace(/[^a-fA-F0-9]/g, '').toUpperCase())} placeholder="8 karakter kode" required />
+    <p className="text-sm text-muted-foreground">Nomormu sudah terdaftar sebagai member Zeger. Buat PIN untuk masuk — poin dan riwayatmu tetap tersimpan.</p>
     <p className="text-xs font-bold text-muted-foreground">Buat PIN baru (6 digit)</p>
     <PinInput value={pin} onChange={setPin} />
     <p className="text-xs font-bold text-muted-foreground">Ulangi PIN baru</p>
     <PinInput value={pin2} onChange={setPin2} />
-    <Button type="submit" disabled={loading || accessCode.length !== 8 || pin.length !== 6 || pin2.length !== 6} className="cx-btn cx-btn-primary h-12 w-full">{loading ? 'Menyimpan…' : 'Simpan PIN & Masuk'}</Button>
+    <Button type="submit" disabled={loading || pin.length !== 6 || pin2.length !== 6} className="cx-btn cx-btn-primary h-12 w-full">{loading ? 'Menyimpan…' : 'Simpan PIN & Masuk'}</Button>
   </form>;
   const forgotPinUrl = () => {
     const d = intlPhoneDigits(country, formData.phone);
