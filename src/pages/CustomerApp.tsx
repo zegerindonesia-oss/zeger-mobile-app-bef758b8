@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { useSearchParams } from 'react-router-dom';
+import { useCustomerNavigation } from '@/hooks/useCustomerNavigation';
 import { isGuestBrowseView } from '@/lib/customer-entry';
 import { readTableContext } from '@/lib/table-qr';
 import { findNearestOutlet } from '@/lib/nearest-outlet';
@@ -95,7 +96,7 @@ const DOCK_VIEWS: View[] = ['home', 'vouchers', 'promo-reward', 'orders', 'profi
 function CustomerAppInner() {
   const { user } = useAuth();
   const { toast } = useToast();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
   
   // Authentication state
   const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -103,7 +104,7 @@ function CustomerAppInner() {
   
   // App state
   const tableCtx = useMemo(() => readTableContext(), []);
-  const [activeView, setActiveView] = useState<View>(tableCtx ? ('menu' as View) : 'home');
+  const { view: activeView, setView: setActiveView, goBack, setOrderParams: setSearchParams } = useCustomerNavigation<View>(tableCtx ? 'menu' : 'home');
   const [products, setProducts] = useState<Product[]>([]);
   const [productsLoading, setProductsLoading] = useState(false);
   const [productsError, setProductsError] = useState(false);
@@ -156,7 +157,7 @@ function CustomerAppInner() {
   const tab = searchParams.get('tab');
   const orderId = searchParams.get('id');
 
-  useEffect(() => { if (tab === 'orders' || tab === 'tracking') setActiveView('orders'); if (tab === 'subscription') setActiveView('subscription'); }, [tab]);
+
 
   // Check authentication and fetch customer profile
   useEffect(() => {
@@ -521,7 +522,6 @@ function CustomerAppInner() {
     }
 
     setCart(next);
-    setSearchParams({});
     setActiveView('cart');
     toast({
       title: "Keranjang terisi",
@@ -791,8 +791,7 @@ function CustomerAppInner() {
             orderId={orderId} 
             userRole="customer"
             onBack={() => {
-              setSearchParams({});
-              setActiveView('orders');
+              goBack('orders');
             }}
           />
         ) : (
@@ -818,7 +817,7 @@ function CustomerAppInner() {
               <CustomerLoyalty
                 customerUser={customerUser}
                 onNavigate={(view) => setActiveView(view as View)}
-                onBack={() => setActiveView('home')}
+                onBack={() => goBack('home')}
               />
             )}
             {activeView === 'promo-reward' && (
@@ -828,10 +827,10 @@ function CustomerAppInner() {
               />
             )}
             {activeView === 'vouchers' && <CustomerVouchers customerUser={customerUser} />}
-            {activeView === 'subscription' && <CustomerSubscription customerUser={customerUser} onBack={() => setActiveView('home')} />}
-            {activeView === 'referral' && <CustomerReferral customerUser={customerUser} onBack={() => setActiveView('home')} />}
-            {activeView === 'care' && <CustomerCare onBack={() => setActiveView('home')} />}
-            {activeView === 'notifications' && <CustomerNotifications customerUser={customerUser} onBack={() => setActiveView('home')} />}
+            {activeView === 'subscription' && <CustomerSubscription customerUser={customerUser} onBack={() => goBack('home')} />}
+            {activeView === 'referral' && <CustomerReferral customerUser={customerUser} onBack={() => goBack('home')} />}
+            {activeView === 'care' && <CustomerCare onBack={() => goBack('home')} />}
+            {activeView === 'notifications' && <CustomerNotifications customerUser={customerUser} onBack={() => goBack('home')} />}
             {activeView === 'orders' && (
               <CustomerOrders customerUser={customerUser} onReorder={handleReorder} />
             )}
@@ -901,7 +900,7 @@ function CustomerAppInner() {
                 outletAddress={selectedOutlet?.address}
                 outletDistance={selectedOutlet?.distance}
                 onChangeOutlet={tableCtx ? undefined : () => setActiveView('outlets')}
-                onBack={tableCtx ? undefined : () => setActiveView('home')}
+                onBack={tableCtx ? undefined : () => goBack('home')}
                 orderMode={orderMode}
                 onOrderModeChange={tableCtx ? undefined : setOrderMode}
                 dineInTable={tableCtx?.table}
@@ -915,20 +914,17 @@ function CustomerAppInner() {
               <CustomerProductDetail
                 product={selectedProduct}
                 orderType={orderMode === 'delivery' ? 'delivery' : 'take-away'}
-                onBack={() => {
-                  setSelectedProduct(null);
-                  setActiveView('menu');
-                }}
+                onBack={() => goBack('menu')}
                 onAddToCart={addToCart}
                 cartItemCount={getTotalItems()}
                 onViewCart={() => {
-                  setSelectedProduct(null);
                   setActiveView('cart');
                 }}
               />
             )}
             {activeView === 'cart' && (
               <CustomerCartNew
+                onBack={() => goBack('menu')}
                 cart={cart}
                 outletName={selectedOutlet?.name}
                 outletAddress={selectedOutlet?.address}
@@ -965,7 +961,7 @@ function CustomerAppInner() {
                 dineInTable={tableCtx?.table}
                 submitting={guestSubmitting}
                 onConfirm={handleProceedToPayment}
-                onBack={() => setActiveView('cart')}
+                onBack={() => goBack('cart')}
                 onChangeOutlet={tableCtx ? undefined : () => setActiveView('outlets')}
                 initialOrderType={orderMode === 'delivery' ? 'outlet_delivery' : 'outlet_pickup'}
                 suggestions={products}
@@ -991,7 +987,7 @@ function CustomerAppInner() {
                 orderId={pendingOrderData.orderId}
                 totalAmount={pendingOrderData.totalPrice}
                 orderType={pendingOrderData.orderType}
-                onBack={() => setActiveView('checkout')}
+                onBack={() => goBack('checkout')}
                 onSuccess={handleConfirmOrder}
               />
             )}
@@ -1054,11 +1050,11 @@ function CustomerAppInner() {
                 }}
               />
             )}
-            {activeView === 'pickup-tracking' && trackingOrderId && <CustomerPickupTracking orderId={trackingOrderId} onBack={() => { setActiveView('orders'); setTrackingOrderId(null); }} />}
+            {activeView === 'pickup-tracking' && trackingOrderId && <CustomerPickupTracking orderId={trackingOrderId} onBack={() => goBack('orders')} />}
             {activeView === 'courier-tracking' && trackingOrderId && (
               <CustomerCourierTracking
                 orderId={trackingOrderId}
-                onBack={() => { setActiveView('orders'); setTrackingOrderId(null); }}
+                onBack={() => goBack('orders')}
                 onCompleted={() => {
                   toast({ title: "Pesanan Selesai!", description: "Terima kasih telah menggunakan Zeger" });
                   setActiveView('orders'); setTrackingOrderId(null);
@@ -1072,7 +1068,7 @@ function CustomerAppInner() {
                 customerLat={trackingCoordinates.lat}
                 customerLng={trackingCoordinates.lng}
                 deliveryAddress={trackingCoordinates.address}
-                onBack={() => { setActiveView('orders'); setTrackingOrderId(null); }}
+                onBack={() => goBack('orders')}
                 onCompleted={() => {
                   toast({
                     title: "Pesanan Selesai!",

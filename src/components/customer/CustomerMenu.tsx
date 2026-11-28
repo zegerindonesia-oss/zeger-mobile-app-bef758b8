@@ -157,7 +157,7 @@ export function CustomerMenu({
       >
         <div className="flex items-center gap-1">
           {onBack && (
-            <button onClick={onBack} aria-label="Kembali" className="flex h-9 w-9 shrink-0 items-center justify-center">
+            <button onClick={onBack} aria-label="Kembali" className="cx-icon-btn h-12 w-12 shrink-0">
               <ChevronLeft className="h-5 w-5" />
             </button>
           )}
@@ -184,18 +184,11 @@ export function CustomerMenu({
           className="pointer-events-none absolute -bottom-20 -left-16 h-48 w-48 rounded-full bg-[hsl(45_100%_70%/0.25)] blur-3xl"
           style={{ transform: `translateY(${scrollY * 0.2}px)` }}
         />
-        <div
-          className="relative px-4"
-          style={{ transform: `translateY(${scrollY * 0.35}px)`, opacity: Math.max(0, 1 - scrollY / 140) }}
-        >
-          <div className="relative flex items-center justify-center">
-            {onBack && (
-              <button onClick={onBack} aria-label="Kembali" className="absolute left-0 flex h-9 w-9 items-center justify-center">
-                <ChevronLeft className="h-5 w-5" />
-              </button>
-            )}
-            <h1 className="text-base font-semibold">Zeger Coffee</h1>
-          </div>
+        <div className="relative flex min-h-12 items-center justify-center px-4">
+          {onBack && <Button variant="ghost" size="icon" onClick={onBack} aria-label="Kembali" className="absolute left-4 h-12 w-12"><ChevronLeft className="h-5 w-5" /></Button>}
+          <h1 className="text-base font-semibold">Zeger Coffee</h1>
+        </div>
+        <div className="relative px-4" style={{ transform: `translateY(${scrollY * 0.35}px)`, opacity: Math.max(0, 1 - scrollY / 140) }}>
           {!dineInTable && <div className="mt-3 flex justify-center">
             <div className="flex rounded-full bg-card p-1">
               {(['pickup', 'delivery'] as const).map((m) => (

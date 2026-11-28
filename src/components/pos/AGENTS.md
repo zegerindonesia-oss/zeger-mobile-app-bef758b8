@@ -1,0 +1,2 @@
+# Receipt settings
+- Printer and receipt-design saves merge only their own fields against the latest branch configuration and cache only confirmed writes, preventing stale editors from overwriting WhatsApp templates.

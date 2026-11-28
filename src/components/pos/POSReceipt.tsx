@@ -6,7 +6,7 @@ import { useState, useEffect } from 'react';
 import { Input } from '@/components/ui/input';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
-import { renderReceipt, type PrintSettings, type PaperWidth } from '@/lib/pos-printing';
+import { renderReceipt, loadPrintSettings, type PrintSettings, type PaperWidth } from '@/lib/pos-printing';
 import { ThankYouDialog } from '@/components/crm/ThankYouDialog';
 import { thankYouMessage, type MessageContext } from '@/lib/member-marketing';
 
@@ -55,6 +55,17 @@ export const POSReceipt = ({ open, data, onClose, onPrint, onPrintStickers, onPr
   const [email, setEmail] = useState('');
   const [waDraft, setWaDraft] = useState<string | null>(null);
   const [preparingWa, setPreparingWa] = useState(false);
+  const [waSettings, setWaSettings] = useState(printSettings);
+  const [waReady, setWaReady] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    setWaReady(false);
+    loadPrintSettings(branchId || null).then(settings => {
+      if (!cancelled) { setWaSettings(settings); setWaReady(true); }
+    }).catch(() => { if (!cancelled) { setWaSettings(printSettings); setWaReady(true); } });
+    return () => { cancelled = true; };
+  }, [open, branchId, data?.id]);
   useEffect(() => { if (open) { setCName(data?.customer_name || ''); setPhone(defaultPhone || ''); setEmail(''); } }, [open, data]);
   if (!data) return null;
 
@@ -101,11 +112,13 @@ export const POSReceipt = ({ open, data, onClose, onPrint, onPrintStickers, onPr
 
   const handleWhatsApp = () => {
     const pay = `${data.payment_method_1.toUpperCase()} ${fmt(data.amount_1)}` + (data.payment_method_2 ? ` + ${data.payment_method_2.toUpperCase()} ${fmt(data.amount_2 || 0)}` : '');
-    const lines = renderWaReceipt(printSettings?.waTemplate, {
+    const lines = renderWaReceipt(waSettings?.waTemplate, {
       outlet: data.branch_name, nomor_struk: data.transaction_number, tanggal: new Date(data.created_at).toLocaleString('id-ID'),
       kasir: data.kasir_name, pelanggan: cName || '', rincian_item: data.items.map((i) => `${i.qty}x ${i.product_name} - ${fmt(i.subtotal)}`).join('\n'),
       subtotal: fmt(data.subtotal), diskon: data.discount > 0 ? `Diskon: -${fmt(data.discount)}` : '', total: fmt(data.total), pembayaran: pay,
       kembalian: data.change_amount > 0 ? `Kembalian: ${fmt(data.change_amount)}` : '', link_struk: link ? `🧾 Struk digital: ${link}` : '',
+      nomor_hp: phone, email, jumlah_item: String(data.items.reduce((sum, item) => sum + item.qty, 0)),
+      mode_pesanan: data.order_type, pajak: data.tax > 0 ? fmt(data.tax) : '', biaya_layanan: data.service_charge > 0 ? fmt(data.service_charge) : '',
     });
     const wa = toWa(phone);
     window.open(`https://wa.me/${wa}?text=${encodeURIComponent(lines)}`, '_blank');
@@ -113,6 +126,7 @@ export const POSReceipt = ({ open, data, onClose, onPrint, onPrintStickers, onPr
   };
   // One tap: send receipt by WhatsApp, save the number as member, close for the next order.
   const quickWa = () => {
+    if (!waReady) return toast.info('Sedang menyiapkan pesan struk');
     if (toWa(phone).length < 10) return toast.error('Isi nomor WhatsApp customer dulu');
     handleWhatsApp();
     onClose();
@@ -188,9 +202,9 @@ export const POSReceipt = ({ open, data, onClose, onPrint, onPrintStickers, onPr
                 <Input placeholder="Email (opsional)" type="email" value={email} onChange={(e) => setEmail(e.target.value)} className="h-11" />
               </div>
               <div className="grid grid-cols-2 gap-2">
-                <button type="button" className="pos-3d-btn pos-3d-primary h-12" onClick={quickWa}>
+                <Button type="button" disabled={!waReady} className="pos-3d-btn pos-3d-primary h-12" onClick={quickWa}>
                   <MessageCircle className="h-4 w-4" /> Kirim WA
-                </button>
+                </Button>
                 <button type="button" className="pos-3d-btn h-12" onClick={handleEmail}>
                   <Mail className="h-4 w-4 text-primary" /> Email
                 </button>

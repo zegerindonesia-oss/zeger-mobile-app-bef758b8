@@ -3,6 +3,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { QRCodeSVG } from 'qrcode.react';
 import { EscPos, btReady, btSend, tsplLabels, tsplBitmapLabels, type TsplLabel } from './bt-printer';
+import { mergePrintSettings, type PrintSettingsScope } from './print-settings-merge';
 
 export type PrinterRole = 'receipt' | 'kitchen' | 'sticker';
 export type PaperWidth = '58' | '80' | 'label';
@@ -83,6 +84,7 @@ export const DEFAULT_SETTINGS: PrintSettings = {
 };
 
 const cacheKey = (branchId: string) => `zeger_print_settings_${branchId}`;
+export const PRINT_SETTINGS_CHANGED = 'zeger:print-settings-changed';
 
 export const loadPrintSettings = async (branchId: string | null): Promise<PrintSettings> => {
   if (!branchId) return DEFAULT_SETTINGS;
@@ -99,13 +101,20 @@ export const loadPrintSettings = async (branchId: string | null): Promise<PrintS
   return cached ? { ...DEFAULT_SETTINGS, ...JSON.parse(cached) } : DEFAULT_SETTINGS;
 };
 
-export const savePrintSettings = async (branchId: string, settings: PrintSettings, userId?: string) => {
-  localStorage.setItem(cacheKey(branchId), JSON.stringify(settings));
-  const { error } = await (supabase as any).from('pos_printer_settings').upsert(
-    { branch_id: branchId, config: settings, updated_by: userId || null },
+export const savePrintSettings = async (branchId: string, settings: PrintSettings, userId?: string, scope: PrintSettingsScope = 'all') => {
+  const db = supabase as any;
+  const { data: existing, error: readError } = await db.from('pos_printer_settings').select('config').eq('branch_id', branchId).maybeSingle();
+  if (readError) throw readError;
+  const merged = mergePrintSettings({ ...DEFAULT_SETTINGS, ...existing?.config }, settings, scope);
+  const { data, error } = await db.from('pos_printer_settings').upsert(
+    { branch_id: branchId, config: merged, updated_by: userId || null },
     { onConflict: 'branch_id' },
-  );
+  ).select('config').single();
   if (error) throw error;
+  if (!data?.config) throw new Error('Pengaturan belum tersimpan. Coba lagi.');
+  localStorage.setItem(cacheKey(branchId), JSON.stringify(data.config));
+  window.dispatchEvent(new CustomEvent(PRINT_SETTINGS_CHANGED, { detail: { branchId, settings: data.config } }));
+  return { ...DEFAULT_SETTINGS, ...data.config } as PrintSettings;
 };
 
 // ---------- Routing ----------

@@ -25,6 +25,7 @@ interface CustomerCartNewProps {
   onOrderModeChange?: (mode: CustomerOrderMode) => void;
   onUpdateQuantity: (productId: string, customizations: any, newQuantity: number) => void;
   onNavigate: (view: string) => void;
+  onBack?: () => void;
   onChangeOutlet: () => void;
   onAddMenu: () => void;
   onEditItem?: (item: CartItem) => void;
@@ -40,6 +41,7 @@ export function CustomerCartNew({
   onOrderModeChange,
   onUpdateQuantity,
   onNavigate,
+  onBack,
   onChangeOutlet,
   onAddMenu,
   onEditItem,
@@ -52,7 +54,7 @@ export function CustomerCartNew({
     return (
       <div className="cx-app min-h-screen flex flex-col">
         <header className="cx-bar sticky top-0 z-20 px-4 py-3 flex items-center gap-3">
-          <button onClick={() => onNavigate('home')} className="cx-icon-btn h-10 w-10" aria-label="Kembali">
+          <button onClick={onBack || (() => onNavigate('home'))} className="cx-icon-btn h-10 w-10" aria-label="Kembali">
             <ChevronLeft className="h-5 w-5" />
           </button>
           <h1 className="text-lg font-bold">Keranjang</h1>
@@ -75,7 +77,7 @@ export function CustomerCartNew({
     <div className="cx-app min-h-screen pb-44">
       {/* Header */}
       <header className="cx-bar sticky top-0 z-20 px-4 py-3 flex items-center gap-3">
-        <button onClick={() => onNavigate('menu')} className="cx-icon-btn h-10 w-10" aria-label="Kembali">
+        <button onClick={onBack || (() => onNavigate('menu'))} className="cx-icon-btn h-10 w-10" aria-label="Kembali">
           <ChevronLeft className="h-5 w-5" />
         </button>
         <div className="flex-1">

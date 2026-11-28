@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { customerNavigationDepth, customerViewFromLink, nextCustomerNavigation, type CustomerNavigationState } from '@/lib/customer-navigation';
+import { Capacitor } from '@capacitor/core';
+import { App } from '@capacitor/app';
 
 /** One browser history entry per customer screen, including legacy order links. */
 export function useCustomerNavigation<T extends string>(initial: T) {
@@ -27,6 +29,18 @@ export function useCustomerNavigation<T extends string>(initial: T) {
     });
   }, [location, navigate, view]);
   useEffect(() => { window.scrollTo({ top: 0, behavior: 'instant' }); }, [location.key]);
+  const nativeBack = useRef(() => goBack(initial));
+  nativeBack.current = () => goBack(initial);
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    let disposed = false;
+    let remove: (() => Promise<void>) | undefined;
+    App.addListener('backButton', () => nativeBack.current()).then(listener => {
+      if (disposed) void listener.remove();
+      else remove = () => listener.remove();
+    });
+    return () => { disposed = true; void remove?.(); };
+  }, []);
   return { view, setView, goBack, setOrderParams, locationKey: location.key, depth: customerNavigationDepth(state) };
 }
 
@@ -55,9 +69,19 @@ export function useCustomerPanel<T>(key: string, initial: T) {
 
 /** Back closes the currently open sheet before leaving its screen. */
 export function useCustomerOverlay(key: string, open: boolean, close: () => void) {
-  const [panel, setPanel] = useCustomerPanel<boolean>(key, false);
+  const [panel, setPanel, back] = useCustomerPanel<boolean>(key, false);
   const closeRef = useRef(close);
+  const registered = useRef(false);
+  const previousOpen = useRef(false);
   closeRef.current = close;
-  useEffect(() => { if (open && !panel) setPanel(true); }, [open]);
-  useEffect(() => { if (!panel && open) closeRef.current(); }, [panel]);
+  useEffect(() => {
+    if (open && !previousOpen.current) setPanel(true);
+    if (!open && previousOpen.current && panel) back();
+    previousOpen.current = open;
+  }, [open, panel, setPanel, back]);
+  useEffect(() => {
+    if (panel && open) registered.current = true;
+    if (!panel && open && registered.current) { registered.current = false; closeRef.current(); }
+    if (!open) registered.current = false;
+  }, [panel, open]);
 }

@@ -283,9 +283,9 @@ export default function CustomerCheckout({
   return (
     <div className="cx-app min-h-screen pb-48">
       <header className="cx-bar sticky top-0 z-20 px-4 py-3 flex items-center gap-3">
-        <button onClick={onBack} className="cx-icon-btn h-10 w-10" aria-label="Kembali">
+        <Button variant="ghost" size="icon" onClick={onBack} className="cx-icon-btn h-12 w-12 shrink-0" aria-label="Kembali">
           <ChevronLeft className="h-5 w-5" />
-        </button>
+        </Button>
         <h1 className="text-lg font-bold">Pembayaran</h1>
       </header>
 

@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils';
 import qrisAsset from '@/assets/qris-zeger-kemiri.jpeg.asset.json';
 import { Button } from '@/components/ui/button';
 import { prepareQrImage, saveQrImage } from '@/lib/save-qr-image';
+import { useCustomerOverlay } from '@/hooks/useCustomerNavigation';
 
 interface CustomerPaymentMethodProps {
   orderId: string;
@@ -47,6 +48,7 @@ export default function CustomerPaymentMethod({
   const [qrFile, setQrFile] = useState<File | null>(null);
   const [savingQr, setSavingQr] = useState(false);
   const [qrRetry, setQrRetry] = useState(0);
+  useCustomerOverlay('payment-frame', Boolean(payUrl || showStatic || showQRISModal), () => { setPayUrl(''); setShowStatic(false); setShowQRISModal(false); });
   useEffect(() => {
     if (!showStatic) return;
     let cancelled = false;
@@ -208,9 +210,9 @@ export default function CustomerPaymentMethod({
       <div className="mx-auto flex min-h-screen max-w-md flex-col">
         {/* Header */}
         <header className="cx-bar sticky top-0 z-20 flex items-center gap-3 px-4 py-3">
-          <button onClick={onBack} aria-label="Kembali" className="cx-icon-btn h-10 w-10">
+          <Button variant="ghost" size="icon" onClick={onBack} aria-label="Kembali" className="cx-icon-btn h-12 w-12 shrink-0">
             <ArrowLeft className="h-5 w-5" />
-          </button>
+          </Button>
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-base font-extrabold">Metode Pembayaran</h1>
             <p className="text-[11px] text-muted-foreground">
@@ -278,8 +280,8 @@ export default function CustomerPaymentMethod({
 
       {showStatic && (
         <div className="fixed inset-0 z-[70] flex flex-col overflow-y-auto bg-background">
-          <div className="cx-bar sticky top-0 z-10 flex items-center gap-3 px-4 py-3">
-            <button onClick={() => setShowStatic(false)} aria-label="Tutup" className="cx-icon-btn h-9 w-9"><X className="h-4 w-4" /></button>
+          <div className="cx-bar cx-screen-header sticky top-0 z-10 flex items-center gap-3 px-4 py-3">
+            <Button variant="ghost" size="icon" onClick={() => setShowStatic(false)} aria-label="Kembali" className="cx-icon-btn h-12 w-12 shrink-0"><ArrowLeft className="h-5 w-5" /></Button>
             <p className="flex-1 text-sm font-extrabold">Bayar dengan QRIS</p>
           </div>
           <div className="mx-auto w-full max-w-md space-y-4 p-5 pb-[calc(env(safe-area-inset-bottom)+24px)]">
@@ -309,8 +311,8 @@ export default function CustomerPaymentMethod({
 
       {payUrl && (
         <div className="fixed inset-0 z-[70] flex flex-col bg-background">
-          <div className="cx-bar flex items-center gap-3 px-4 py-3">
-            <button onClick={() => setPayUrl('')} aria-label="Tutup" className="cx-icon-btn h-9 w-9"><X className="h-4 w-4" /></button>
+          <div className="cx-bar cx-screen-header flex items-center gap-3 px-4 py-3">
+            <Button variant="ghost" size="icon" onClick={() => setPayUrl('')} aria-label="Kembali" className="cx-icon-btn h-12 w-12 shrink-0"><ArrowLeft className="h-5 w-5" /></Button>
             <div className="min-w-0 flex-1">
               <p className="text-sm font-extrabold">Pembayaran Zeger</p>
               <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground"><Loader2 className="h-3 w-3 animate-spin" /> Pesanan lanjut otomatis setelah bayar</p>

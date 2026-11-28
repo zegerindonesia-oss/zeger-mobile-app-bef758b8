@@ -268,6 +268,8 @@ function TxDetail({ tx, branchId, branchName, onClose, onVoided, onReorder }: {
     rincian_item: items.map((i) => `${i.qty}x ${i.product_name}${i.size ? ` (${i.size})` : ''}  ${rp(i.subtotal_item)}`).join('\n'),
     subtotal: rp(receipt.subtotal), diskon: receipt.discount ? `Diskon: -${rp(receipt.discount)}` : '', total: rp(tx.total), pembayaran: payLabel(tx.payment_method_1),
     kembalian: Number(tx.change_amount) > 0 ? `Kembalian: ${rp(Number(tx.change_amount))}` : '', link_struk: tx._app ? '' : `🧾 Struk digital: ${window.location.origin}/r/${tx.id}`,
+    nomor_hp: phone, jumlah_item: String(items.reduce((sum, item) => sum + Number(item.qty), 0)), mode_pesanan: tx.order_type,
+    pajak: receipt.tax ? rp(receipt.tax) : '', biaya_layanan: receipt.service_charge ? rp(receipt.service_charge) : '',
   });
   const sendWa = () => {
     let n = phone.replace(/\D/g, ''); if (n.startsWith('0')) n = '62' + n.slice(1);

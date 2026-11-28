@@ -46,7 +46,7 @@ import { getLoyaltyEarnSettings, DEFAULT_EARN_SETTINGS, type LoyaltyEarnSettings
 
 import { POSPrinterSettings } from '@/components/pos/POSPrinterSettings';
 import { POSShiftReport } from '@/components/pos/POSShiftReport';
-import { loadPrintSettings, printReceipt, printKitchen, printStickersOnly, DEFAULT_SETTINGS, type PrintSettings } from '@/lib/pos-printing';
+import { loadPrintSettings, printReceipt, printKitchen, printStickersOnly, DEFAULT_SETTINGS, PRINT_SETTINGS_CHANGED, type PrintSettings } from '@/lib/pos-printing';
 import { enqueueOfflineSale } from '@/lib/pos-offline';
 import { POSVoiceOrder } from '@/components/pos/POSVoiceOrder';
 import type { POSCartItem } from '@/hooks/usePOSCart';
@@ -129,7 +129,18 @@ const POSMain = () => {
   useEffect(() => { setCashier(getActiveCashier(userProfile?.branch_id || null)); }, [userProfile?.branch_id]);
   const lockPos = () => { setActiveCashier(userProfile?.branch_id || null, null); setCashier(null); };
   const [report, setReport] = useState<{ kind: 'X' | 'Z'; shift: any } | null>(null);
-  useEffect(() => { loadPrintSettings(userProfile?.branch_id || null).then(setPrintSettings); }, [userProfile?.branch_id]);
+  useEffect(() => {
+    let cancelled = false;
+    const reload = () => loadPrintSettings(userProfile?.branch_id || null).then(settings => { if (!cancelled) setPrintSettings(settings); });
+    void reload();
+    const changed = (event: Event) => {
+      const detail = (event as CustomEvent<{ branchId: string; settings: PrintSettings }>).detail;
+      if (detail?.branchId === userProfile?.branch_id) setPrintSettings(detail.settings);
+    };
+    window.addEventListener(PRINT_SETTINGS_CHANGED, changed);
+    window.addEventListener('focus', reload);
+    return () => { cancelled = true; window.removeEventListener(PRINT_SETTINGS_CHANGED, changed); window.removeEventListener('focus', reload); };
+  }, [userProfile?.branch_id]);
   const safePrint = (fn: () => Promise<void>) => fn().catch((e) => console.error('print failed', e));
   const sentLineIds = useRef<Set<string>>(new Set());
   const sentQty = useRef<Record<string, number>>({});
