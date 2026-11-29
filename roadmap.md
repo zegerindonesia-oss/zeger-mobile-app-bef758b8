@@ -1,6 +1,6 @@
 # Roadmap
-- [ ] Pesan struk WhatsApp: simpan per cabang tanpa tertimpa editor printer, tag nama/data transaksi dan pratinjau; uji penerapan setelah membuka ulang.
-- [ ] Tombol kembali customer: safe-area pembayaran, menu tidak menghilang, riwayat halaman browser/Android dan tutup layar pembayaran terlebih dahulu.
+- [x] Pesan struk WhatsApp: simpan per cabang tanpa tertimpa editor printer, tag nama/data transaksi dan pratinjau; uji penerapan setelah membuka ulang.
+- [x] Tombol kembali customer: safe-area pembayaran, menu tidak menghilang, riwayat halaman browser/Android dan tutup layar pembayaran terlebih dahulu.
 - [ ] Perbaiki navigasi kembali customer (tombol, browser/Android, halaman sebelumnya) dan rapikan login/PIN tanpa mengizinkan pengambilalihan akun.
 - [ ] Pemulihan PIN gratis lewat email yang terhubung ke akun, tanpa customer care; pertahankan nama, poin dan riwayat.
 - [ ] Sederhanakan masuk member: nomor HP → PIN/aktivasi, pertahankan poin/riwayat, pemulihan gratis tanpa mengambil alih akun berdasarkan nama/nomor saja.

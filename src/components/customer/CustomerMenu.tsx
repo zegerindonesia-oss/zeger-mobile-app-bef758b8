@@ -185,7 +185,7 @@ export function CustomerMenu({
           style={{ transform: `translateY(${scrollY * 0.2}px)` }}
         />
         <div className="relative flex min-h-12 items-center justify-center px-4">
-          {onBack && <Button variant="ghost" size="icon" onClick={onBack} aria-label="Kembali" className="absolute left-4 h-12 w-12"><ChevronLeft className="h-5 w-5" /></Button>}
+          {onBack && <Button variant="ghost" size="icon" onClick={onBack} aria-label="Kembali" className="absolute left-4 h-12 w-12 [&_svg]:size-5"><ChevronLeft className="h-5 w-5" /></Button>}
           <h1 className="text-base font-semibold">Zeger Coffee</h1>
         </div>
         <div className="relative px-4" style={{ transform: `translateY(${scrollY * 0.35}px)`, opacity: Math.max(0, 1 - scrollY / 140) }}>
