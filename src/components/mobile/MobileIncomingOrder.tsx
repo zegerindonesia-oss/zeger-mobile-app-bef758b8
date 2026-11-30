@@ -163,7 +163,7 @@ export function MobileIncomingOrder({
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-foreground/40 p-3 backdrop-blur-md animate-in fade-in">
           <div className="relative flex max-h-[92vh] w-full max-w-md flex-col overflow-hidden rounded-[34px] border border-background/60 bg-background/80 shadow-[0_30px_80px_-20px_hsl(var(--foreground)/0.55),inset_0_1px_0_hsl(var(--background))] backdrop-blur-2xl animate-in zoom-in-95">
             {/* Hero */}
-            <div className="relative overflow-hidden bg-gradient-to-br from-primary to-primary/80 px-6 pb-7 pt-6 text-primary-foreground">
+            <div className="relative overflow-hidden rx-keep bg-gradient-to-br from-primary to-primary/80 px-6 pb-7 pt-6 text-primary-foreground">
               <div className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-background/15 blur-2xl" />
               <div className="flex items-center justify-between">
                 <span className="inline-flex items-center gap-2 rounded-full bg-background/20 px-3 py-1 text-xs font-semibold backdrop-blur">

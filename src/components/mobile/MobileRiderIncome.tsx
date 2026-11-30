@@ -412,7 +412,7 @@ const MobileRiderIncome = () => {
       )}
 
       {/* Total Income Hero */}
-      <Card className="bg-gradient-to-br from-red-600 to-red-700 text-white border-0 shadow-lg">
+      <Card className="rx-keep bg-gradient-to-br from-red-600 to-red-700 text-white border-0 shadow-lg">
         <CardContent className="p-4">
           <p className="text-xs opacity-90">Total Pendapatan Periode Ini</p>
           <p className="text-3xl font-bold mt-1">{formatCurrency(totalIncome)}</p>
