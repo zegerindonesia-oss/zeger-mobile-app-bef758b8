@@ -4,9 +4,9 @@ import { appHistoryItems, mergeAppHistory } from './pos-app-history';
 /** Read-only paid app bills not yet materialized in POS; RPCs authorize each branch.
  * Never assign these orders to an unrelated shift or copy settled records.
  */
-export async function fetchPaidAppSales(from: string, to: string, branchId?: string, client = supabase): Promise<any[]> {
+export async function fetchPaidAppSales(from: string, to: string, branchId?: string | string[], client = supabase): Promise<any[]> {
   let branches: { id: string }[] = [];
-  if (branchId) branches = [{ id: branchId }];
+  if (Array.isArray(branchId) ? branchId.length : branchId) branches = (Array.isArray(branchId) ? branchId : [branchId as string]).map((id) => ({ id }));
   else {
     const { data, error } = await client.rpc('pos_app_order_branches');
     if (error) throw error;

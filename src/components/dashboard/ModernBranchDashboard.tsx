@@ -14,6 +14,7 @@ import { chunkArray } from "@/lib/array-utils";
 import { calculateSalesData, calculateRawMaterialCost, fetchPosSales, type SalesData } from "@/lib/financial-utils";
 import { useAuth } from "@/hooks/useAuth";
 import { BackOfficeOverview } from "./BackOfficeOverview";
+import { MultiSelectFilter } from "./MultiSelectFilter";
 interface DashboardStats {
   totalSales: number;
   totalTransactions: number;
@@ -51,8 +52,14 @@ const SHIFT_COLORS = ['#10B981', '#3B82F6', '#DC2626']; // Green, Blue, Red
 export const ModernBranchDashboard = () => {
   const { userProfile } = useAuth();
   const navigate = useNavigate();
-  const [selectedUser, setSelectedUser] = useState<string>("all");
-  const [selectedBranch, setSelectedBranch] = useState<string>("all");
+  // Applied filters (drive the data). Empty array = all.
+  const [selectedUsers, setSelectedUsers] = useState<string[]>([]);
+  const [selectedBranches, setSelectedBranches] = useState<string[]>([]);
+  // Draft filters (edited in the toolbar, applied only on "Terapkan Filter").
+  const [draftUsers, setDraftUsers] = useState<string[]>([]);
+  const [draftBranches, setDraftBranches] = useState<string[]>([]);
+  const selectedUser = selectedUsers.length ? 'some' : 'all';
+  const userIds = selectedUsers;
   const [branchList, setBranchList] = useState<{ id: string; name: string }[]>([]);
   const [applied, setApplied] = useState(0);
   const isHOUser = ['ho_admin', 'ho_owner', 'ho_staff', '1_HO_Admin', '1_HO_Owner', '1_HO_Staff', 'finance'].includes(userProfile?.role || '');
@@ -76,6 +83,8 @@ export const ModernBranchDashboard = () => {
   
   const [startDate, setStartDate] = useState<string>(formatYMD(getFirstOfMonth()));
   const [endDate, setEndDate] = useState<string>(formatYMD(getJakartaNow()));
+  const [draftStart, setDraftStart] = useState<string>(formatYMD(getFirstOfMonth()));
+  const [draftEnd, setDraftEnd] = useState<string>(formatYMD(getJakartaNow()));
   const [dateFilter, setDateFilter] = useState<'today' | 'yesterday' | 'weekly' | 'monthly' | 'custom'>('monthly');
 
   // Individual filters for each section
@@ -139,25 +148,34 @@ export const ModernBranchDashboard = () => {
     const firstOfThisMonth = formatYMD(getFirstOfMonth());
     
     if (dateFilter === 'today') {
-      setStartDate(today);
-      setEndDate(today);
+      setDraftStart(today);
+      setDraftEnd(today);
     } else if (dateFilter === 'yesterday') {
       const y = new Date(now); y.setDate(now.getDate() - 1);
-      setStartDate(formatYMD(y)); setEndDate(formatYMD(y));
+      setDraftStart(formatYMD(y)); setDraftEnd(formatYMD(y));
     } else if (dateFilter === 'weekly') {
       const weekAgo = new Date(now);
       weekAgo.setDate(now.getDate() - 7);
-      setStartDate(formatYMD(weekAgo));
-      setEndDate(today);
+      setDraftStart(formatYMD(weekAgo));
+      setDraftEnd(today);
     } else if (dateFilter === 'monthly') {
-      setStartDate(firstOfThisMonth);
-      setEndDate(today);
+      setDraftStart(firstOfThisMonth);
+      setDraftEnd(today);
     }
   }, [dateFilter]);
 
   useEffect(() => {
+    if (!userProfile) return;
     fetchDashboardData();
-  }, [selectedUser, selectedBranch, salesFilter, startDate, endDate, menuFilter, hourlyFilter, riderFilter]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userProfile?.role, userProfile?.branch_id, applied]);
+  const filtersDirty = draftStart !== startDate || draftEnd !== endDate
+    || draftBranches.join(',') !== selectedBranches.join(',') || draftUsers.join(',') !== selectedUsers.join(',');
+  const applyFilters = () => {
+    setStartDate(draftStart); setEndDate(draftEnd);
+    setSelectedBranches(draftBranches); setSelectedUsers(draftUsers);
+    setApplied(a => a + 1);
+  };
 
   // Real-time subscription for online orders
   useEffect(() => {
@@ -353,7 +371,7 @@ export const ModernBranchDashboard = () => {
       const productMap = new Map();
       
       (data || []).forEach((item: any) => {
-        if (selectedUser !== "all" && item.transactions.rider_id !== selectedUser) {
+        if (selectedUser !== "all" && !userIds.includes(item.transactions.rider_id)) {
           return;
         }
         
@@ -398,31 +416,23 @@ export const ModernBranchDashboard = () => {
       console.log("🔄 Loading critical data (riders & basic stats)...");
       setStatsLoading(true);
       
-      // Load critical data first with timeout
-      await Promise.all([
+      // Load everything in parallel; KPI cards appear as soon as their group finishes.
+      setChartsLoading(true);
+      const critical = Promise.all([
         withTimeout(fetchRiders(), 10000),
         withTimeout(fetchStats(), 20000),
         withTimeout(fetchActiveRiders(), 10000),
         withTimeout(fetchTopProducts(), 10000),
         withTimeout(fetchOnlineOrders(), 10000)
-      ]);
-      
-      setStatsLoading(false);
-      console.log("✅ Critical data loaded");
-      
-      // Load secondary data (charts) with timeout
-      console.log("🔄 Loading charts & analytics...");
-      setChartsLoading(true);
-      
-      await Promise.all([
+      ]).finally(() => setStatsLoading(false));
+      const charts = Promise.allSettled([
         withTimeout(fetchSalesChart(), 15000),
         withTimeout(fetchProductSales(), 15000),
         withTimeout(fetchRiderExpenses(), 10000),
         withTimeout(fetchRiderStockData(), 15000),
         withTimeout(fetchHourlyData(), 10000)
-      ]);
-      
-      setChartsLoading(false);
+      ]).finally(() => setChartsLoading(false));
+      await Promise.all([critical, charts]);
       console.log("✅ All data loaded successfully");
       
     } catch (error) {
@@ -478,7 +488,7 @@ export const ModernBranchDashboard = () => {
       console.log("📊 Date range:", { startDate, endDate, selectedUser });
       
       // Determine branch filtering based on user role
-      let branchIdFilter: string | undefined;
+      let branchIdFilter: string | string[] | undefined;
       
       if (userProfile?.role === 'branch_manager' && userProfile?.branch_id) {
         branchIdFilter = userProfile.branch_id;  // Hub managers: filter by their hub
@@ -486,89 +496,51 @@ export const ModernBranchDashboard = () => {
       } else if (userProfile?.role === 'sb_branch_manager' && userProfile?.branch_id) {
         branchIdFilter = userProfile.branch_id;  // Small Branch managers: filter by their branch
         console.log("🏪 Small Branch Manager - filtering by branch:", branchIdFilter);
-      } else if (selectedBranch !== 'all') {
-        branchIdFilter = selectedBranch;
+      } else if (selectedBranches.length > 0) {
+        branchIdFilter = selectedBranches;
       }
       
-      // Use centralized sales calculation for consistency with timezone handling
-      const salesData = await calculateSalesData(
-        new Date(startDate + 'T00:00:00+07:00'),
-        new Date(endDate + 'T23:59:59+07:00'),
-        selectedUser === 'all' ? undefined : selectedUser,
-        branchIdFilter
-      );
-
-      console.log("📊 Sales data calculated:", {
-        netSales: salesData.netSales,
-        totalTransactions: salesData.totalTransactions,
-        cashSales: salesData.salesByPaymentMethod.cash,
-        qrisSales: salesData.salesByPaymentMethod.qris,
-        transferSales: salesData.salesByPaymentMethod.transfer
-      });
-
-      // Fetch active customers
-      const { data: customers } = await supabase
-        .from('customers')
-        .select('id')
-        .eq('is_active', true);
-
-      // Calculate operational expenses using consistent date filtering
+      const startD = new Date(startDate + 'T00:00:00+07:00');
+      const endD = new Date(endDate + 'T23:59:59+07:00');
+      const riderArg = selectedUser === 'all' ? undefined : userIds;
       let expenseQuery = supabase
         .from('daily_operational_expenses')
         .select('amount, expense_type, rider_id')
         .gte('expense_date', startDate)
         .lte('expense_date', endDate);
-
-      if (selectedUser !== 'all') {
-        expenseQuery = expenseQuery.eq('rider_id', selectedUser);
-      }
-
-      const { data: expenses } = await expenseQuery;
-      const operationalExpenses = (expenses || []).reduce((sum, expense: any) => {
-        const type = (expense.expense_type || '').toLowerCase();
-        // Exclude food/raw material costs from operational expenses
-        if (!type.includes('food') && !type.includes('bahan')) {
-          return sum + Number(expense.amount || 0);
-        }
-        return sum;
-      }, 0);
-
-      // Active riders = riders with active shift today using Jakarta timezone
-      const today = formatYMD(getJakartaNow());
-      const { data: activeShifts } = await supabase
-        .from('shift_management')
-        .select('id')
-        .eq('shift_date', today)
-        .eq('status', 'active');
-      const activeRidersCount = activeShifts?.length || 0;
-
-      // Calculate cash deposit (cash sales minus operational expenses)
-      const cashDeposit = salesData.salesByPaymentMethod.cash - operationalExpenses;
-
-      // Calculate food cost from raw material calculation with consistent parameters
-      const rawMaterialCost = await calculateRawMaterialCost(
-        new Date(startDate + 'T00:00:00+07:00'),
-        new Date(endDate + 'T23:59:59+07:00'),
-        selectedUser === 'all' ? undefined : selectedUser,
-        branchIdFilter
-      );
-
-      // Calculate profit
-      const totalProfit = salesData.netSales - rawMaterialCost - operationalExpenses;
-
-      // Fetch production data
+      if (selectedUser !== 'all') expenseQuery = expenseQuery.in('rider_id', userIds);
       let productionQuery = supabase
         .from('production_items')
         .select('quantity, production_batches!inner(branch_id, produced_at)')
         .gte('production_batches.produced_at', `${startDate}T00:00:00+07:00`)
         .lte('production_batches.produced_at', `${endDate}T23:59:59+07:00`);
-      
       if (userProfile?.role === 'branch_manager' && userProfile?.branch_id) {
         productionQuery = productionQuery.eq('production_batches.branch_id', userProfile.branch_id);
       }
-      
-      const { data: productionItems } = await productionQuery;
-      const totalProduction = (productionItems || []).reduce((sum, item) => sum + item.quantity, 0);
+      const today = formatYMD(getJakartaNow());
+      // Run all independent queries at the same time instead of one after another.
+      const [salesData, customersRes, expensesRes, shiftsRes, rawMaterialCost, productionRes] = await Promise.all([
+        calculateSalesData(startD, endD, riderArg, branchIdFilter),
+        supabase.from('customers').select('id', { count: 'exact', head: true }).eq('is_active', true),
+        expenseQuery,
+        supabase.from('shift_management').select('id', { count: 'exact', head: true }).eq('shift_date', today).eq('status', 'active'),
+        calculateRawMaterialCost(startD, endD, riderArg, branchIdFilter),
+        productionQuery,
+      ]);
+      const customers = { length: customersRes.count || 0 };
+      const expenses = expensesRes.data;
+      const operationalExpenses = (expenses || []).reduce((sum, expense: any) => {
+        const type = (expense.expense_type || '').toLowerCase();
+        if (!type.includes('food') && !type.includes('bahan')) return sum + Number(expense.amount || 0);
+        return sum;
+      }, 0);
+      const activeRidersCount = shiftsRes.count || 0;
+      const cashDeposit = salesData.salesByPaymentMethod.cash - operationalExpenses;
+      const productionItems = productionRes.data;
+      const totalProduction = (productionItems || []).reduce((sum: number, item: any) => sum + item.quantity, 0);
+
+      // Calculate profit
+      const totalProfit = salesData.netSales - rawMaterialCost - operationalExpenses;
 
       setStats({
         totalSales: salesData.netSales,
@@ -577,7 +549,7 @@ export const ModernBranchDashboard = () => {
         totalFoodCost: rawMaterialCost,
         totalItemsSold: salesData.totalItems,
         totalProfit,
-        totalMembers: customers?.length || 0,
+        totalMembers: customers.length,
         activeRiders: activeRidersCount,
         cashSales: salesData.salesByPaymentMethod.cash,
         qrisSales: salesData.salesByPaymentMethod.qris,
@@ -597,14 +569,14 @@ export const ModernBranchDashboard = () => {
   const fetchSalesChart = async () => {
     try {
       // Determine branch filtering based on user role
-      let branchIdFilter: string | undefined;
+      let branchIdFilter: string | string[] | undefined;
       
       if (userProfile?.role === 'branch_manager' && userProfile?.branch_id) {
         branchIdFilter = userProfile.branch_id;
       } else if (userProfile?.role === 'sb_branch_manager' && userProfile?.branch_id) {
         branchIdFilter = userProfile.branch_id;
-      } else if (selectedBranch !== 'all') {
-        branchIdFilter = selectedBranch;
+      } else if (selectedBranches.length > 0) {
+        branchIdFilter = selectedBranches;
       }
       
       // Generate chart data based on the date range
@@ -629,8 +601,8 @@ export const ModernBranchDashboard = () => {
             .eq('status', 'completed')
             .gte('transaction_date', `${dateStr}T00:00:00+07:00`)
             .lte('transaction_date', `${dateStr}T23:59:59+07:00`);
-          if (branchIdFilter) dailyQuery = dailyQuery.eq('branch_id', branchIdFilter);
-          if (selectedUser !== 'all') dailyQuery = dailyQuery.eq('rider_id', selectedUser);
+          if (branchIdFilter) dailyQuery = dailyQuery.in('branch_id', Array.isArray(branchIdFilter) ? branchIdFilter : [branchIdFilter]);
+          if (selectedUser !== 'all') dailyQuery = dailyQuery.in('rider_id', userIds);
           
           dailyQueries.push({
             query: dailyQuery,
@@ -676,8 +648,8 @@ export const ModernBranchDashboard = () => {
             .eq('status', 'completed')
             .gte('transaction_date', monthStart.toISOString())
             .lte('transaction_date', monthEnd.toISOString());
-          if (branchIdFilter) monthlyQuery = monthlyQuery.eq('branch_id', branchIdFilter);
-          if (selectedUser !== 'all') monthlyQuery = monthlyQuery.eq('rider_id', selectedUser);
+          if (branchIdFilter) monthlyQuery = monthlyQuery.in('branch_id', Array.isArray(branchIdFilter) ? branchIdFilter : [branchIdFilter]);
+          if (selectedUser !== 'all') monthlyQuery = monthlyQuery.in('rider_id', userIds);
           
           monthlyQueries.push({
             query: monthlyQuery,
@@ -714,14 +686,14 @@ export const ModernBranchDashboard = () => {
   const fetchProductSales = async () => {
     try {
       // Determine branch filtering based on user role
-      let branchIdFilter: string | undefined;
+      let branchIdFilter: string | string[] | undefined;
       
       if (userProfile?.role === 'branch_manager' && userProfile?.branch_id) {
         branchIdFilter = userProfile.branch_id;
       } else if (userProfile?.role === 'sb_branch_manager' && userProfile?.branch_id) {
         branchIdFilter = userProfile.branch_id;
-      } else if (selectedBranch !== 'all') {
-        branchIdFilter = selectedBranch;
+      } else if (selectedBranches.length > 0) {
+        branchIdFilter = selectedBranches;
       }
       
       // Use the main date filters instead of separate menuFilter
@@ -736,7 +708,7 @@ export const ModernBranchDashboard = () => {
           )
         `).eq('status', 'completed').gte('transaction_date', `${startDate}T00:00:00+07:00`).lte('transaction_date', `${endDate}T23:59:59+07:00`);
       
-      if (branchIdFilter) query = query.eq('branch_id', branchIdFilter);
+      if (branchIdFilter) query = query.in('branch_id', Array.isArray(branchIdFilter) ? branchIdFilter : [branchIdFilter]);
       
       const { data: transactions } = await query;
       if (!transactions) {
@@ -745,7 +717,7 @@ export const ModernBranchDashboard = () => {
       }
 
       // Filter by rider if selected
-      const filteredTransactions = selectedUser === "all" ? transactions : transactions.filter(t => t.rider_id === selectedUser);
+      const filteredTransactions = selectedUser === "all" ? transactions : transactions.filter(t => userIds.includes(t.rider_id));
       const productQuantities: {
         [key: string]: {
           quantity: number;
@@ -805,7 +777,7 @@ export const ModernBranchDashboard = () => {
         .select('amount, rider_id')
         .gte('expense_date', startDate)
         .lte('expense_date', endDate);
-      if (selectedUser !== 'all') expQuery = expQuery.eq('rider_id', selectedUser);
+      if (selectedUser !== 'all') expQuery = expQuery.in('rider_id', userIds);
       const { data: expenses } = await expQuery;
       if (!expenses) {
         setRiderExpenses([]);
@@ -836,14 +808,14 @@ export const ModernBranchDashboard = () => {
   const fetchHourlyData = async () => {
     try {
       // Determine branch filtering based on user role
-      let branchIdFilter: string | undefined;
+      let branchIdFilter: string | string[] | undefined;
       
       if (userProfile?.role === 'branch_manager' && userProfile?.branch_id) {
         branchIdFilter = userProfile.branch_id;
       } else if (userProfile?.role === 'sb_branch_manager' && userProfile?.branch_id) {
         branchIdFilter = userProfile.branch_id;
-      } else if (selectedBranch !== 'all') {
-        branchIdFilter = selectedBranch;
+      } else if (selectedBranches.length > 0) {
+        branchIdFilter = selectedBranches;
       }
       
       // Use the main date filters instead of separate hourlyFilter
@@ -857,7 +829,7 @@ export const ModernBranchDashboard = () => {
           )
         `).eq('status', 'completed').gte('transaction_date', `${startDate}T00:00:00+07:00`).lte('transaction_date', `${endDate}T23:59:59+07:00`);
       
-      if (branchIdFilter) query = query.eq('branch_id', branchIdFilter);
+      if (branchIdFilter) query = query.in('branch_id', Array.isArray(branchIdFilter) ? branchIdFilter : [branchIdFilter]);
       
       const { data: transactions } = await query;
       if (!transactions) {
@@ -866,7 +838,7 @@ export const ModernBranchDashboard = () => {
       }
 
       // Filter by rider if selected
-      const filteredTransactions = selectedUser === "all" ? transactions : transactions.filter(t => t.rider_id === selectedUser);
+      const filteredTransactions = selectedUser === "all" ? transactions : transactions.filter(t => userIds.includes(t.rider_id));
 
       // Group by time shifts
       const shifts = [{
@@ -924,14 +896,14 @@ export const ModernBranchDashboard = () => {
   const fetchRiderStockData = async () => {
     try {
       // Determine branch filtering based on user role
-      let branchIdFilter: string | undefined;
+      let branchIdFilter: string | string[] | undefined;
       
       if (userProfile?.role === 'branch_manager' && userProfile?.branch_id) {
         branchIdFilter = userProfile.branch_id;
       } else if (userProfile?.role === 'sb_branch_manager' && userProfile?.branch_id) {
         branchIdFilter = userProfile.branch_id;
-      } else if (selectedBranch !== 'all') {
-        branchIdFilter = selectedBranch;
+      } else if (selectedBranches.length > 0) {
+        branchIdFilter = selectedBranches;
       }
       
       // Fetch riders; if a rider is selected, only fetch that rider
@@ -940,8 +912,8 @@ export const ModernBranchDashboard = () => {
         .select('id, full_name, branch_id')
         .in('role', ['rider', 'sb_rider', 'bh_rider'])
         .eq('is_active', true);
-      if (branchIdFilter) ridersQuery = ridersQuery.eq('branch_id', branchIdFilter);
-      if (selectedUser !== 'all') ridersQuery = ridersQuery.eq('id', selectedUser);
+      if (branchIdFilter) ridersQuery = ridersQuery.in('branch_id', Array.isArray(branchIdFilter) ? branchIdFilter : [branchIdFilter]);
+      if (selectedUser !== 'all') ridersQuery = ridersQuery.in('id', userIds);
       const { data: ridersData } = await ridersQuery;
       if (!ridersData) {
         setRiderStockData([]);
@@ -957,7 +929,7 @@ export const ModernBranchDashboard = () => {
           .gte('transaction_date', `${startDate}T00:00:00+07:00`)
           .lte('transaction_date', `${endDate}T23:59:59+07:00`);
         
-        if (branchIdFilter) transactionQuery = transactionQuery.eq('branch_id', branchIdFilter);
+        if (branchIdFilter) transactionQuery = transactionQuery.in('branch_id', Array.isArray(branchIdFilter) ? branchIdFilter : [branchIdFilter]);
         
         const { data: transactions } = await transactionQuery;
         const transactionIds = transactions?.map(t => t.id) || [];
@@ -987,8 +959,8 @@ export const ModernBranchDashboard = () => {
     }
   };
   const handleCardClick = (type: string) => {
-    const lockBranch = (userProfile?.role === 'branch_manager' || userProfile?.role === 'sb_branch_manager') ? userProfile?.branch_id : (selectedBranch !== 'all' ? selectedBranch : '');
-    const qs = `?start_date=${startDate}&end_date=${endDate}${lockBranch ? `&branch=${lockBranch}` : ''}${selectedUser !== 'all' ? `&rider=${selectedUser}` : ''}`;
+    const lockBranch = (userProfile?.role === 'branch_manager' || userProfile?.role === 'sb_branch_manager') ? userProfile?.branch_id : (selectedBranches.length === 1 ? selectedBranches[0] : '');
+    const qs = `?start_date=${startDate}&end_date=${endDate}${lockBranch ? `&branch=${lockBranch}` : ''}${selectedUsers.length === 1 ? `&rider=${selectedUsers[0]}` : ''}`;
     switch (type) {
       case 'transactions':
       case 'revenue':
@@ -1226,25 +1198,9 @@ export const ModernBranchDashboard = () => {
             
             <div className="flex flex-wrap items-center gap-2 md:gap-4">
               {isHOUser && (
-                <Select value={selectedBranch} onValueChange={setSelectedBranch}>
-                  <SelectTrigger className="w-40 h-8 text-xs rounded-full"><Building className="h-3.5 w-3.5 mr-1" /><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">Semua Cabang</SelectItem>
-                    {branchList.map(b => <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>)}
-                  </SelectContent>
-                </Select>
+                <MultiSelectFilter label="Cabang" allLabel="Semua Cabang" options={branchList} value={draftBranches} onChange={setDraftBranches} icon={<Building className="h-3.5 w-3.5 mr-1" />} className="w-44" />
               )}
-              <Select value={selectedUser} onValueChange={setSelectedUser}>
-                <SelectTrigger className="w-32 h-8 text-xs border-gray-200 rounded-full">
-                  <SelectValue placeholder="All Users" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Users</SelectItem>
-                  {riders.map(rider => <SelectItem key={rider.id} value={rider.id}>
-                      {rider.full_name}
-                    </SelectItem>)}
-                </SelectContent>
-              </Select>
+              <MultiSelectFilter label="User" allLabel="Semua User" options={riders.map(r => ({ id: r.id, name: r.full_name }))} value={draftUsers} onChange={setDraftUsers} icon={<Users className="h-3.5 w-3.5 mr-1" />} className="w-40" />
               
               {/* Quick Filter Dropdown */}
               <Select value={dateFilter} onValueChange={(value: any) => setDateFilter(value)}>
@@ -1262,24 +1218,25 @@ export const ModernBranchDashboard = () => {
               
               <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
                 <Label htmlFor="start-date" className="text-xs text-gray-600">From:</Label>
-                <Input id="start-date" type="date" value={startDate} onChange={e => { setStartDate(e.target.value); setDateFilter('custom'); }} className="w-32 h-8 text-xs border-gray-200 rounded-full" />
+                <Input id="start-date" type="date" value={draftStart} onChange={e => { setDraftStart(e.target.value); setDateFilter('custom'); }} className="w-32 h-8 text-xs border-gray-200 rounded-full" />
                 
                 <Label htmlFor="end-date" className="text-xs text-gray-600">To:</Label>
-                <Input id="end-date" type="date" value={endDate} onChange={e => { setEndDate(e.target.value); setDateFilter('custom'); }} className="w-32 h-8 text-xs border-gray-200 rounded-full" />
+                <Input id="end-date" type="date" value={draftEnd} onChange={e => { setDraftEnd(e.target.value); setDateFilter('custom'); }} className="w-32 h-8 text-xs border-gray-200 rounded-full" />
                 
                 <Button 
-                  onClick={() => { setApplied(a => a + 1); fetchDashboardData(); }}
+                  onClick={applyFilters}
+                  disabled={loading && !filtersDirty}
                   size="sm" 
-                  className="h-8 px-3 text-xs bg-primary hover:bg-primary/90 rounded-full"
+                  className={`h-8 px-3 text-xs rounded-full ${filtersDirty ? 'bg-primary hover:bg-primary/90 ring-2 ring-primary/30' : 'bg-primary/80 hover:bg-primary/90'}`}
                 >
-                  Apply Filter
+                  {loading ? 'Memuat...' : 'Terapkan Filter'}
                 </Button>
               </div>
             </div>
           </div>
         </div>
 
-        <BackOfficeOverview startDate={startDate} endDate={endDate} branchId={selectedBranch} refreshKey={applied} />
+        <BackOfficeOverview startDate={startDate} endDate={endDate} branchIds={selectedBranches} refreshKey={applied} />
 
         {/* KPI Cards - 8 cards in responsive grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">

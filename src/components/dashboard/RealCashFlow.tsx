@@ -24,9 +24,9 @@ const pageAll = async (build: () => any) => {
 };
 
 interface Out { date: string; source: string; who: string; category: string; note: string; amount: number }
-interface Props { start: string; end: string; branchId: string | null; sales: { transaction_date: string; final_amount: number }[]; refreshKey?: number }
+interface Props { start: string; end: string; branchIds: string[] | null; sales: { transaction_date: string; final_amount: number }[]; refreshKey?: number }
 
-export const RealCashFlow = ({ start, end, branchId, sales, refreshKey = 0 }: Props) => {
+export const RealCashFlow = ({ start, end, branchIds, sales, refreshKey = 0 }: Props) => {
   const [loading, setLoading] = useState(true);
   const [field, setField] = useState<Out[]>([]);
   const [finance, setFinance] = useState<Out[]>([]);
@@ -45,9 +45,9 @@ export const RealCashFlow = ({ start, end, branchId, sales, refreshKey = 0 }: Pr
       const pById = new Map<string, any>();
       (prof || []).forEach((p: any) => { pById.set(p.id, p); if (p.user_id) pById.set(p.user_id, p); });
       const [mv, rider, opx, pay] = await Promise.all([
-        pageAll(() => { let q = db.from("pos_cash_movements").select("amount,movement_type,category,reason,created_at,branch_id,kasir_id").gte("created_at", a).lte("created_at", b); if (branchId) q = q.eq("branch_id", branchId); return q; }),
+        pageAll(() => { let q = db.from("pos_cash_movements").select("amount,movement_type,category,reason,created_at,branch_id,kasir_id").gte("created_at", a).lte("created_at", b); if (branchIds) q = q.in("branch_id", branchIds); return q; }),
         pageAll(() => db.from("daily_operational_expenses").select("amount,expense_type,description,expense_date,rider_id").gte("expense_date", start).lte("expense_date", end)),
-        pageAll(() => { let q = db.from("operational_expenses").select("amount,expense_category,description,expense_date,branch_id").gte("expense_date", start).lte("expense_date", end); if (branchId) q = q.eq("branch_id", branchId); return q; }),
+        pageAll(() => { let q = db.from("operational_expenses").select("amount,expense_category,description,expense_date,branch_id").gte("expense_date", start).lte("expense_date", end); if (branchIds) q = q.in("branch_id", branchIds); return q; }),
         pageAll(() => db.from("purchase_payments").select("amount,method,notes,paid_at,purchase_orders(po_number,invoice_number,branch_id,suppliers(name))").gte("paid_at", a).lte("paid_at", b)),
       ]);
       if (off) return;
@@ -59,12 +59,12 @@ export const RealCashFlow = ({ start, end, branchId, sales, refreshKey = 0 }: Pr
       });
       rider.forEach((r: any) => {
         const p = pById.get(r.rider_id);
-        if (branchId && p?.branch_id !== branchId) return;
+        if (branchIds && !branchIds.includes(p?.branch_id)) return;
         f.push({ date: r.expense_date, source: "Rider", who: p?.full_name || "Rider", category: r.expense_type || "Lainnya", note: r.description || "", amount: Number(r.amount || 0) });
       });
       pay.forEach((p: any) => {
         const po = p.purchase_orders;
-        if (branchId && po?.branch_id !== branchId) return;
+        if (branchIds && !branchIds.includes(po?.branch_id)) return;
         fin.push({ date: jkDay(p.paid_at), source: "Bahan Baku", who: po?.suppliers?.name || "Supplier", category: "Pembelian Bahan Baku", note: [po?.po_number, po?.invoice_number, p.notes].filter(Boolean).join(" · "), amount: Number(p.amount || 0) });
       });
       opx.forEach((o: any) => fin.push({ date: o.expense_date, source: "Finance", who: bName.get(o.branch_id) || "Kantor Pusat", category: o.expense_category || "Lainnya", note: o.description || "", amount: Number(o.amount || 0) }));
@@ -72,7 +72,7 @@ export const RealCashFlow = ({ start, end, branchId, sales, refreshKey = 0 }: Pr
       setField(f); setFinance(fin); setCashIn(ci); setLoading(false);
     })();
     return () => { off = true; };
-  }, [start, end, branchId, refreshKey]);
+  }, [start, end, branchIds?.join(','), refreshKey]);
 
   const daily = useMemo(() => {
     const m = new Map<string, { masuk: number; keluar: number }>();

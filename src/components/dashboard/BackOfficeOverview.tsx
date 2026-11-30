@@ -27,9 +27,9 @@ const fetchAll = async (build: () => any) => {
   return out;
 };
 
-interface Props { startDate: string; endDate: string; branchId: string; refreshKey?: number }
+interface Props { startDate: string; endDate: string; branchIds: string[]; refreshKey?: number }
 
-export const BackOfficeOverview = ({ startDate, endDate, branchId, refreshKey = 0 }: Props) => {
+export const BackOfficeOverview = ({ startDate, endDate, branchIds, refreshKey = 0 }: Props) => {
   const { userProfile } = useAuth();
   const navigate = useNavigate();
   const role = userProfile?.role || "";
@@ -40,7 +40,9 @@ export const BackOfficeOverview = ({ startDate, endDate, branchId, refreshKey = 
   const [pos, setPos] = useState<any[]>([]);
   const [byBranch, setByBranch] = useState<{ name: string; value: number }[]>([]);
   const [byBrand, setByBrand] = useState<{ name: string; value: number }[]>([]);
-  const effectiveBranch = lockedBranch || (branchId === "all" ? null : branchId);
+  const branchKey = branchIds.join(",");
+  const effectiveBranches: string[] | null = lockedBranch ? [lockedBranch] : (branchIds.length ? branchIds : null);
+  const effectiveBranch = effectiveBranches?.length === 1 ? effectiveBranches[0] : null;
   const range = useMemo(() => ({ start: startDate, end: endDate }), [startDate, endDate]);
 
   useEffect(() => {
@@ -58,7 +60,7 @@ export const BackOfficeOverview = ({ startDate, endDate, branchId, refreshKey = 
               .gte("transaction_date", `${range.start}T00:00:00+07:00`)
               .lte("transaction_date", `${range.end}T23:59:59+07:00`)
               .order("transaction_date");
-            if (effectiveBranch) q = q.eq("branch_id", effectiveBranch);
+            if (effectiveBranches) q = q.in("branch_id", effectiveBranches);
             return q;
           }),
           (() => {
@@ -68,10 +70,10 @@ export const BackOfficeOverview = ({ startDate, endDate, branchId, refreshKey = 
               .not("due_date", "is", null)
               .order("due_date")
               .limit(200);
-            if (effectiveBranch) q = q.eq("branch_id", effectiveBranch);
+            if (effectiveBranches) q = q.in("branch_id", effectiveBranches);
             return q;
           })(),
-          fetchPosSales(range.start, range.end, effectiveBranch || undefined),
+          fetchPosSales(range.start, range.end, effectiveBranches || undefined),
         ]);
         if (cancelled) return;
         // Normalise POS cashier rows into the same shape as rider transactions
@@ -112,7 +114,7 @@ export const BackOfficeOverview = ({ startDate, endDate, branchId, refreshKey = 
       }
     })();
     return () => { cancelled = true; };
-  }, [range, effectiveBranch, refreshKey]);
+  }, [range, branchKey, lockedBranch, refreshKey]);
 
   const daily = useMemo(() => {
     const m = new Map<string, { rider: number; outlet: number }>();
@@ -213,7 +215,7 @@ export const BackOfficeOverview = ({ startDate, endDate, branchId, refreshKey = 
         <DonutCard title="Omset per Brand" sub="Kontribusi tiap brand terhadap omset menu" data={byBrand} loading={loading} id="brand" />
       </div>
 
-      <RealCashFlow start={range.start} end={range.end} branchId={effectiveBranch} sales={tx} refreshKey={refreshKey} />
+      <RealCashFlow start={range.start} end={range.end} branchIds={effectiveBranches} sales={tx} refreshKey={refreshKey} />
 
       <div className="grid gap-4">
         <div className="bo-card bo-card-hover p-5">
