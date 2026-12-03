@@ -37,3 +37,4 @@
 - Customer quick sign-up uses phone+6-digit PIN as an auto-confirmed account keyed `<intl digits>@member.zegercoffee.com`, linked via ensure_pin_customer, which refuses to claim existing member rows because the phone is unverified.
 - Branch sold-out menus: pos_branch_settings.sold_out_product_ids via pos_set_product_sold_out RPC; guest menu flags them, order trigger rejects them. KDS tickets need tenant 'kds' module.
 
+- Welcome points are awarded only by the claim_welcome_points RPC (once per member, source 'welcome', amount from app_settings welcome.points) so clients cannot self-grant points.

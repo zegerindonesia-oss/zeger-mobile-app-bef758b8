@@ -33,7 +33,12 @@ export function CustomerProfile({ customerUser, onUpdateProfile, onNavigate }: C
     name: customerUser?.name || '',
     phone: customerUser?.phone || '',
     address: customerUser?.address || '',
+    birthday: customerUser?.birthday || '',
+    gender: customerUser?.gender || '',
   });
+  React.useEffect(() => {
+    try { if (sessionStorage.getItem('cx_edit_profile')) { sessionStorage.removeItem('cx_edit_profile'); setIsEditing(true); } } catch { /* ignore */ }
+  }, []);
 
   const fileRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
@@ -83,14 +88,21 @@ export function CustomerProfile({ customerUser, onUpdateProfile, onNavigate }: C
     try {
       const { data, error } = await supabase
         .from('customer_users')
-        .update({ name: formData.name, phone: formData.phone, address: formData.address })
+        .update({ name: formData.name.trim(), phone: formData.phone, address: formData.address, birthday: formData.birthday || null, gender: formData.gender || null })
         .eq('id', customerUser.id)
         .select()
         .single();
       if (error) throw error;
-      onUpdateProfile(data);
       setIsEditing(false);
-      toast({ title: 'Tersimpan', description: 'Profil berhasil diperbarui.' });
+      let bonus = 0;
+      if (cfg.welcome.enabled && data?.birthday && data?.gender && !['Member', 'Customer'].includes(data?.name)) {
+        const { data: pts } = await supabase.rpc('claim_welcome_points' as any);
+        bonus = Number(pts) || 0;
+      }
+      onUpdateProfile(data);
+      toast(bonus > 0
+        ? { title: `Selamat! +${bonus} poin`, description: 'Poin selamat datang sudah masuk. Yuk tukar di menu Poin.' }
+        : { title: 'Tersimpan', description: 'Profil berhasil diperbarui.' });
     } catch (error: any) {
       toast({ title: 'Gagal menyimpan', description: error.message, variant: 'destructive' });
     } finally {
@@ -225,6 +237,16 @@ export function CustomerProfile({ customerUser, onUpdateProfile, onNavigate }: C
             <div className="space-y-3">
               <Field label="Nama Lengkap" value={formData.name} onChange={(v) => setFormData((p) => ({ ...p, name: v }))} />
               <Field label="Nomor Telepon" value={formData.phone} onChange={(v) => setFormData((p) => ({ ...p, phone: v }))} type="tel" />
+              <Field label="Tanggal Lahir" value={formData.birthday} onChange={(v) => setFormData((p) => ({ ...p, birthday: v }))} type="date" />
+              <div>
+                <label className="text-xs font-semibold text-muted-foreground">Jenis Kelamin</label>
+                <div className="mt-1 grid grid-cols-2 gap-2">
+                  {[['male', 'Laki-laki'], ['female', 'Perempuan']].map(([v, l]) => (
+                    <button key={v} type="button" onClick={() => setFormData((p) => ({ ...p, gender: v }))}
+                      className={cn('rounded-2xl border px-4 py-3 text-sm font-semibold', formData.gender === v ? 'border-zeger bg-zeger-soft text-zeger' : 'border-[hsl(var(--cx-line))] bg-white')}>{l}</button>
+                  ))}
+                </div>
+              </div>
               <button type="button" onClick={() => fileRef.current?.click()} className="flex w-full items-center gap-3 rounded-2xl border border-dashed border-zeger/50 p-3 text-left text-sm font-semibold text-zeger">
                 {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4" />} {customerUser?.photo_url ? 'Ganti foto profil' : 'Tambah foto profil'}
               </button>
@@ -235,7 +257,7 @@ export function CustomerProfile({ customerUser, onUpdateProfile, onNavigate }: C
                 <button
                   onClick={() => {
                     setIsEditing(false);
-                    setFormData({ name: customerUser?.name || '', phone: customerUser?.phone || '', address: customerUser?.address || '' });
+                    setFormData({ name: customerUser?.name || '', phone: customerUser?.phone || '', address: customerUser?.address || '', birthday: customerUser?.birthday || '', gender: customerUser?.gender || '' });
                   }}
                   className="cx-btn cx-btn-ghost flex-1 px-4 py-3 text-sm"
                 >

@@ -9,7 +9,7 @@ const STEPS = [
 ];
 
 /** First-launch coach marks that spotlight key home sections. */
-export function CustomerAppTour() {
+export function CustomerAppTour({ welcomePoints = 0, onCompleteProfile }: { welcomePoints?: number; onCompleteProfile?: () => void } = {}) {
   const [step, setStep] = useState(-1);
   const [rect, setRect] = useState<DOMRect | null>(null);
 
@@ -19,7 +19,8 @@ export function CustomerAppTour() {
     return () => clearTimeout(t);
   }, []);
 
-  const steps = STEPS.filter((s) => document.querySelector(`[data-tour="${s.target}"]`));
+  const all = welcomePoints > 0 ? [...STEPS, { target: 'welcome', title: `Bonus ${welcomePoints} Poin Gratis!`, desc: 'Langkah pertama: lengkapi profilmu, poin selamat datang langsung masuk dan bisa ditukar hadiah.' }] : STEPS;
+  const steps = all.filter((s) => document.querySelector(`[data-tour="${s.target}"]`));
   const cur = step >= 0 ? steps[step] : undefined;
 
   useLayoutEffect(() => {
@@ -36,7 +37,11 @@ export function CustomerAppTour() {
 
   if (!cur || !rect) return null;
   const done = () => { localStorage.setItem(KEY, '1'); setStep(-1); };
-  const next = () => (step + 1 < steps.length ? setStep(step + 1) : done());
+  const next = () => {
+    if (step + 1 < steps.length) return setStep(step + 1);
+    done();
+    if (cur.target === 'welcome') onCompleteProfile?.();
+  };
   const pad = 8;
   const below = rect.top < window.innerHeight / 2;
   const tipTop = below ? rect.bottom + pad + 14 : undefined;
@@ -58,7 +63,7 @@ export function CustomerAppTour() {
         <div className="mt-4 flex items-center justify-between">
           <button onClick={done} className="text-xs font-semibold text-muted-foreground">{step + 1} / {steps.length} · Lewati</button>
           <button onClick={next} className="rounded-full bg-zeger px-6 py-2 text-sm font-bold text-zeger-foreground">
-            {step + 1 < steps.length ? 'Lanjut' : 'Oke'}
+            {step + 1 < steps.length ? 'Lanjut' : cur.target === 'welcome' ? 'Lengkapi Profil' : 'Oke'}
           </button>
         </div>
       </div>

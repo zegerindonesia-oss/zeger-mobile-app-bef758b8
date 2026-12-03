@@ -5965,6 +5965,10 @@ export type Database = {
         Returns: boolean
       }
       claim_voucher: { Args: { _voucher_id: string }; Returns: string }
+      claim_welcome_points: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       confirm_rider_stock_receipt: {
         Args: { _movement_ids: string[] }
         Returns: number

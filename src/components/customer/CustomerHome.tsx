@@ -41,6 +41,17 @@ export function CustomerHome({ customerUser, onNavigate, recentProducts = [], on
   const [unread, setUnread] = useState(0);
   const [qrOpen, setQrOpen] = useState(false);
   const touchX = useRef<number | null>(null);
+  const [welcomeClaimed, setWelcomeClaimed] = useState(true);
+  useEffect(() => {
+    if (!customerUser?.id || !config.welcome.enabled) return;
+    let alive = true;
+    supabase.from('customer_points_history').select('id', { count: 'exact', head: true })
+      .eq('user_id', customerUser.id).eq('source', 'welcome')
+      .then(({ count, error }) => { if (alive && !error) setWelcomeClaimed((count || 0) > 0); });
+    return () => { alive = false; };
+  }, [customerUser?.id, customerUser?.points, config.welcome.enabled]);
+  const showWelcome = config.features.loyalty && config.welcome.enabled && config.welcome.points > 0 && !welcomeClaimed;
+  const openProfileEdit = () => { try { sessionStorage.setItem('cx_edit_profile', '1'); } catch { /* ignore */ } onNavigate('profile'); };
 
   useEffect(() => {
     let alive = true;
@@ -180,6 +191,17 @@ export function CustomerHome({ customerUser, onNavigate, recentProducts = [], on
           )}
         </div>
 
+        {showWelcome && (
+          <button data-tour="welcome" onClick={openProfileEdit}
+            className="cx-card mx-4 mt-3.5 flex w-[calc(100%-2rem)] items-center gap-3 rounded-[22px] border-2 border-dashed border-zeger/40 p-3.5 text-left active:scale-[0.985]">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-zeger-soft"><Gift className="h-5 w-5 text-zeger" /></span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-bold">Lengkapi profil, dapat {config.welcome.points} poin gratis!</span>
+              <span className="block text-[12px] text-muted-foreground">Isi tanggal lahir & jenis kelamin, poin langsung masuk.</span>
+            </span>
+            <ChevronRight className="h-[18px] w-[18px] text-zeger" />
+          </button>
+        )}
         <MemberQrSheet open={qrOpen} onClose={() => setQrOpen(false)} customerUser={customerUser} />
       <CustomerPromoPopup />
       {/* ---------- Floating points card ---------- */}
@@ -391,7 +413,7 @@ export function CustomerHome({ customerUser, onNavigate, recentProducts = [], on
         </div>
       </section>
       <div className="h-24" />
-      <CustomerAppTour />
+      <CustomerAppTour welcomePoints={showWelcome ? config.welcome.points : 0} onCompleteProfile={openProfileEdit} />
     </div>
   );
 }
