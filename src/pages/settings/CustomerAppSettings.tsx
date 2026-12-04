@@ -103,7 +103,7 @@ export default function CustomerAppSettings() {
           <TabsTrigger value="features">Features</TabsTrigger>
           <TabsTrigger value="care">Care</TabsTrigger>
           <TabsTrigger value="welcome">Poin Selamat Datang</TabsTrigger>
-          <TabsTrigger value="referral">Referral</TabsTrigger>
+          <TabsTrigger value="referral">Ajak Teman</TabsTrigger>
           <TabsTrigger value="fees">Ongkir & Biaya</TabsTrigger>
           <TabsTrigger value="channels">Kanal Outlet</TabsTrigger>
         </TabsList>
@@ -165,9 +165,10 @@ export default function CustomerAppSettings() {
         </TabsContent>
 
         <TabsContent value="referral">
-          <Card><CardHeader><CardTitle>Referral</CardTitle></CardHeader><CardContent className="space-y-4">
+          <Card><CardHeader><CardTitle>Poin Ajak Teman</CardTitle></CardHeader><CardContent className="space-y-4">
             <div><Label>Prefix kode</Label><Input value={prefix} onChange={e => setPrefix(e.target.value)} /></div>
-            <div><Label>Poin bonus per referral</Label><Input type="number" value={referralPoints} onChange={e => setReferralPoints(parseInt(e.target.value) || 0)} /></div>
+            <div><Label htmlFor="referral-points">Poin per orang untuk setiap ajakan berhasil</Label><Input id="referral-points" type="number" value={referralPoints} onChange={e => setReferralPoints(parseInt(e.target.value) || 0)} /></div>
+            <p className="text-sm text-muted-foreground">Pengajak dan teman yang memakai kode masing-masing mendapat {referralPoints} poin. Poin diberikan ketika kode berhasil digunakan, bukan ketika undangan dibagikan.</p>
           </CardContent></Card>
         </TabsContent>
 

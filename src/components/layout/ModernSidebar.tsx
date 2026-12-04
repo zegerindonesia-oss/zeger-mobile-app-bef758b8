@@ -214,6 +214,9 @@ const getMenuItems = (userRole: string): MenuItem[] => [
             id: "subscription-plans", label: "Zeger Plan", icon: Smartphone, path: "/settings/app-management/subscriptions"
           },
           {
+            id: "customer-app-settings", label: "Pengaturan App Customer", icon: Settings, path: "/settings/app-management/customer-app"
+          },
+          {
             id: "promo-banners",
             label: "Promo & Banners",
             icon: Image,
