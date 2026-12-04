@@ -58,6 +58,16 @@ export const ModernBranchDashboard = () => {
   // Draft filters (edited in the toolbar, applied only on "Terapkan Filter").
   const [draftUsers, setDraftUsers] = useState<string[]>([]);
   const [draftBranches, setDraftBranches] = useState<string[]>([]);
+  const [selectedBrands, setSelectedBrands] = useState<string[]>([]);
+  const [draftBrands, setDraftBrands] = useState<string[]>([]);
+  const [brandList, setBrandList] = useState<{ id: string; name: string }[]>([]);
+  const brandOk = (brand?: string | null) => !selectedBrands.length || selectedBrands.includes(brand || '');
+  useEffect(() => {
+    supabase.from('products').select('brand').not('brand', 'is', null).then(({ data }) => {
+      const names = Array.from(new Set((data || []).map((p: any) => String(p.brand || '').trim()).filter(Boolean))).sort();
+      setBrandList(names.map(n => ({ id: n, name: n })));
+    });
+  }, []);
   const selectedUser = selectedUsers.length ? 'some' : 'all';
   const userIds = selectedUsers;
   const [branchList, setBranchList] = useState<{ id: string; name: string }[]>([]);
@@ -170,10 +180,10 @@ export const ModernBranchDashboard = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userProfile?.role, userProfile?.branch_id, applied]);
   const filtersDirty = draftStart !== startDate || draftEnd !== endDate
-    || draftBranches.join(',') !== selectedBranches.join(',') || draftUsers.join(',') !== selectedUsers.join(',');
+    || draftBranches.join(',') !== selectedBranches.join(',') || draftUsers.join(',') !== selectedUsers.join(',') || draftBrands.join(',') !== selectedBrands.join(',');
   const applyFilters = () => {
     setStartDate(draftStart); setEndDate(draftEnd);
-    setSelectedBranches(draftBranches); setSelectedUsers(draftUsers);
+    setSelectedBranches(draftBranches); setSelectedUsers(draftUsers); setSelectedBrands(draftBrands);
     setApplied(a => a + 1);
   };
 
@@ -358,7 +368,7 @@ export const ModernBranchDashboard = () => {
           product_id,
           quantity,
           total_price,
-          products!inner(name, category),
+          products!inner(name, category, brand),
           transactions!inner(status, transaction_date, rider_id)
         `)
         .eq('transactions.status', 'completed')
@@ -374,6 +384,7 @@ export const ModernBranchDashboard = () => {
         if (selectedUser !== "all" && !userIds.includes(item.transactions.rider_id)) {
           return;
         }
+        if (!brandOk(item.products?.brand)) return;
         
         const productId = item.product_id;
         const productName = item.products.name;
@@ -704,7 +715,7 @@ export const ModernBranchDashboard = () => {
           status,
           transaction_items(
             quantity,
-            products!inner(name)
+            products!inner(name, brand)
           )
         `).eq('status', 'completed').gte('transaction_date', `${startDate}T00:00:00+07:00`).lte('transaction_date', `${endDate}T23:59:59+07:00`);
       
@@ -726,6 +737,7 @@ export const ModernBranchDashboard = () => {
       } = {};
       filteredTransactions.forEach(transaction => {
         transaction.transaction_items?.forEach((item: any) => {
+          if (!brandOk(item.products?.brand)) return;
           const productName = item.products?.name || 'Unknown';
           if (!productQuantities[productName]) {
             productQuantities[productName] = {
@@ -1201,6 +1213,9 @@ export const ModernBranchDashboard = () => {
                 <MultiSelectFilter label="Cabang" allLabel="Semua Cabang" options={branchList} value={draftBranches} onChange={setDraftBranches} icon={<Building className="h-3.5 w-3.5 mr-1" />} className="w-44" />
               )}
               <MultiSelectFilter label="User" allLabel="Semua User" options={riders.map(r => ({ id: r.id, name: r.full_name }))} value={draftUsers} onChange={setDraftUsers} icon={<Users className="h-3.5 w-3.5 mr-1" />} className="w-40" />
+              {brandList.length > 0 && (
+                <MultiSelectFilter label="Brand" allLabel="Semua Brand" options={brandList} value={draftBrands} onChange={setDraftBrands} className="w-40" />
+              )}
               
               {/* Quick Filter Dropdown */}
               <Select value={dateFilter} onValueChange={(value: any) => setDateFilter(value)}>

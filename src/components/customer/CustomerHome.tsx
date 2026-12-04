@@ -149,7 +149,7 @@ export function CustomerHome({ customerUser, onNavigate, recentProducts = [], on
               key={b.id}
               banner={b}
               active={i === slide}
-              onOpen={() => b.link_url && window.open(b.link_url, '_blank', 'noopener')}
+              onOpen={() => { const l = (b.link_url || '').trim(); if (!l) return; if (/^https?:\/\//i.test(l)) { window.open(l, '_blank', 'noopener'); return; } onNavigate(l.replace(/^\/+/, '').replace(/^customer-app\/?/, '') || 'home'); }}
             />
           ))}
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[hsl(var(--cx-shadow)/0.45)] via-transparent to-[hsl(var(--cx-shadow)/0.55)]" />
