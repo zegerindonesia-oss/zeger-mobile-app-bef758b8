@@ -6,11 +6,10 @@
 - Staff creation and password reset run only through manage-staff-auth with server-validated sessions and protected user_roles tenant/branch scopes; never grant staff privileges from signup metadata or expose admin keys to the browser.
 - Staff auth validates callers with a separate publishable client and performs protected writes with a sessionless server client preferring the canonical service key; opaque secrets use apikey only to preserve service identity without weakening RLS.
 
-- Keep the cashier POS presentation isolated in reusable `pos-*` semantic classes and shared UI variants, so visual changes never alter transaction, access, inventory, or payment logic.- FlowF&B app SaaS website lives at / for signed-out visitors (HomeGate) and /landing; onboarding provisions tenant + owner membership + first branch + template menu via the provision_tenant RPC; flow_tenant_signups is kept as a sales lead log.
+- FlowF&B app SaaS website lives at / for signed-out visitors (HomeGate) and /landing; onboarding provisions tenant + owner membership + first branch + template menu via the provision_tenant RPC; flow_tenant_signups is kept as a sales lead log.
 
 - Multi-tenant: `tenants` + `tenant_users` tables; tenant-scoped tables carry `tenant_id` defaulting to the Zeger tenant (00000000-0000-0000-0000-000000000001) so existing Zeger flows stay unchanged until tenant RLS is enforced per table.
 - SaaS plans (ids free/sme/mid_market/enterprise) and their default modules live in src/lib/flow-plans.ts, mirrored server-side by public.plan_modules(); provision_tenant derives modules from plan so signups cannot self-grant modules.
-- POS layout is touch-first: phones (<md) use full catalog + bottom cart drawer, tablets/desktop use split view; install support is manifest-only (no service worker) to keep previews safe.
 - Home-screen member installs start at /customer-app on their own origin; member hosts bypass the staff landing so launches never show FlowF&B. Existing installs may need reinstalling after manifest changes.
 - Native Android/iOS apps are Capacitor shells (capacitor.config.ts) loading the published domain, so APKs update without rebuilds; native folders are generated locally by the user via `npx cap add android`.
 - POS TV queue screens pair without login via `/tv?branch=<id>` reading the minimal-field `get_queue_display` RPC; per-branch video/running text lives in `pos_display_settings`, so TVs never hold staff credentials.
@@ -24,7 +23,6 @@
 - Native apps: capacitor.config.ts builds three shells (POS, Rider, Customer) selected by APP_TARGET, each with its own appId and native folder under native/<target>, so the stores see three separate apps from one codebase.
 - Bluetooth printing on native uses the local Capacitor plugin `plugins/bt-serial` (Classic SPP, paired devices, ids prefixed `spp:`) alongside BLE, because most label/thermal printers are Classic-only.
 - POS cashier identity: staff sign into the POS terminal with a branch-scoped PIN (bcrypt in profiles.pos_pin_hash, verified via verify_cashier_pin RPC, set only by managers via set_cashier_pin); the active cashier is per-device and stamped as cashier_name on transactions/shifts, so one shared device login still attributes sales.
-- POS reports (/pos/reports) and cashier cash/shift tools (/pos/cashier) are full pages inside POSPageShell so the sidebar stays visible.
 - COGS calculator & menu engineering (/master/cogs) is read-only analytics: plate cost = recipe × raw_materials.cost_per_unit (auto-updated to latest purchase price by record_material_movement) + wastage %, classified with Kasavana & Smith in src/lib/menu-engineering.ts, so it never writes stock or prices.
 - Loyalty rewards: reward_value JSON holds valid_hours (claim window, default 24) and product_id for free_product rewards; redeem_loyalty_reward stamps expiry/product on loyalty_redemptions, and POS + customer app both read member_benefits() so they always show the same vouchers.
 - POS dine-in table QR uses /table?b=&t= (get_table_qr_info RPC, public minimal fields); context kept in sessionStorage and stamped as customer_orders.table_number, a trigger marks pos_tables occupied, so guests can order without installing the app.
@@ -32,8 +30,5 @@
 
 - Table QR guests browse a minimal-field tenant-scoped menu RPC and submit an atomic server-priced dine-in bill to POS/KDS; guest phone never grants member access, and guest checkout uses pay-at-counter rather than claiming gateway payment.
 - Customer phone sign-in uses Supabase SMS OTP and server-verified phone profile linking; existing email login remains as migration fallback, and SMS delivery requires the hosted phone provider to be enabled.
-- Customer menu category priority is stored in app_settings and read through the RLS-protected get_customer_category_order RPC; chips and sections share customer-category-order helpers so new categories remain visible and QR guests receive the same ordering.
 - CRM (/crm/*; legacy settings URLs remain compatible) reads customer_users via crm_customer_list/crm_customer_history RPCs that aggregate POS, customer app and rider transactions, and writes only via crm_upsert_customer (phone-deduplicated), so all channels share one customer record. CRM navigation reuses existing CRM and loyalty role scopes; manual message opens never count as confirmed sends.
-- Customer quick sign-up uses phone+6-digit PIN as an auto-confirmed account keyed `<intl digits>@member.zegercoffee.com`, linked via ensure_pin_customer, which refuses to claim existing member rows because the phone is unverified.
 - Branch sold-out menus: pos_branch_settings.sold_out_product_ids via pos_set_product_sold_out RPC; guest menu flags them, order trigger rejects them. KDS tickets need tenant 'kds' module.
-
