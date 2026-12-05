@@ -12,6 +12,8 @@ import { cn } from '@/lib/utils';
 import { CustomerAppTour } from './CustomerAppTour';
 import { MemberQrSheet } from './MemberQrSheet';
 import { CustomerPromoPopup } from './CustomerPromoPopup';
+import { Button } from '@/components/ui/button';
+import { resolveBannerLink } from '@/lib/customer-banner-link';
 
 export type CustomerChannel = 'branch' | 'street' | 'wheels';
 export type CustomerOrderMode = 'pickup' | 'delivery';
@@ -120,13 +122,20 @@ export function CustomerHome({ customerUser, onNavigate, recentProducts = [], on
   ].filter(Boolean) as Special[];
 
   const swipe = (dir: 1 | -1) => setSlide((s) => (s + dir + banners.length) % banners.length);
+  const openBanner = (link: string | null) => {
+    const target = resolveBannerLink(link, window.location.origin);
+    if (target.kind === 'external') { window.open(target.url, '_blank', 'noopener,noreferrer'); return; }
+    if (target.kind !== 'internal') return;
+    if (target.view === 'menu') { onChooseChannel?.('branch', 'pickup'); return; }
+    onNavigate(target.view);
+  };
 
   return (
     <div className="mx-auto min-h-screen max-w-md bg-[hsl(var(--cx-canvas))] pb-28">
       {/* ---------- Hero banner (managed in Back Office → Promo Banner) ---------- */}
       <header className="relative">
         <div
-          className="relative h-[calc(290px+env(safe-area-inset-top))] overflow-hidden rounded-b-[32px] bg-zeger-dark"
+          className="relative isolate aspect-square w-full overflow-hidden rounded-b-[32px] bg-zeger-dark"
           onTouchStart={(e) => { touchX.current = e.touches[0].clientX; }}
           onTouchEnd={(e) => {
             if (touchX.current === null || banners.length < 2) return;
@@ -137,7 +146,6 @@ export function CustomerHome({ customerUser, onNavigate, recentProducts = [], on
         >
           {/* Brand backdrop — always rendered so a missing banner image still looks finished */}
           <div className="absolute inset-0 bg-gradient-to-br from-zeger-dark via-zeger to-zeger-dark" />
-          <div className="pointer-events-none absolute -right-10 -top-10 h-56 w-56 rounded-full bg-white/10 blur-2xl" />
           <div className="pointer-events-none absolute inset-x-0 bottom-[86px] flex flex-col items-center px-8 text-center">
                         <p className="mt-1 text-lg font-bold leading-tight text-white drop-shadow-sm">
               {banners[slide]?.title || 'Ngopi enak, poinnya ikut'}
@@ -149,14 +157,13 @@ export function CustomerHome({ customerUser, onNavigate, recentProducts = [], on
               key={b.id}
               banner={b}
               active={i === slide}
-              onOpen={() => { const l = (b.link_url || '').trim(); if (!l) return; if (/^https?:\/\//i.test(l)) { window.open(l, '_blank', 'noopener'); return; } onNavigate(l.replace(/^\/+/, '').replace(/^customer-app\/?/, '') || 'home'); }}
+              onOpen={() => openBanner(b.link_url)}
             />
           ))}
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[hsl(var(--cx-shadow)/0.45)] via-transparent to-[hsl(var(--cx-shadow)/0.55)]" />
 
-          <div className="absolute inset-x-0 top-0 flex items-start justify-between p-4 pt-[calc(env(safe-area-inset-top)+12px)]">
+          <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-start justify-between p-4 pt-[calc(env(safe-area-inset-top)+12px)]">
             <span />
-            <div className="flex gap-2">
+            <div className="pointer-events-auto flex gap-2">
             <button onClick={() => setQrOpen(true)} aria-label="QR Member" className="cx-icon-btn h-11 w-11">
               <QrCode className="h-[18px] w-[18px]" />
             </button>
@@ -178,7 +185,7 @@ export function CustomerHome({ customerUser, onNavigate, recentProducts = [], on
           </div>
 
           {banners.length > 1 && (
-            <div className="absolute inset-x-0 bottom-[70px] flex justify-center gap-1.5">
+            <div className="absolute inset-x-0 bottom-[70px] z-20 flex justify-center gap-1.5">
               {banners.map((b, i) => (
                 <button
                   key={b.id}
@@ -206,7 +213,7 @@ export function CustomerHome({ customerUser, onNavigate, recentProducts = [], on
       <CustomerPromoPopup />
       {/* ---------- Floating points card ---------- */}
         {config.features.loyalty && (
-          <div data-tour="points" className="cx-card cx-rise relative -mt-12 mx-4 overflow-hidden rounded-[26px]">
+          <div data-tour="points" className={cn('cx-card cx-rise relative mx-4 overflow-hidden rounded-[26px]', showWelcome ? 'mt-3' : '-mt-12')}>
             <div className="flex items-center justify-between gap-3 p-3.5">
               <div className="flex min-w-0 items-center gap-3">
                 <span className="relative flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-zeger-cream to-white shadow-[inset_0_1px_0_white,0_6px_14px_-8px_hsl(var(--cx-shadow)/0.5)]">
@@ -428,18 +435,17 @@ function BannerSlide({ banner, active, onOpen }: { banner: Banner; active: boole
   if (failed) return null;
 
   return (
-    <img
-      src={src}
-      alt=""
-      aria-hidden
-      onError={() => (src === zegerPromo.url ? setFailed(true) : setSrc(zegerPromo.url))}
+    <Button
+      variant="ghost"
+      aria-label={`Buka promo ${banner.title}`}
+      tabIndex={active ? 0 : -1}
+      aria-hidden={!active}
       onClick={onOpen}
-      className={cn(
-        'absolute inset-0 h-full w-full object-cover transition-all duration-[900ms] ease-out',
-        active ? 'scale-100 opacity-100' : 'scale-105 opacity-0',
-        banner.link_url && 'cursor-pointer',
-      )}
-    />
+      className={cn('absolute inset-0 h-full w-full rounded-none p-0 hover:bg-transparent motion-reduce:transition-none transition-opacity duration-500', active ? 'z-10 opacity-100' : 'pointer-events-none opacity-0')}
+    >
+      <img src={src} alt={banner.title} className="h-full w-full object-contain"
+        onError={() => (src === zegerPromo.url ? setFailed(true) : setSrc(zegerPromo.url))} />
+    </Button>
   );
 }
 

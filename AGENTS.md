@@ -1,4 +1,5 @@
 # Project Architecture Rules
+- Customer banner destinations use customer-banner-link and the existing outlet-selection flow for menu; rider destinations only open the map, preventing accidental booking and keeping promotions portable across member hosts.
 - Pick Up never uses rider tracking; QRIS proofs submit through an owner-scoped RPC.
 - Tenant member URLs resolve only public brand fields and use server-scoped profile/phone-link RPCs; keep the legacy ordering app separate until its queries are tenant-safe. Global unique customer identifiers currently prevent one auth identity joining multiple businesses; never silently move a member to another tenant.
 - Manual thank-you messages share tenant CRM settings and use recorded transaction points; opening WhatsApp is a draft, never a confirmed send. Review requests are neutral and never gate public reviews on a rating.

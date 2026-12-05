@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { useNavigate } from "react-router-dom";
 import { ImageUpload } from "@/components/shared/ImageUpload";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { bannerDestinations, resolveBannerLink } from '@/lib/customer-banner-link';
 
 interface Banner {
   id: string;
@@ -31,6 +32,7 @@ export default function PromoBannerManagement() {
   const [loading, setLoading] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingBanner, setEditingBanner] = useState<Banner | null>(null);
+  const [destination, setDestination] = useState('none');
   const [formData, setFormData] = useState({
     title: '',
     description: '',
@@ -130,6 +132,8 @@ export default function PromoBannerManagement() {
   };
 
   const handleEdit = (banner: Banner) => {
+    const target = resolveBannerLink(banner.link_url, window.location.origin);
+    setDestination(target.kind === 'internal' ? target.view : banner.link_url ? 'custom' : 'none');
     setEditingBanner(banner);
     setFormData({
       title: banner.title,
@@ -146,6 +150,7 @@ export default function PromoBannerManagement() {
   };
 
   const resetForm = () => {
+    setDestination('none');
     setFormData({
       title: '',
       description: '',
@@ -202,7 +207,7 @@ export default function PromoBannerManagement() {
               Tambah Banner
             </Button>
           </DialogTrigger>
-          <DialogContent className="max-w-2xl">
+          <DialogContent className="max-w-2xl max-h-[90dvh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle>
                 {editingBanner ? 'Edit Banner' : 'Tambah Banner Baru'}
@@ -234,7 +239,9 @@ export default function PromoBannerManagement() {
                   aspect="banner"
                 />
                 <p className="text-xs text-muted-foreground">
-                  Rekomendasi ukuran: Carousel Home 1200×675 (16:9) · Big Order & Zeger Care 1200×525 (16:7)
+                  {formData.placement === 'carousel'
+                    ? 'Banner atas: 1080 × 1080 px (1:1). Area isi utama: X 80–1000 px, Y 250–820 px. Atas Y 0–250 px dan bawah Y 820–1080 px untuk latar saja; hindari teks di belakang tombol QR dan notifikasi.'
+                    : 'Big Order & Zeger Care: 1200 × 525 px (16:7).'}
                 </p>
               </div>
               <div className="space-y-2">
@@ -254,11 +261,24 @@ export default function PromoBannerManagement() {
                 </Select>
               </div>
               <div className="space-y-2">
-                <Label>Link URL (Optional)</Label>
-                <Input
+                <Label>Tujuan saat banner diklik</Label>
+                <Select value={destination} onValueChange={(value) => {
+                  setDestination(value);
+                  setFormData({ ...formData, link_url: value === 'none' || value === 'custom' ? '' : value });
+                }}>
+                  <SelectTrigger aria-label="Tujuan saat banner diklik"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">Tanpa tujuan</SelectItem>
+                    {bannerDestinations.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
+                    <SelectItem value="custom">Link URL lainnya</SelectItem>
+                  </SelectContent>
+                </Select>
+                {destination === 'custom' && <Input
+                  aria-label="Link URL"
+                  placeholder="https://www.zegercoffee.com/"
                   value={formData.link_url}
                   onChange={(e) => setFormData({ ...formData, link_url: e.target.value })}
-                />
+                />}
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
