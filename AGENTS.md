@@ -1,4 +1,6 @@
 # Project Architecture Rules
+- Legacy customer referral display reads only amount/prefix through get_customer_referral_config (intentionally public, minimal-field SECURITY DEFINER); never cache an unreadable settings query as a 50-point offer. Refresh config after authentication and on focus with a short cache lifetime.
+- Hub rider menu pickers share brand filtering (search cannot bypass it); filters never change existing request quantities or stock fulfillment, so browsing does not silently alter shipments.
 - Customer banner destinations use customer-banner-link and the existing outlet-selection flow for menu; rider destinations only open the map, preventing accidental booking and keeping promotions portable across member hosts.
 - Pick Up never uses rider tracking; QRIS proofs submit through an owner-scoped RPC.
 - Tenant member URLs resolve only public brand fields and use server-scoped profile/phone-link RPCs; keep the legacy ordering app separate until its queries are tenant-safe. Global unique customer identifiers currently prevent one auth identity joining multiple businesses; never silently move a member to another tenant.

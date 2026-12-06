@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { normalizeCategoryOrder } from '@/lib/customer-category-order';
+import { normalizeReferralConfig } from '@/lib/customer-referral-config';
 
 export interface CustomerAppConfig {
   category_order: string[];
@@ -50,23 +51,25 @@ const DEFAULT: CustomerAppConfig = {
   sections: { membership: true, voucher_referral: true, order_types: true, rider_nearby: true, promo_active: true, big_order: true, zeger_care: true },
   care: { whatsapp_number: '628133180488', faq_items: [] },
   welcome: { enabled: true, points: 10 },
-  referral: { reward_points: 50, code_prefix: 'ZG-' },
+  referral: { reward_points: 0, code_prefix: 'ZG-' },
   order: { delivery_fee: 25400, delivery_discount_percent: 20, takeaway_charge: 0, open_time: '07:00', close_time: '22:00' },
 };
 
 let cache: CustomerAppConfig | null = null;
+let cacheLoadedAt = 0;
 let cachePromise: Promise<CustomerAppConfig> | null = null;
 
 async function loadConfig(): Promise<CustomerAppConfig> {
-  if (cache) return cache;
+  if (cache && Date.now() - cacheLoadedAt < 60000) return cache;
   if (cachePromise) return cachePromise;
   cachePromise = (async () => {
     try {
-      const [{ data }, { data: categoryOrder }] = await Promise.all([supabase
+      const [{ data }, { data: categoryOrder }, referralResult] = await Promise.all([supabase
         .from('app_settings')
         .select('setting_key, setting_value')
         .eq('setting_type', 'customer_app')
-        .eq('is_active', true), supabase.rpc('get_customer_category_order')]);
+        .eq('is_active', true), supabase.rpc('get_customer_category_order'), supabase.rpc('get_customer_referral_config')]);
+      if (referralResult.error) throw referralResult.error;
       const map: Record<string, any> = {};
       (data || []).forEach((r: any) => { map[r.setting_key] = r.setting_value; });
       const cfg: CustomerAppConfig = {
@@ -78,13 +81,11 @@ async function loadConfig(): Promise<CustomerAppConfig> {
           faq_items: Array.isArray(map['care.faq_items']) ? map['care.faq_items'] : DEFAULT.care.faq_items,
         },
         welcome: { enabled: map['welcome.points']?.enabled ?? false, points: Number(map['welcome.points']?.points ?? 0) },
-        referral: {
-          reward_points: typeof map['referral.reward_points'] === 'number' ? map['referral.reward_points'] : DEFAULT.referral.reward_points,
-          code_prefix: typeof map['referral.code_prefix'] === 'string' ? map['referral.code_prefix'] : DEFAULT.referral.code_prefix,
-        },
+        referral: normalizeReferralConfig(referralResult.data),
         order: { ...DEFAULT.order, ...(map['order.fees'] || {}) },
       };
       cache = cfg;
+      cacheLoadedAt = Date.now();
       return cfg;
     } catch {
       return DEFAULT;
@@ -107,7 +108,11 @@ export function useCustomerAppConfig(): CustomerAppConfig {
     const refresh = () => { loadConfig().then(c => { if (alive) setCfg(c); }); };
     refresh();
     window.addEventListener('customer-app-config-changed', refresh);
-    return () => { alive = false; window.removeEventListener('customer-app-config-changed', refresh); };
+    window.addEventListener('focus', refresh);
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT') { cache = null; setTimeout(refresh, 0); }
+    });
+    return () => { alive = false; subscription.unsubscribe(); window.removeEventListener('focus', refresh); window.removeEventListener('customer-app-config-changed', refresh); };
   }, []);
   return cfg;
 }

@@ -1,4 +1,7 @@
 # Roadmap
+- [x] POS Pesanan Rider: filter Brand Cetak Manual/Tambah Menu, default On The Wheels; pencarian tidak menembus brand, tes dan simulasi tablet/ponsel lulus.
+- [x] Customer Ajak Teman: poin Back Office (10) lewat pembacaan publik terbatas, tanpa cadangan 50; akses layanan asli dan tampilan 10 terverifikasi; 10 tes lulus.
+- [ ] Uji filter pengiriman dan klaim referral melalui akun kasir/customer asli — sesi Supabase eksternal tidak tersedia; tidak mengubah stok atau poin akun untuk pengujian.
 - [x] Banner customer: gambar tanpa lapisan gelap, rasio 1:1 dan panduan zona isi; pilihan tujuan Menu/Panggil Rider dan 8 uji lulus; klik/form diuji dengan simulasi. Simpan melalui akun asli dan tampilan status bar iOS/Android fisik belum teruji karena sesi/perangkat tidak tersedia.
 - [x] Pesan struk WhatsApp: simpan per cabang tanpa tertimpa editor printer, tag nama/data transaksi dan pratinjau; uji penerapan setelah membuka ulang.
 - [x] Tombol kembali customer: safe-area pembayaran, menu tidak menghilang, riwayat halaman browser/Android dan tutup layar pembayaran terlebih dahulu.

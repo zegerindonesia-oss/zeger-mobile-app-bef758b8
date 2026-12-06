@@ -6275,6 +6275,10 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
+      get_customer_referral_config: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       get_member_portal: { Args: { _slug: string }; Returns: Json }
       get_public_receipt: { Args: { _id: string }; Returns: Json }
       get_queue_display: { Args: { _branch_id: string }; Returns: Json }
