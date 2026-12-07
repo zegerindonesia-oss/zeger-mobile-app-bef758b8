@@ -6761,6 +6761,14 @@ export type Database = {
         Args: { new_status?: string; reservation_uuid: string }
         Returns: boolean
       }
+      report_journal_expenses: {
+        Args: { _branch_id?: string; _from: string; _to: string }
+        Returns: {
+          amount: number
+          branch_id: string
+          category: string
+        }[]
+      }
       reserve_stock_for_order: {
         Args: { order_uuid: string }
         Returns: boolean

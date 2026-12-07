@@ -1,4 +1,6 @@
 # Roadmap
+- [x] Laba rugi: jurnal bank/manual posted masuk outlet, per-unit/PDF, Hub dan KPI dashboard sesuai tanggal/cabang; jurnal auto tidak dihitung ulang. Bluru November gaji Rp1.400.000 + listrik Rp100.000, beban Rp1.706.900 dan laba Rp224.252; 6 tes dan uji SQL riil lulus, simulasi layar desktop/HP lulus. Laporan jurnal sudah membaca beban; ringkasan rider tidak menerima beban outlet. Catatan lama tidak diubah.
+- [ ] Uji laporan laba rugi lewat akun HO/cabang asli — sesi Supabase eksternal tidak tersedia. RPC jurnal sengaja memerlukan SECURITY DEFINER dengan login/tenant/cabang terverifikasi; temuan keamanan lama tidak diubah.
 - [x] POS Pesanan Rider: filter Brand Cetak Manual/Tambah Menu, default On The Wheels; pencarian tidak menembus brand, tes dan simulasi tablet/ponsel lulus.
 - [x] Customer Ajak Teman: poin Back Office (10) lewat pembacaan publik terbatas, tanpa cadangan 50; akses layanan asli dan tampilan 10 terverifikasi; 10 tes lulus.
 - [ ] Uji filter pengiriman dan klaim referral melalui akun kasir/customer asli — sesi Supabase eksternal tidak tersedia; tidak mengubah stok atau poin akun untuk pengujian.

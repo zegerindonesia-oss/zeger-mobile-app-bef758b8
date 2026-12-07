@@ -1,0 +1,2 @@
+# Financial report rules
+- Non-journal profit/loss reports add posted manual/bank expense journals via report_journal_expenses; auto-synced expense journals are excluded because source expenses are already counted. Branch/date/tenant scopes prevent duplicated or misplaced costs.

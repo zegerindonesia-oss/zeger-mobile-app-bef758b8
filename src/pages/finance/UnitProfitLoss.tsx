@@ -11,6 +11,8 @@ import jsPDF from "jspdf";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { mapExpenseToCategory } from "@/lib/financial-utils";
+import { addJournalExpenses, fetchJournalExpenses, journalReportBranch } from "@/lib/journal-expenses";
+import { useAuth } from "@/hooks/useAuth";
 
 const db = supabase as any;
 const rp = (n: number) => new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(Math.round(n || 0));
@@ -53,6 +55,7 @@ async function fetchIn(table: string, cols: string, col: string, ids: string[]) 
 }
 
 export default function UnitProfitLoss() {
+  const { userProfile } = useAuth();
   const now = new Date();
   const [from, setFrom] = useState(ymd(new Date(now.getFullYear(), now.getMonth(), 1)));
   const [to, setTo] = useState(ymd(now));
@@ -79,12 +82,13 @@ export default function UnitProfitLoss() {
     setLoading(true);
     try {
       const s = `${from}T00:00:00+07:00`, e = `${to}T23:59:59+07:00`;
-      const [pos, rtx, opex, ropex, prods] = await Promise.all([
-        fetchAll((a, b) => db.from("pos_transactions").select("id, branch_id, total, status, payment_method_1, amount_1, payment_method_2, amount_2, change_amount").eq("status", "paid").gte("created_at", s).lte("created_at", e).range(a, b)),
+      const [pos, rtx, opex, ropex, prods, journals] = await Promise.all([
+        fetchAll((a, b) => db.from("pos_transactions").select("id, branch_id, total, status, payment_method_1, amount_1, payment_method_2, amount_2, change_amount").eq("status", "paid").is("void_at", null).gte("created_at", s).lte("created_at", e).range(a, b)),
         fetchAll((a, b) => db.from("transactions").select("id, rider_id, branch_id, final_amount, payment_method").eq("status", "completed").eq("is_voided", false).gte("transaction_date", s).lte("transaction_date", e).range(a, b)),
         fetchAll((a, b) => db.from("operational_expenses").select("amount, expense_category, branch_id, created_by").gte("expense_date", from).lte("expense_date", to).range(a, b)),
         fetchAll((a, b) => db.from("daily_operational_expenses").select("amount, expense_type, rider_id").gte("expense_date", from).lte("expense_date", to).range(a, b)),
         fetchAll((a, b) => db.from("products").select("id, cost_price").range(a, b)),
+        fetchJournalExpenses(from, to, journalReportBranch(userProfile)),
       ]);
       const cost = new Map<string, number>(prods.map((p: any) => [p.id, Number(p.cost_price || 0)]));
       const [posItems, rItems] = await Promise.all([
@@ -118,12 +122,13 @@ export default function UnitProfitLoss() {
         addExp(get(k), x.expense_category, Number(x.amount || 0));
       });
       ropex.forEach((x: any) => addExp(get(x.rider_id ? `r:${x.rider_id}` : null), x.expense_type, Number(x.amount || 0)));
+      addJournalExpenses(journals, get, mapExpenseToCategory);
       setPerUnit(map); setUnassigned(none);
     } catch (err: any) {
       toast.error("Gagal memuat laba rugi: " + (err?.message || err));
     } finally { setLoading(false); }
   };
-  useEffect(() => { if (units.length) load(); }, [from, to, units]);
+  useEffect(() => { if (units.length && userProfile) load(); }, [from, to, units, userProfile]);
 
   const allSelected = selected.length === 0;
   const total = useMemo(() => {

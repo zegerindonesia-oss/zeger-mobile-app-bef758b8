@@ -30,15 +30,20 @@ export default function POSProfitLoss() {
   const [from, setFrom] = useState(monthStart());
   const [to, setTo] = useState(today());
   const [d, setD] = useState<any>(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!branchId) return;
+    let cancelled = false;
+    setD(null);
+    setError(null);
     (async () => {
+      try {
       const db = supabase as any;
       const a = `${from}T00:00:00+07:00`, b = `${to}T23:59:59+07:00`;
       const [txs, cash] = await Promise.all([
         pageAll((x, y) => db.from("pos_transactions").select("id,status,void_at,subtotal,discount_item,discount_bill,service_charge,tax,total").eq("branch_id", branchId).gte("created_at", a).lte("created_at", b).range(x, y)),
-        db.rpc("pos_profit_loss_expenses", { _branch_id: branchId, _from: a, _to: b }).then((r: any) => r.data || []),
+        db.rpc("pos_profit_loss_expenses", { _branch_id: branchId, _from: a, _to: b }).then((r: any) => { if (r.error) throw r.error; return r.data || []; }),
       ]);
       const app = await fetchPaidAppSales(from, to, branchId);
       const paid = [...txs.filter((t: any) => t.status === "paid" && !t.void_at), ...app];
@@ -53,18 +58,23 @@ export default function POSProfitLoss() {
       const cost = new Map((prods || []).map((p: any) => [p.id, Number(p.cost_price || 0)]));
       const sum = (k: string) => paid.reduce((s: number, t: any) => s + Number(t[k] || 0), 0);
       const expMap = new Map<string, number>();
-      const label: Record<string, string> = { kasir: "Kasir", finance: "Finance", pembelian: "Back Office" };
+      const label: Record<string, string> = { kasir: "Kasir", finance: "Finance", pembelian: "Back Office", jurnal: "Akuntansi" };
       cash.filter((c: any) => c.movement_type === "out").forEach((c: any) => {
         const k = `[${label[c.source] || c.source}] ${c.category}`; expMap.set(k, (expMap.get(k) || 0) + Number(c.amount || 0));
       });
       const otherIncome = cash.filter((c: any) => c.movement_type === "in").reduce((s: number, c: any) => s + Number(c.amount || 0), 0);
+      if (cancelled) return;
       setD({
         bills: paid.length, gross: sum("subtotal"), discount: sum("discount_item") + sum("discount_bill"),
         service: sum("service_charge"), tax: sum("tax"),
         hpp: items.reduce((s, i) => s + Number(i.qty || 0) * (Number(cost.get(i.product_id)) || 0), 0),
         expenses: [...expMap.entries()].sort((x, y) => y[1] - x[1]), otherIncome,
       });
+      } catch (err: any) {
+        if (!cancelled) setError(err.message || "Gagal memuat laporan laba rugi");
+      }
     })();
+    return () => { cancelled = true; };
   }, [branchId, from, to]);
 
   const calc = useMemo(() => {
@@ -89,7 +99,7 @@ export default function POSProfitLoss() {
         <div><Label>Dari</Label><Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></div>
         <div><Label>Sampai</Label><Input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></div>
       </div>
-      {!d || !calc ? <p className="text-sm text-muted-foreground">Memuat...</p> : (
+      {error ? <p role="alert" className="text-sm text-destructive">Gagal memuat laporan: {error}</p> : !d || !calc ? <p className="text-sm text-muted-foreground">Memuat...</p> : (
         <>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             {[["Penjualan Bersih", calc.net], ["Laba Kotor", calc.gp], ["Biaya Operasional", calc.opex], ["Laba Bersih", calc.profit]].map(([l, v]) => (
@@ -105,8 +115,8 @@ export default function POSProfitLoss() {
               <Row l="Penjualan Bersih" v={calc.net} bold />
               <Row l="HPP (modal produk)" v={d.hpp} neg />
               <Row l="Laba Kotor" v={calc.gp} bold />
-              <p className="pt-3 text-xs font-semibold uppercase text-muted-foreground">Biaya Operasional (Kas Keluar)</p>
-              {d.expenses.length === 0 && <p className="text-sm text-muted-foreground py-1">Tidak ada kas keluar</p>}
+              <p className="pt-3 text-xs font-semibold uppercase text-muted-foreground">Beban Operasional</p>
+              {d.expenses.length === 0 && <p className="text-sm text-muted-foreground py-1">Tidak ada beban operasional</p>}
               {d.expenses.map(([k, v]: any) => <Row key={k} l={k} v={v} neg />)}
               <Row l="Total Biaya Operasional" v={calc.opex} bold />
               <Row l="LABA BERSIH" v={calc.profit} bold />

@@ -14,6 +14,8 @@ import { useAuth } from "@/hooks/useAuth";
 import { useRiderFilter } from "@/hooks/useRiderFilter";
 import { calculateSalesData, calculateRawMaterialCost, calculateOperationalExpenses, calculateRevenue, calculateNetProfit, calculateRiderSalary, type RevenueBreakdown, type ExpenseBreakdown } from "@/lib/financial-utils";
 import { getTodayJakarta } from "@/lib/date";
+import { fetchJournalExpenses, journalReportBranch } from "@/lib/journal-expenses";
+import { formatDate, mapExpenseToCategory } from "@/lib/financial-utils";
 
 const currency = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 });
 
@@ -85,7 +87,7 @@ export default function ProfitLoss() {
       console.log("📊 Date range:", { startDate, endDate, selectedRider });
 
       // Use centralized financial calculation functions for consistency
-      const [revenueData, expensesData, rawMaterial, riderSalary] = await Promise.all([
+      const [revenueData, expensesData, rawMaterial, riderSalary, journals] = await Promise.all([
         calculateRevenue(
           startDate,
           endDate,
@@ -105,7 +107,8 @@ export default function ProfitLoss() {
           startDate,
           endDate,
           selectedRider === "all" ? undefined : selectedRider
-        )
+        ),
+        selectedRider !== "all" ? Promise.resolve([]) : fetchJournalExpenses(formatDate(startDate), formatDate(endDate), journalReportBranch(userProfile))
       ]);
 
       console.log("✅ Centralized calculations completed:", {
@@ -115,8 +118,8 @@ export default function ProfitLoss() {
       });
 
       setRevenue(revenueData);
-      // Override salary with rider income calculation for consistency
-      setExpenses({ ...expensesData, salary: riderSalary });
+      journals.forEach(row => { expensesData[mapExpenseToCategory(row.category)] += row.amount; });
+      setExpenses({ ...expensesData, salary: expensesData.salary + riderSalary });
       setRawMaterialCost(rawMaterial);
 
     } catch (error) {
@@ -140,8 +143,8 @@ export default function ProfitLoss() {
   }, [shouldAutoFilter, assignedRiderId, selectedRider]);
 
   useEffect(() => {
-    loadData();
-  }, [selectedRider, startDate, endDate]);
+    if (userProfile) loadData();
+  }, [selectedRider, startDate, endDate, userProfile]);
 
   const totalRevenue = revenue.cash + revenue.qris + revenue.transfer;
   const totalExpenses = rawMaterialCost + Object.values(expenses).reduce((sum, val) => sum + val, 0);
