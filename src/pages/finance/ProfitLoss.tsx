@@ -16,6 +16,7 @@ import { calculateSalesData, calculateRawMaterialCost, calculateOperationalExpen
 import { getTodayJakarta } from "@/lib/date";
 import { fetchJournalExpenses, journalReportBranch } from "@/lib/journal-expenses";
 import { formatDate, mapExpenseToCategory } from "@/lib/financial-utils";
+import { CASHIER_EXPENSE_POST, fetchCashierExpenses } from "@/lib/expense-posts";
 
 const currency = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 });
 
@@ -87,7 +88,7 @@ export default function ProfitLoss() {
       console.log("📊 Date range:", { startDate, endDate, selectedRider });
 
       // Use centralized financial calculation functions for consistency
-      const [revenueData, expensesData, rawMaterial, riderSalary, journals] = await Promise.all([
+      const [revenueData, expensesData, rawMaterial, riderSalary, journals, cashier] = await Promise.all([
         calculateRevenue(
           startDate,
           endDate,
@@ -108,7 +109,8 @@ export default function ProfitLoss() {
           endDate,
           selectedRider === "all" ? undefined : selectedRider
         ),
-        selectedRider !== "all" ? Promise.resolve([]) : fetchJournalExpenses(formatDate(startDate), formatDate(endDate), journalReportBranch(userProfile))
+        selectedRider !== "all" ? Promise.resolve([]) : fetchJournalExpenses(formatDate(startDate), formatDate(endDate), journalReportBranch(userProfile)),
+        selectedRider !== "all" ? Promise.resolve([]) : fetchCashierExpenses(formatDate(startDate), formatDate(endDate), journalReportBranch(userProfile))
       ]);
 
       console.log("✅ Centralized calculations completed:", {
@@ -119,6 +121,7 @@ export default function ProfitLoss() {
 
       setRevenue(revenueData);
       journals.forEach(row => { expensesData[mapExpenseToCategory(row.category)] += row.amount; });
+      cashier.forEach(row => { expensesData[CASHIER_EXPENSE_POST] += row.amount; });
       setExpenses({ ...expensesData, salary: expensesData.salary + riderSalary });
       setRawMaterialCost(rawMaterial);
 
@@ -373,15 +376,15 @@ export default function ProfitLoss() {
                      <span className="font-medium">({currency.format(expenses.salary)})</span>
                    </div>
                    <div className="flex justify-between">
-                     <span>Beban Sewa</span>
+                     <span>Beban Sewa Tempat</span>
                      <span className="font-medium">({currency.format(expenses.rent)})</span>
                    </div>
                    <div className="flex justify-between">
-                     <span>Beban Rumah Tangga</span>
+                     <span>Beban Listrik, Air & Internet</span>
                      <span className="font-medium">({currency.format(expenses.household)})</span>
                    </div>
                    <div className="flex justify-between">
-                     <span>Beban Lingkungan</span>
+                     <span>Beban Kebersihan & Lingkungan</span>
                      <span className="font-medium">({currency.format(expenses.environment)})</span>
                    </div>
                    <div className="flex justify-between">

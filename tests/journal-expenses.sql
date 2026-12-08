@@ -19,3 +19,11 @@ BEGIN
   SELECT count(*) INTO n FROM public.report_journal_expenses('2026-12-01','2026-12-06','0ae48c18-8f2a-4efb-827f-828cdb3d4107');
   IF n <> 0 THEN RAISE EXCEPTION 'November costs leaked into December'; END IF;
 END $$;
+-- Cashier cash-out feeds the daily operational post.
+DO $$
+DECLARE total numeric;
+BEGIN
+  PERFORM set_config('request.jwt.claim.sub','55942566-3662-482f-b714-2b185f8d0c57',true);
+  SELECT sum(amount) INTO total FROM public.report_cashier_expenses('2026-11-01','2026-11-30','0ae48c18-8f2a-4efb-827f-828cdb3d4107');
+  IF total IS DISTINCT FROM 206900::numeric THEN RAISE EXCEPTION 'Bluru cashier expenses expected 206900, got %',total; END IF;
+END $$;

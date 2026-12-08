@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchPaidAppSales } from '@/lib/paid-app-sales';
+import { groupOutletExpenses } from '@/lib/expense-posts';
 import { useAuth } from "@/hooks/useAuth";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -57,18 +58,13 @@ export default function POSProfitLoss() {
       const { data: prods } = pids.length ? await db.from("products").select("id,cost_price").in("id", pids) : { data: [] };
       const cost = new Map((prods || []).map((p: any) => [p.id, Number(p.cost_price || 0)]));
       const sum = (k: string) => paid.reduce((s: number, t: any) => s + Number(t[k] || 0), 0);
-      const expMap = new Map<string, number>();
-      const label: Record<string, string> = { kasir: "Kasir", finance: "Finance", pembelian: "Back Office", jurnal: "Akuntansi" };
-      cash.filter((c: any) => c.movement_type === "out").forEach((c: any) => {
-        const k = `[${label[c.source] || c.source}] ${c.category}`; expMap.set(k, (expMap.get(k) || 0) + Number(c.amount || 0));
-      });
       const otherIncome = cash.filter((c: any) => c.movement_type === "in").reduce((s: number, c: any) => s + Number(c.amount || 0), 0);
       if (cancelled) return;
       setD({
         bills: paid.length, gross: sum("subtotal"), discount: sum("discount_item") + sum("discount_bill"),
         service: sum("service_charge"), tax: sum("tax"),
         hpp: items.reduce((s, i) => s + Number(i.qty || 0) * (Number(cost.get(i.product_id)) || 0), 0),
-        expenses: [...expMap.entries()].sort((x, y) => y[1] - x[1]), otherIncome,
+        expenses: groupOutletExpenses(cash), otherIncome,
       });
       } catch (err: any) {
         if (!cancelled) setError(err.message || "Gagal memuat laporan laba rugi");
@@ -81,7 +77,7 @@ export default function POSProfitLoss() {
     if (!d) return null;
     const net = d.gross - d.discount + d.service;
     const gp = net - d.hpp;
-    const opex = d.expenses.reduce((s: number, e: any) => s + e[1], 0);
+    const opex = d.expenses.reduce((s: number, e: any) => s + e.amount, 0);
     return { net, gp, opex, profit: gp - opex };
   }, [d]);
 
@@ -102,7 +98,7 @@ export default function POSProfitLoss() {
       {error ? <p role="alert" className="text-sm text-destructive">Gagal memuat laporan: {error}</p> : !d || !calc ? <p className="text-sm text-muted-foreground">Memuat...</p> : (
         <>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            {[["Penjualan Bersih", calc.net], ["Laba Kotor", calc.gp], ["Biaya Operasional", calc.opex], ["Laba Bersih", calc.profit]].map(([l, v]) => (
+            {[["Penjualan Bersih", calc.net], ["Laba Kotor", calc.gp], ["Beban Operasional", calc.opex], ["Laba Bersih", calc.profit]].map(([l, v]) => (
               <Card key={l as string}><CardContent className="p-4"><p className="text-xs text-muted-foreground">{l}</p><p className={`text-lg font-bold ${(v as number) < 0 ? "text-destructive" : ""}`}>{rp(v as number)}</p></CardContent></Card>
             ))}
           </div>
@@ -116,9 +112,15 @@ export default function POSProfitLoss() {
               <Row l="HPP (modal produk)" v={d.hpp} neg />
               <Row l="Laba Kotor" v={calc.gp} bold />
               <p className="pt-3 text-xs font-semibold uppercase text-muted-foreground">Beban Operasional</p>
-              {d.expenses.length === 0 && <p className="text-sm text-muted-foreground py-1">Tidak ada beban operasional</p>}
-              {d.expenses.map(([k, v]: any) => <Row key={k} l={k} v={v} neg />)}
-              <Row l="Total Biaya Operasional" v={calc.opex} bold />
+              {d.expenses.map((e: any) => (
+                <div key={e.key}>
+                  <Row l={e.label} v={e.amount} neg />
+                  {e.details.map((x: any) => (
+                    <div key={x.label} className="flex justify-between pl-4 pb-1 text-xs text-muted-foreground"><span>{x.label}</span><span>{rp(x.amount)}</span></div>
+                  ))}
+                </div>
+              ))}
+              <Row l="Total Beban Operasional" v={calc.opex} bold />
               <Row l="LABA BERSIH" v={calc.profit} bold />
               <p className="pt-3 text-xs text-muted-foreground">Pajak {rp(d.tax)} dicatat terpisah (titipan). Kas masuk lain {rp(d.otherIncome)} bukan pendapatan penjualan. HPP memakai HPP platform (bukan HPP CK).</p>
             </CardContent>

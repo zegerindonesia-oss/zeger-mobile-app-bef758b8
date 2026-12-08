@@ -16,6 +16,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { BackOfficeOverview } from "./BackOfficeOverview";
 import { MultiSelectFilter } from "./MultiSelectFilter";
 import { fetchJournalExpenses, journalReportBranch } from "@/lib/journal-expenses";
+import { fetchCashierExpenses } from "@/lib/expense-posts";
 interface DashboardStats {
   totalSales: number;
   totalTransactions: number;
@@ -531,7 +532,7 @@ export const ModernBranchDashboard = () => {
       }
       const today = formatYMD(getJakartaNow());
       // Run all independent queries at the same time instead of one after another.
-      const [salesData, customersRes, expensesRes, shiftsRes, rawMaterialCost, productionRes, journals] = await Promise.all([
+      const [salesData, customersRes, expensesRes, shiftsRes, rawMaterialCost, productionRes, journals, cashierOut] = await Promise.all([
         calculateSalesData(startD, endD, riderArg, branchIdFilter),
         supabase.from('customers').select('id', { count: 'exact', head: true }).eq('is_active', true),
         expenseQuery,
@@ -541,6 +542,9 @@ export const ModernBranchDashboard = () => {
         selectedUser !== 'all' ? Promise.resolve([]) : Array.isArray(branchIdFilter)
           ? Promise.all(branchIdFilter.map(id => fetchJournalExpenses(startDate, endDate, id))).then(rows => rows.flat())
           : fetchJournalExpenses(startDate, endDate, branchIdFilter || journalReportBranch(userProfile)),
+        selectedUser !== 'all' ? Promise.resolve([]) : Array.isArray(branchIdFilter)
+          ? Promise.all(branchIdFilter.map(id => fetchCashierExpenses(startDate, endDate, id))).then(rows => rows.flat())
+          : fetchCashierExpenses(startDate, endDate, branchIdFilter || journalReportBranch(userProfile)),
       ]);
       const customers = { length: customersRes.count || 0 };
       const expenses = expensesRes.data;
@@ -555,7 +559,7 @@ export const ModernBranchDashboard = () => {
       const totalProduction = (productionItems || []).reduce((sum: number, item: any) => sum + item.quantity, 0);
 
       // Calculate profit
-      const journalTotal = journals.reduce((sum, row) => sum + row.amount, 0);
+      const journalTotal = journals.reduce((sum, row) => sum + row.amount, 0) + cashierOut.reduce((sum, row) => sum + row.amount, 0);
       const totalProfit = salesData.netSales - rawMaterialCost - operationalExpenses - journalTotal;
 
       setStats({
