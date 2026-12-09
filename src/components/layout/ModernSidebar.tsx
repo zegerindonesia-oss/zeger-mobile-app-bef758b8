@@ -177,8 +177,7 @@ const getMenuItems = (userRole: string): MenuItem[] => [
       { id: "pos-report", label: "Laporan POS", icon: FileText, path: "/reports/pos" },
       { id: "pos-profit-loss", label: "Laba Rugi Outlet", icon: BarChart3, path: "/reports/pos-profit-loss" },
       { id: "sales-report", label: "Sales Report", icon: FileText, path: "/reports/sales" },
-      { id: "inventory-report", label: "Inventory Report", icon: FileText, path: "/reports/inventory" },
-      { id: "financial-report", label: "Financial Report", icon: FileText, path: "/reports/financial" }
+      { id: "inventory-report", label: "Inventory Report", icon: FileText, path: "/reports/inventory" }
     ]
   },
   { 

@@ -137,7 +137,6 @@ export const Sidebar = ({ userRole = "customer", isOpen, onToggle }: SidebarProp
       children: [
         { id: "sales-report", label: "Sales Report", icon: FileText, path: "/reports/sales" },
         { id: "inventory-report", label: "Inventory Report", icon: FileText, path: "/reports/inventory" },
-        { id: "financial-report", label: "Financial Report", icon: FileText, path: "/reports/financial" },
       ]
     },
     {

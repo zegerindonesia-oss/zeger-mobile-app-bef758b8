@@ -2,6 +2,10 @@ import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchPaidAppSales } from '@/lib/paid-app-sales';
 import { groupOutletExpenses } from '@/lib/expense-posts';
+import { outletStatementLines, outletTotals } from '@/lib/outlet-profit-loss-pdf';
+import jsPDF from "jspdf";
+import { FileDown } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -28,6 +32,9 @@ export default function POSProfitLoss() {
   const [pick, setPick] = useState<string>("");
   useEffect(() => { if (wide) supabase.from("branches").select("id,name").order("name").then(({ data }) => { setBranches(data || []); setPick((p) => p || userProfile?.branch_id || data?.[0]?.id || ""); }); }, [wide]);
   const branchId = wide ? pick : userProfile?.branch_id;
+  const [ownName, setOwnName] = useState("");
+  useEffect(() => { if (!wide && branchId) supabase.from("branches").select("name").eq("id", branchId).maybeSingle().then(({ data }) => setOwnName(data?.name || "")); }, [wide, branchId]);
+  const branchName = wide ? branches.find((b) => b.id === branchId)?.name || "" : ownName;
   const [from, setFrom] = useState(monthStart());
   const [to, setTo] = useState(today());
   const [d, setD] = useState<any>(null);
@@ -75,11 +82,28 @@ export default function POSProfitLoss() {
 
   const calc = useMemo(() => {
     if (!d) return null;
-    const net = d.gross - d.discount + d.service;
-    const gp = net - d.hpp;
-    const opex = d.expenses.reduce((s: number, e: any) => s + e.amount, 0);
-    return { net, gp, opex, profit: gp - opex };
+    return outletTotals(d);
   }, [d]);
+
+  const exportPdf = () => {
+    if (!d) return;
+    const doc = new jsPDF();
+    let y = 16;
+    const line = (l: string, r = "", bold = false, indent = 0, size = 10) => {
+      if (y > 280) { doc.addPage(); y = 16; }
+      doc.setFontSize(size); doc.setFont("helvetica", bold ? "bold" : "normal");
+      doc.text(l, 14 + indent, y); if (r) doc.text(r, 196, y, { align: "right" }); y += size > 10 ? 8 : size < 10 ? 5 : 6;
+    };
+    const money = (v: number) => (v < 0 ? `(${rp(-v)})` : rp(v));
+    line("LAPORAN LABA RUGI OUTLET", "", true, 0, 15);
+    line(branchName || "Outlet", "", true);
+    line(`Periode: ${from} s/d ${to}  |  ${d.bills} transaksi`, "", false, 0, 9);
+    y += 3;
+    outletStatementLines({ ...d, branch: branchName, from, to }).forEach((x) => line(x.label, x.value === undefined ? "" : money(x.value), !!x.bold, x.indent || 0, x.small ? 8 : 10));
+    y += 3;
+    doc.splitTextToSize(`Pajak ${rp(d.tax)} dicatat terpisah (titipan). Kas masuk lain ${rp(d.otherIncome)} bukan pendapatan penjualan.`, 180).forEach((t: string) => line(t, "", false, 0, 8));
+    doc.save(`laba-rugi-${(branchName || "outlet").replace(/[^a-zA-Z0-9]+/g, "-").toLowerCase()}-${from}-${to}.pdf`);
+  };
 
   const Row = ({ l, v, bold, neg }: { l: string; v: number; bold?: boolean; neg?: boolean }) => (
     <div className={`flex justify-between py-1.5 text-sm ${bold ? "font-bold border-t mt-1 pt-2" : ""}`}>
@@ -94,6 +118,7 @@ export default function POSProfitLoss() {
         {wide && <div><Label>Cabang</Label><Select value={pick} onValueChange={setPick}><SelectTrigger className="w-64"><SelectValue placeholder="Pilih cabang" /></SelectTrigger><SelectContent>{branches.map((b) => <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>)}</SelectContent></Select></div>}
         <div><Label>Dari</Label><Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></div>
         <div><Label>Sampai</Label><Input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></div>
+        <Button variant="outline" onClick={exportPdf} disabled={!d || !!error}><FileDown className="mr-2 h-4 w-4" />Ekspor PDF</Button>
       </div>
       {error ? <p role="alert" className="text-sm text-destructive">Gagal memuat laporan: {error}</p> : !d || !calc ? <p className="text-sm text-muted-foreground">Memuat...</p> : (
         <>

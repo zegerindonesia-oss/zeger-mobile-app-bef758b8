@@ -6761,6 +6761,7 @@ export type Database = {
         Args: { new_status?: string; reservation_uuid: string }
         Returns: boolean
       }
+      report_can_view_branch: { Args: { _branch: string }; Returns: boolean }
       report_cashier_expenses: {
         Args: { _branch_id?: string; _from: string; _to: string }
         Returns: {
