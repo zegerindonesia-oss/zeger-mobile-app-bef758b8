@@ -1,4 +1,5 @@
 # Roadmap
+- [x] Tambahkan Ekspor PDF pada Laba Rugi Mitra Hub/Rider; isi mengikuti angka laporan yang sudah dimuat, tanpa mengubah perhitungan.
 - [x] Laba rugi Mitra (sb_report) bisa dibuka: penjualan app outlet sendiri terbaca tanpa hak kasir/nomor HP; tombol Ekspor PDF di Laba Rugi Outlet; menu Financial Report dobel dihapus. Uji izin dengan identitas Bu Reni di database lulus; layar belum diuji lewat login Mitra asli.
 - [ ] Samakan dasar hitung Laba Rugi Accounting (per unit, omzet per cara bayar + MDR QRIS) dengan Laba Rugi Outlet — menunggu keputusan owner.
 - [x] Laba rugi: pos beban standar selalu tampil (Rp 0 bila kosong) di laporan outlet, per unit/PDF dan finance; kas keluar kasir masuk Beban Operasional Harian termasuk KPI dashboard. Bluru November kas keluar Rp206.900 lulus uji data riil; 4 tes baru lulus, tampilan desktop/HP diuji dengan simulasi. Akses tanpa login ditolak.
