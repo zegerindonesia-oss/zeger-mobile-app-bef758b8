@@ -21,11 +21,11 @@ const POSCashierPage = () => {
     <POSPageShell title="Pengaturan Kasir">
       {({ branchId, branchName }) => (
         <div className="space-y-4">
-          <div className="flex gap-2 overflow-x-auto">
+          <div className="grid grid-cols-2 sm:flex gap-2">
             {tabs.map((t) => (
               <button key={t.id} onClick={() => setTab(t.id)}
-                className={cn('shrink-0 flex items-center gap-2 rounded-xl px-4 h-11 text-sm font-semibold transition', tab === t.id ? 'bg-primary text-primary-foreground shadow' : 'pos-raised-control')}>
-                <t.icon className="h-4 w-4" /> {t.label}
+                className={cn('min-w-0 flex items-center justify-center gap-2 rounded-xl px-2 sm:px-4 h-12 sm:h-11 text-[13px] sm:text-sm font-semibold leading-tight transition', tab === t.id ? 'bg-primary text-primary-foreground shadow' : 'pos-raised-control')}>
+                <t.icon className="h-4 w-4 shrink-0" /> <span className="min-w-0">{t.label}</span>
               </button>
             ))}
           </div>
