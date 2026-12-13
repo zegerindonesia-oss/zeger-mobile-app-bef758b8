@@ -137,13 +137,13 @@ export const POSShiftPage = ({ branchId, branchName, kasirName }: { branchId: st
           </div>}
           <nav className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-1 gap-2">
             {TABS.map((t) => (
-              <button key={t.id} onClick={() => setTab(t.id)} aria-pressed={tab === t.id}
-                className={cn('min-w-0 w-full flex items-center gap-2 lg:gap-3 rounded-xl px-3 lg:px-4 h-12 text-[13px] lg:text-sm font-semibold text-left leading-tight transition border',
+              <Button variant="outline" key={t.id} onClick={() => setTab(t.id)} aria-pressed={tab === t.id}
+                className={cn('min-w-0 w-full flex items-center gap-2 lg:gap-3 rounded-xl px-3 lg:px-4 h-12 text-[13px] lg:text-sm font-semibold justify-start text-left leading-tight transition border',
                   t.id === 'history' && 'col-span-2 sm:col-span-1 justify-center sm:justify-start',
                   tab === t.id ? 'bg-primary text-primary-foreground border-primary shadow' : 'bg-card hover:border-primary/40')}>
                 <t.icon className="h-4 w-4 shrink-0" />
                 <span className="truncate lg:hidden">{t.short}</span><span className="truncate hidden lg:inline">{t.label}</span>
-              </button>
+              </Button>
             ))}
           </nav>
         </div>
@@ -218,7 +218,7 @@ export const POSShiftPage = ({ branchId, branchName, kasirName }: { branchId: st
               {tab === 'type' && <div>
                 <h2 className="text-lg font-bold mb-3">Penjualan Berdasarkan Tipe Pesanan</h2>
                 <Panel>
-                  {(r.order_types || []).length ? r.order_types!.map((t) => <Line key={t.type} l={`${lbl(t.type, TYPE)} (${t.count})`} v={rp(t.amount)} />) : <div className="p-5 text-muted-foreground">Belum ada penjualan</div>}
+                  {(r.order_types || []).length ? (r.order_types || []).map((t) => <Line key={t.type} l={`${lbl(t.type, TYPE)} (${t.count})`} v={rp(t.amount)} />) : <div className="p-5 text-muted-foreground">Belum ada penjualan</div>}
                 </Panel>
                 <TotalBar cells={['TOTAL', rp((r.order_types || []).reduce((s, t) => s + t.amount, 0))]} />
               </div>}
@@ -329,7 +329,7 @@ const ShiftHistory = ({ branchId, onOpen }: { branchId: string | null; onOpen: (
             ? [['Kas Awal', rp(s.opening_cash)]]
             : [['Kas Awal', rp(s.opening_cash)], ['Penjualan', rp(s.total_sales)], ['Kas Seharusnya', rp(s.expected_cash || 0)], ['Kas Akhir', rp(s.closing_cash || 0)]];
           return (
-            <button key={s.id} type="button" onClick={() => onOpen(s)} className="w-full min-w-0 text-left rounded-2xl border bg-card p-3 transition active:bg-primary/5 hover:border-primary/40">
+            <Button variant="outline" key={s.id} type="button" onClick={() => onOpen(s)} className="block h-auto w-full min-w-0 whitespace-normal text-left text-base font-normal rounded-2xl border bg-card p-3 transition active:bg-primary/5 hover:border-primary/40">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <div className="font-bold text-primary">{dt(s.opened_at)}</div>
@@ -343,7 +343,7 @@ const ShiftHistory = ({ branchId, onOpen }: { branchId: string | null; onOpen: (
               </div>
               {!open && <div className={cn('mt-2 flex justify-between gap-3 rounded-xl px-3 py-2 text-sm font-bold tabular-nums', d < 0 ? 'bg-destructive/10 text-destructive' : d > 0 ? 'bg-success/10 text-success' : 'bg-muted')}><span>Selisih</span><span>{d > 0 ? '+' : ''}{rp(d)}</span></div>}
               {s.notes && <div className="mt-2 text-xs text-muted-foreground break-words">Catatan: {s.notes}</div>}
-            </button>
+            </Button>
           );
         })}
       </div>
