@@ -12,6 +12,8 @@ import { toast } from 'sonner';
 import { Plus, Trash2, Save, AlertTriangle, PackagePlus, ClipboardCheck, ChefHat, Wheat, History, FlaskConical, FileSpreadsheet } from 'lucide-react';
 import { WipTab } from '@/components/master/WipTab';
 import { MasterExcelTab } from '@/components/master/MasterExcelTab';
+import { ExcelBulkButtons } from '@/components/master/ExcelBulkButtons';
+import { recipeExcel } from '@/components/master/master-excel-io';
 
 const db = supabase as any;
 const HO = ['ho_admin', 'ho_owner', 'ho_staff', '1_HO_Admin', '1_HO_Owner', '1_HO_Staff'];
@@ -201,6 +203,8 @@ const RecipesTab = ({ materials }: { materials: Material[] }) => {
   };
 
   return (
+    <div className="space-y-3">
+    <ExcelBulkButtons kind={recipeExcel} title="Resep Menu" onDone={load} />
     <div className="grid lg:grid-cols-2 gap-4">
       <Card>
         <CardHeader><CardTitle className="text-base">Atur Resep per Porsi</CardTitle></CardHeader>
