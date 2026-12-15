@@ -30,7 +30,7 @@ const fetchAll = async (table: string, select: string, filter?: (q: any) => any)
 
 const loadProducts = (): Promise<ProductRef[]> => fetchAll('products', 'id,code,name,brand,category,sub_category,is_active');
 const loadMaterials = (): Promise<(MaterialRef & { cost_per_unit: number })[]> => fetchAll('raw_materials', 'id,code,name,unit,material_type,yield_quantity,cost_per_unit', (q) => q.eq('is_active', true));
-const byText = (a: string, b: string) => String(a || '').localeCompare(String(b || ''));
+const byText = (a: unknown, b: unknown) => String(a || '').localeCompare(String(b || ''));
 
 const addSheet = (wb: XLSX.WorkBook, name: string, rows: any[][], width = 24) => {
   const ws = XLSX.utils.aoa_to_sheet(rows);

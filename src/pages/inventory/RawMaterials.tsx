@@ -274,6 +274,7 @@ const RecipesTab = ({ materials }: { materials: Material[] }) => {
         </CardContent>
       </Card>
     </div>
+    </div>
   );
 };
 

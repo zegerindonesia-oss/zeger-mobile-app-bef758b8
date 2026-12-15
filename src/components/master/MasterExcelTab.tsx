@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
 import { Download, Upload, FileSpreadsheet } from 'lucide-react';
 import { normalizeImageUrl } from '@/lib/image-url';
+import { VARIANT_HEADERS } from '@/lib/master-excel';
+import { VARIANT_SHEET, variantRowsForExport, variantPlanFromRows, masterExcelLoaders } from './master-excel-io';
 
 const db = supabase as any;
 const S = { prod: 'Produk', mat: 'Bahan Baku', wip: 'Komposisi WIP', rec: 'Resep Menu' };
@@ -39,6 +41,7 @@ export const MasterExcelTab = ({ materials, reload }: { materials: any[]; reload
     ]);
     sheet(wb, S.wip, H.wip, [['Espresso Shot', 'Biji Kopi Arabica', 15], ['Espresso Shot', 'Air Mineral', 60]]);
     sheet(wb, S.rec, H.rec, [['KS-001', 'Aren Latte', 'Espresso Shot', 30], ['KS-001', 'Aren Latte', 'Fresh Milk', 150]]);
+    sheet(wb, VARIANT_SHEET, VARIANT_HEADERS, [['Size Cup', 'TRUE', 'FALSE', 'Regular:0; Large:5000', 'Regular', 'Semua Menu', '', 'TRUE']]);
     XLSX.writeFile(wb, 'Template_Master_Menu_BOM.xlsx');
   };
 
@@ -55,6 +58,7 @@ export const MasterExcelTab = ({ materials, reload }: { materials: any[]; reload
     sheet(wb, S.mat, H.mat, materials.map((m) => [m.code || '', m.name, m.material_type === 'wip' ? 'WIP' : 'MENTAH', m.category, m.unit, m.cost_per_unit, m.min_stock, m.material_type === 'wip' ? m.yield_quantity : '']));
     sheet(wb, S.wip, H.wip, (w.data || []).filter((c: any) => mm[c.wip_id] && mm[c.material_id]).map((c: any) => [mm[c.wip_id].name, mm[c.material_id].name, c.quantity]));
     sheet(wb, S.rec, H.rec, (r.data || []).filter((c: any) => pm[c.product_id] && mm[c.material_id]).map((c: any) => [pm[c.product_id].code, pm[c.product_id].name, mm[c.material_id].name, c.quantity]));
+    sheet(wb, VARIANT_SHEET, VARIANT_HEADERS, await variantRowsForExport((p.data || []) as any));
     XLSX.writeFile(wb, 'Export_Master_Menu_BOM.xlsx');
   };
 
@@ -114,7 +118,17 @@ export const MasterExcelTab = ({ materials, reload }: { materials: any[]; reload
         const { error } = await db.from('product_recipes').upsert({ product_id: p.id, material_id: m.id, quantity: Number(r[3]) || 0 }, { onConflict: 'product_id,material_id' });
         if (error) out.push(`Resep ${r[1]}: ${error.message}`); else rOk++;
       }
-      toast.success(`Import selesai: ${pOk} produk, ${mOk} bahan, ${wOk} komposisi WIP, ${rOk} baris resep`);
+      // Varian memakai pembacaan/validasi yang sama dengan halaman Varian Menu.
+      const variantRows = rows(VARIANT_SHEET);
+      let vOk = 0;
+      if (variantRows.length) {
+        const variantPlan = await variantPlanFromRows(variantRows, await masterExcelLoaders.loadProducts());
+        variantPlan.items.filter((it) => it.status === 'error').forEach((it) => out.push(`Varian ${it.label}: ${it.note}`));
+        const errors = await variantPlan.apply();
+        out.push(...errors);
+        vOk = variantPlan.items.filter((it) => it.status !== 'error').length - errors.length;
+      }
+      toast.success(`Import selesai: ${pOk} produk, ${mOk} bahan, ${wOk} komposisi WIP, ${rOk} baris resep, ${vOk} varian`);
       reload();
     } catch (e: any) {
       out.push(e.message || String(e));
@@ -126,9 +140,9 @@ export const MasterExcelTab = ({ materials, reload }: { materials: any[]; reload
 
   return (
     <Card>
-      <CardHeader><CardTitle className="text-base flex items-center gap-2"><FileSpreadsheet className="h-4 w-4" />Import / Export Excel: Produk, Bahan, WIP & Resep</CardTitle></CardHeader>
+      <CardHeader><CardTitle className="text-base flex items-center gap-2"><FileSpreadsheet className="h-4 w-4" />Import / Export Excel: Produk, Varian, Bahan, WIP & Resep</CardTitle></CardHeader>
       <CardContent className="space-y-4">
-        <p className="text-sm text-muted-foreground">Satu file Excel berisi 4 sheet: <b>Produk</b> (Brand → Kategori Besar → Sub Kategori → Menu), <b>Bahan Baku</b> (Mentah / WIP), <b>Komposisi WIP</b>, dan <b>Resep Menu</b>. Kolom Link Foto bisa diisi link Google Drive (file di-share "Siapa saja yang memiliki link") atau link gambar lain. Data yang sudah ada dicocokkan lewat Kode Menu dan Nama Bahan, lalu diperbarui.</p>
+        <p className="text-sm text-muted-foreground">Satu file Excel berisi 5 sheet: <b>Produk</b> (Brand → Kategori Besar → Sub Kategori → Menu), <b>Varian Menu</b> (grup, pilihan & harga), <b>Bahan Baku</b> (Mentah / WIP), <b>Komposisi WIP</b>, dan <b>Resep Menu</b>. Kolom Link Foto bisa diisi link Google Drive (file di-share "Siapa saja yang memiliki link") atau link gambar lain. Data yang sudah ada dicocokkan lewat Kode Menu dan Nama Bahan, lalu diperbarui.</p>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={template}><Download className="h-4 w-4 mr-1" />Download Template</Button>
           <Button variant="outline" onClick={exportAll}><Download className="h-4 w-4 mr-1" />Export Data Saat Ini</Button>

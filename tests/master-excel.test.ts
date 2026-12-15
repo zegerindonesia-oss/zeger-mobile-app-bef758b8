@@ -92,3 +92,10 @@ describe('WIP sheet', () => {
     expect(items.map((i) => i.status)).toEqual(['error', 'error', 'error', 'error']);
   });
 });
+
+ test('invalid quantity never becomes a deletion', () => {
+  for (const q of ['', 'abc', -1]) {
+    expect(planRecipeRows([['KS-001', '', 'Fresh Milk', q]], products, materials, [{product_id:'p1',material_id:'m2'}])[0].status).toBe('error');
+    expect(planWipRows([['', 'Espresso Shot', '', '', 'Fresh Milk', q]], materials, [{wip_id:'w1',material_id:'m2'}]).items[0].status).toBe('error');
+  }
+});

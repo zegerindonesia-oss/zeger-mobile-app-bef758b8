@@ -69,6 +69,8 @@ export const parseOptions = (v: unknown): VariantOption[] => {
   return out;
 };
 
+const validQuantity = (v: unknown) => cell(v) !== '' && Number.isFinite(Number(cell(v).replace(',', '.'))) && toNumber(v) >= 0;
+
 const splitList = (v: unknown) => cell(v).split(/[;\n]/).map((x) => x.trim()).filter(Boolean);
 
 export const VARIANT_HEADERS = ['Nama Grup Varian', 'Wajib Dipilih (TRUE/FALSE)', 'Boleh Pilih Banyak (TRUE/FALSE)', 'Pilihan & Tambahan Harga (Nama:Harga; ...)', 'Pilihan Default', 'Terapkan Ke', 'Target (pisah ;)', 'Aktif (TRUE/FALSE)'];
@@ -145,6 +147,7 @@ export const planRecipeRows = (rows: unknown[][], products: ProductRef[], materi
     const id = `${p.id}|${m.id}`;
     if (seen.has(id)) return fail('Baris dobel di file ini');
     seen.add(id);
+    if (!validQuantity(r[3])) return fail('Takaran wajib angka 0 atau lebih');
     const data = { product_id: p.id, material_id: m.id, quantity: qty };
     const full = `${p.name} ← ${m.name}: ${qty} ${m.unit}`;
     if (!(qty > 0)) return has.has(id) ? { label: `${p.name} ← ${m.name}`, status: 'delete', note: 'Takaran 0: bahan dihapus dari resep', data } : fail('Takaran kosong');
@@ -181,6 +184,7 @@ export const planWipRows = (rows: unknown[][], materials: MaterialRef[], existin
     if (seen.has(id)) return fail('Baris dobel di file ini');
     seen.add(id);
     const exists = !!ex && has.has(`${ex.id}|${m.id}`);
+    if (!validQuantity(r[5])) return fail('Takaran wajib angka 0 atau lebih');
     const data = { wipKey: k, material_id: m.id, quantity: qty };
     if (!(qty > 0)) return exists ? { label: `${wips[k].name} ← ${m.name}`, status: 'delete', note: 'Takaran 0: bahan dihapus dari komposisi', data } : fail('Takaran kosong');
     return { label: `${wips[k].name} ← ${m.name}: ${qty} ${m.unit}`, status: exists ? 'update' : 'new', note: fresh, data };
