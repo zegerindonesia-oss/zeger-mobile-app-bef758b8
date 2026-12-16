@@ -33,8 +33,13 @@ interface CustomerProductDetailProps {
 const isTempGroup = (g: ModifierGroup) => /suhu|temperat|hot|iced?\b/i.test(g.name) && g.options.every((o) => /ice|iced|hot|panas|dingin/i.test(o.name));
 
 /** Taste dots (1–5): manual custom_options.taste wins, else inferred from the menu name. */
-function tasteProfile(product: { name: string }, opts: any): [string, number][] {
+const FOOD_RE = /makan|food|nasi|ayam|mie|snack|pastry|roti|bread|cake|kue|goreng|camilan|dessert|toast|sandwich|burger/i;
+export const isFoodProduct = (p: { name?: string; category?: string | null; sub_category?: string | null }) =>
+  FOOD_RE.test(`${p.category || ''} ${p.sub_category || ''}`) || (!p.category && FOOD_RE.test(p.name || ''));
+
+function tasteProfile(product: { name: string; category?: string | null; sub_category?: string | null }, opts: any): [string, number][] {
   const t = opts?.taste || {};
+  if (isFoodProduct(product) && !opts?.taste) return [];
   const n = product.name.toLowerCase();
   const coffee = /americano|espresso|kopi|latte|mocha|coffee/.test(n);
   const milk = /latte|milk|creamy|susu|chocomalt|matcha|cookies/.test(n);
@@ -62,10 +67,11 @@ export function CustomerProductDetail({ product, onBack, onAddToCart, cartItemCo
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
-  const allGroups = useMemo(() => (ready ? getModifierGroups(product as any) : []), [ready, product]);
+  const isFood = isFoodProduct(product as any);
+  const allGroups = useMemo(() => (ready ? getModifierGroups(product as any) : []).filter((g) => !(isFood && isTempGroup(g))), [ready, product, isFood]);
   const groups = useMemo(() => allGroups.filter((g) => !isTempGroup(g)), [allGroups]);
   const opts = (product.custom_options && typeof product.custom_options === 'object') ? product.custom_options : {};
-  const showTemp = allGroups.some(isTempGroup) || !!opts.image_hot;
+  const showTemp = !isFood && (allGroups.some(isTempGroup) || !!opts.image_hot);
 
   const [picked, setPicked] = useState<Record<string, string[]>>({});
   useEffect(() => {

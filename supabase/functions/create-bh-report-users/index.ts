@@ -31,9 +31,25 @@ serve(async (req) => {
       }
     );
 
-    const { email, password, riderId, fullName }: CreateUserRequest = await req.json();
+    // Only HO admins/owners may create report accounts
+    const token = (req.headers.get('Authorization') ?? '').replace('Bearer ', '');
+    const { data: { user: caller } } = await supabaseAdmin.auth.getUser(token);
+    if (!caller) {
+      return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    }
+    const { data: callerProfile } = await supabaseAdmin.from('profiles').select('role').eq('user_id', caller.id).maybeSingle();
+    if (!callerProfile || !['ho_admin', '1_HO_Admin', '1_HO_Owner', 'ho_owner'].includes(callerProfile.role)) {
+      return new Response(JSON.stringify({ error: 'Forbidden' }), { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    }
 
-    console.log(`Creating BH Report user: ${email} -> ${riderId}`);
+    const { email, password, riderId, fullName }: CreateUserRequest = await req.json();
+    if (typeof email !== 'string' || typeof password !== 'string' || password.length < 8 || typeof riderId !== 'string' || typeof fullName !== 'string') {
+      return new Response(JSON.stringify({ error: 'Invalid input' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    }
+    const { data: rider } = await supabaseAdmin.from('profiles').select('id').eq('id', riderId).maybeSingle();
+    if (!rider) {
+      return new Response(JSON.stringify({ error: 'Rider not found' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    }
 
     // Create auth user
     const { data: authUser, error: authError } = await supabaseAdmin.auth.admin.createUser({
@@ -105,7 +121,7 @@ serve(async (req) => {
       .insert({
         user_id: profile.id,
         rider_id: riderId,
-        created_by: authUser.user!.id
+        created_by: caller.id
       });
 
     if (assignmentError) {
@@ -126,7 +142,7 @@ serve(async (req) => {
         success: true, 
         user_id: authUser.user!.id,
         profile_id: profile.id,
-        message: `BH Report user created successfully for ${email}` 
+        message: 'BH Report user created successfully' 
       }),
       { 
         status: 200, 

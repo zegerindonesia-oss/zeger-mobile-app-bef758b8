@@ -2,6 +2,7 @@ import { ChevronLeft, MessageCircle, HelpCircle, Clock } from 'lucide-react';
 import { useCustomerAppConfig } from '@/hooks/useCustomerAppConfig';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { cxArt } from '@/lib/customer-art';
+import { LegalFooter } from '@/pages/legal/LegalPages';
 
 interface Props { onBack: () => void; }
 
@@ -74,6 +75,7 @@ export function CustomerCare({ onBack }: Props) {
             </Accordion>
           )}
         </div>
+        <LegalFooter />
       </div>
     </div>
   );

@@ -7,6 +7,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
 import { Save, ShieldCheck } from 'lucide-react';
+import { defaultModulesForRole } from '@/lib/role-presets';
 
 const db = supabase as any;
 export const ACCESS_MODULES = [
@@ -17,6 +18,7 @@ export const ACCESS_MODULES = [
   { id: 'finance', label: 'Keuangan & Cash Flow' },
   { id: 'menu', label: 'Manajemen Menu & Harga' },
   { id: 'reports', label: 'Laporan' },
+  { id: 'profit_loss', label: 'Laporan Laba Rugi' },
   { id: 'rider', label: 'Rider & Distribusi' },
 ];
 
@@ -34,7 +36,8 @@ export default function ModuleAccess() {
   const pick = async (u: any) => {
     setSel(u);
     const { data } = await db.from('user_module_permissions').select('module_name').eq('user_id', u.id).eq('is_granted', true);
-    setGranted(new Set((data || []).map((r: any) => r.module_name)));
+    const g = (data || []).map((r: any) => r.module_name);
+    setGranted(new Set(g.length ? g : defaultModulesForRole(u.role)));
   };
 
   const save = async () => {

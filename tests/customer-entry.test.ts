@@ -1,5 +1,20 @@
 import { describe, expect, test } from 'bun:test';
-import { normalizeCustomerPhone, isGuestBrowseView, validGuestIdentity } from '../src/lib/customer-entry';
+import { normalizeCustomerPhone, isGuestBrowseView, validGuestIdentity, isCustomerMemberHost } from '../src/lib/customer-entry';
+import manifest from '../public/manifest.json';
+
+describe('member home-screen launch', () => {
+  test('new home-screen installations open the customer app on the installation origin', () => {
+    expect(manifest.start_url).toBe('/customer-app');
+    expect(new URL(manifest.start_url, 'https://member.zegercoffee.com').href).toBe('https://member.zegercoffee.com/customer-app');
+    expect(new URL(manifest.start_url, 'https://zeger-mobile-app.lovable.app').pathname).toBe('/customer-app');
+  });
+  test('member root redirects to the customer app rather than the staff landing', () => {
+    expect(isCustomerMemberHost('member.zegercoffee.com')).toBe(true);
+    expect(isCustomerMemberHost('MEMBER.ZEGERCOFFEE.COM.')).toBe(true);
+    expect(isCustomerMemberHost('flowfnb.flowsstack.com')).toBe(false);
+    expect(isCustomerMemberHost('zeger-mobile-app.lovable.app')).toBe(false);
+  });
+});
 
 describe('QR guest and phone entry', () => {
   test('QR guests can browse menu and reach checkout without signing in', () => {

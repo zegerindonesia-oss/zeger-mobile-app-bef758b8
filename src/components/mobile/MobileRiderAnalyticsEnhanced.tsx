@@ -1,3 +1,4 @@
+import RiderSalesAnalytics from '@/components/mobile/RiderSalesAnalytics';
 import { useState, useEffect, useRef } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -472,6 +473,8 @@ const MobileRiderAnalyticsEnhanced = () => {
   return (
     <ScrollArea className="h-full">
       <div className="p-4 space-y-6">
+        <RiderSalesAnalytics title="Dashboard Analitik" />
+
         {/* Filter Period Dropdown */}
         <Card>
           <CardContent className="p-4 space-y-4">

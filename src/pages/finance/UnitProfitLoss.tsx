@@ -11,18 +11,15 @@ import jsPDF from "jspdf";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { mapExpenseToCategory } from "@/lib/financial-utils";
+import { addJournalExpenses, fetchJournalExpenses, journalReportBranch } from "@/lib/journal-expenses";
+import { addCashierExpenses, expensePostRows, fetchCashierExpenses } from "@/lib/expense-posts";
+import { useAuth } from "@/hooks/useAuth";
 
 const db = supabase as any;
 const rp = (n: number) => new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(Math.round(n || 0));
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
 type Unit = { key: string; label: string; kind: "branch" | "rider" };
-const EXP_LABEL: Record<string, string> = {
-  operationalDaily: "Beban Operasional Harian", salary: "Beban Gaji Karyawan", rent: "Beban Sewa",
-  household: "Beban Listrik, Air & Rumah Tangga", environment: "Beban Lingkungan / Iuran", marketing: "Beban Marketing",
-  administration: "Beban Administrasi", depreciation: "Beban Penyusutan", interest: "Beban Bunga", tax: "Beban Pajak",
-  other: "Beban Lain-lain", rawMaterial: "Pembelian Bahan Baku",
-};
 type PL = { cash: number; qris: number; transfer: number; other: number; cogs: number; mdr: number; exp: Record<string, number> };
 const emptyPL = (): PL => ({ cash: 0, qris: 0, transfer: 0, other: 0, cogs: 0, mdr: 0, exp: {} });
 const payKey = (m: string) => {
@@ -53,6 +50,7 @@ async function fetchIn(table: string, cols: string, col: string, ids: string[]) 
 }
 
 export default function UnitProfitLoss() {
+  const { userProfile } = useAuth();
   const now = new Date();
   const [from, setFrom] = useState(ymd(new Date(now.getFullYear(), now.getMonth(), 1)));
   const [to, setTo] = useState(ymd(now));
@@ -79,12 +77,14 @@ export default function UnitProfitLoss() {
     setLoading(true);
     try {
       const s = `${from}T00:00:00+07:00`, e = `${to}T23:59:59+07:00`;
-      const [pos, rtx, opex, ropex, prods] = await Promise.all([
-        fetchAll((a, b) => db.from("pos_transactions").select("id, branch_id, total, status, payment_method_1, amount_1, payment_method_2, amount_2, change_amount").eq("status", "paid").gte("created_at", s).lte("created_at", e).range(a, b)),
+      const [pos, rtx, opex, ropex, prods, journals, cashier] = await Promise.all([
+        fetchAll((a, b) => db.from("pos_transactions").select("id, branch_id, total, status, payment_method_1, amount_1, payment_method_2, amount_2, change_amount").eq("status", "paid").is("void_at", null).gte("created_at", s).lte("created_at", e).range(a, b)),
         fetchAll((a, b) => db.from("transactions").select("id, rider_id, branch_id, final_amount, payment_method").eq("status", "completed").eq("is_voided", false).gte("transaction_date", s).lte("transaction_date", e).range(a, b)),
         fetchAll((a, b) => db.from("operational_expenses").select("amount, expense_category, branch_id, created_by").gte("expense_date", from).lte("expense_date", to).range(a, b)),
         fetchAll((a, b) => db.from("daily_operational_expenses").select("amount, expense_type, rider_id").gte("expense_date", from).lte("expense_date", to).range(a, b)),
         fetchAll((a, b) => db.from("products").select("id, cost_price").range(a, b)),
+        fetchJournalExpenses(from, to, journalReportBranch(userProfile)),
+        fetchCashierExpenses(from, to, journalReportBranch(userProfile)),
       ]);
       const cost = new Map<string, number>(prods.map((p: any) => [p.id, Number(p.cost_price || 0)]));
       const [posItems, rItems] = await Promise.all([
@@ -118,12 +118,14 @@ export default function UnitProfitLoss() {
         addExp(get(k), x.expense_category, Number(x.amount || 0));
       });
       ropex.forEach((x: any) => addExp(get(x.rider_id ? `r:${x.rider_id}` : null), x.expense_type, Number(x.amount || 0)));
+      addJournalExpenses(journals, get, mapExpenseToCategory);
+      addCashierExpenses(cashier, get);
       setPerUnit(map); setUnassigned(none);
     } catch (err: any) {
       toast.error("Gagal memuat laba rugi: " + (err?.message || err));
     } finally { setLoading(false); }
   };
-  useEffect(() => { if (units.length) load(); }, [from, to, units]);
+  useEffect(() => { if (units.length && userProfile) load(); }, [from, to, units, userProfile]);
 
   const allSelected = selected.length === 0;
   const total = useMemo(() => {
@@ -142,7 +144,7 @@ export default function UnitProfitLoss() {
     return { rev, hpp, gross: rev - hpp, opx, net: rev - hpp - opx };
   };
   const T = calc(total);
-  const expRows = Object.entries(total.exp).filter(([, v]) => v).sort((a, b) => b[1] - a[1]);
+  const expRows = expensePostRows(total.exp);
   const scopeLabel = allSelected ? "Semua Unit (Konsolidasi)" : units.filter((u) => selected.includes(u.key)).map((u) => u.label).join(", ");
   const compare = units.filter((u) => (allSelected || selected.includes(u.key)) && perUnit[u.key]).map((u) => ({ u, ...calc(perUnit[u.key]) }))
     .sort((a, b) => b.net - a.net);
@@ -167,7 +169,7 @@ export default function UnitProfitLoss() {
     line("HPP Produk Terjual", rp(total.cogs), false, 4); line("Biaya MDR QRIS (0.7%)", rp(total.mdr), false, 4);
     line("Total HPP", rp(T.hpp), true); line("LABA KOTOR", rp(T.gross), true);
     line("BEBAN OPERASIONAL", "", true);
-    expRows.forEach(([k, v]) => line(EXP_LABEL[k] || k, rp(v), false, 4));
+    expRows.forEach((r) => line(r.label, rp(r.amount), false, 4));
     line("Total Beban Operasional", rp(T.opx), true);
     y += 2; line("LABA BERSIH", rp(T.net), true);
     if (compare.length > 1) {
@@ -225,8 +227,7 @@ export default function UnitProfitLoss() {
               <Row l="Total HPP" v={T.hpp} b />
               <Row l="LABA KOTOR" v={T.gross} b />
               <Row l="BEBAN OPERASIONAL" b />
-              {expRows.length === 0 && <Row l="Belum ada pengeluaran pada periode ini" i />}
-              {expRows.map(([k, v]) => <Row key={k} l={EXP_LABEL[k] || k} v={v} i />)}
+              {expRows.map((r) => <Row key={r.key} l={r.label} v={r.amount} i />)}
               <Row l="Total Beban Operasional" v={T.opx} b />
               <TableRow className="font-bold bg-muted/60"><TableCell>LABA BERSIH</TableCell><TableCell className={`text-right ${T.net < 0 ? "text-destructive" : "text-primary"}`}>{rp(T.net)}</TableCell></TableRow>
             </TableBody></Table>

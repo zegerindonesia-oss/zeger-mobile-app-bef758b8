@@ -1,3 +1,4 @@
+import { fetchMemberBenefits } from '@/components/loyalty/MemberBenefits';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
@@ -60,7 +61,7 @@ export function CustomerVouchers({ customerUser }: { customerUser: any }) {
         ? supabase.from('customer_user_vouchers').select('*, voucher:customer_vouchers(*)').eq('user_id', customerUser.id).order('claimed_at', { ascending: false })
         : Promise.resolve({ data: [] as any[] }),
       customerUser?.id
-        ? supabase.from('loyalty_redemptions').select('id, reward_name, code, points_spent, status, expires_at').eq('member_id', customerUser.id).order('created_at', { ascending: false }).limit(20)
+        ? fetchMemberBenefits(customerUser.id).then(data => ({data:data.map(b => ({...b,points_spent:0}))}))
         : Promise.resolve({ data: [] as any[] }),
     ]);
     setAvailable((av as Voucher[]) || []);
@@ -69,7 +70,7 @@ export function CustomerVouchers({ customerUser }: { customerUser: any }) {
     setLoading(false);
   }, [customerUser?.id]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { load(); const timer = setInterval(() => {void load();},15000); const refresh=()=>{void load();}; window.addEventListener('focus',refresh); return () => {clearInterval(timer);window.removeEventListener('focus',refresh);}; }, [load]);
 
   const claimedIds = useMemo(() => new Set(mine.map((m) => m.voucher_id)), [mine]);
   const activeMine = useMemo(() => mine.filter((m) => !m.is_used && m.voucher && daysLeft(m.voucher.valid_until) > 0), [mine]);

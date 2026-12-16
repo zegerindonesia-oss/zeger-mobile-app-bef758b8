@@ -1,4 +1,10 @@
 import { supabase } from "@/integrations/supabase/client";
+import { fetchPaidAppSales } from './paid-app-sales';
+
+/** A single id or a list of ids (multi-select filters). */
+export type IdFilter = string | string[];
+export const toIds = (v: IdFilter): string[] => (Array.isArray(v) ? v : [v]);
+const hasIds = (v?: IdFilter): v is IdFilter => Array.isArray(v) ? v.length > 0 : !!v && v !== 'all';
 
 // Utility functions for consistent financial calculations across all reports
 
@@ -40,8 +46,8 @@ export interface ExpenseBreakdown {
 export const calculateRevenue = async (
   startDate: Date,
   endDate: Date,
-  selectedRider?: string,
-  branchId?: string
+  selectedRider?: IdFilter,
+  branchId?: IdFilter
 ): Promise<RevenueBreakdown> => {
   // Use centralized sales calculation for consistency
   const salesData = await calculateSalesData(startDate, endDate, selectedRider, branchId);
@@ -60,8 +66,8 @@ export const calculateRevenue = async (
 export const calculateRawMaterialCost = async (
   startDate: Date,
   endDate: Date,
-  selectedRider?: string,
-  branchId?: string
+  selectedRider?: IdFilter,
+  branchId?: IdFilter
 ): Promise<number> => {
   const startStr = formatDate(startDate);
   const endStr = formatDate(endDate);
@@ -83,12 +89,12 @@ export const calculateRawMaterialCost = async (
     .gte('transactions.transaction_date', startDateTime)
     .lte('transactions.transaction_date', endDateTime);
 
-  if (branchId) {
-    itemsQuery = itemsQuery.eq('transactions.branch_id', branchId);
+  if (hasIds(branchId)) {
+    itemsQuery = itemsQuery.in('transactions.branch_id', toIds(branchId));
   }
 
-  if (selectedRider && selectedRider !== "all") {
-    itemsQuery = itemsQuery.eq('transactions.rider_id', selectedRider);
+  if (hasIds(selectedRider)) {
+    itemsQuery = itemsQuery.in('transactions.rider_id', toIds(selectedRider));
   }
 
   // Handle pagination for large datasets
@@ -173,8 +179,8 @@ export const mapExpenseToCategory = (expenseType: string): keyof ExpenseBreakdow
 export const calculateOperationalExpenses = async (
   startDate: Date,
   endDate: Date,
-  selectedRider?: string,
-  branchId?: string
+  selectedRider?: IdFilter,
+  branchId?: IdFilter
 ): Promise<ExpenseBreakdown> => {
   const startStr = formatDate(startDate);
   const endStr = formatDate(endDate);
@@ -186,12 +192,12 @@ export const calculateOperationalExpenses = async (
     .gte('expense_date', startStr)
     .lte('expense_date', endStr);
 
-  if (branchId) {
-    opQuery = opQuery.eq('branch_id', branchId);
+  if (hasIds(branchId)) {
+    opQuery = opQuery.in('branch_id', toIds(branchId));
   }
 
-  if (selectedRider && selectedRider !== "all") {
-    opQuery = opQuery.eq('created_by', selectedRider);
+  if (hasIds(selectedRider)) {
+    opQuery = opQuery.in('created_by', toIds(selectedRider));
   }
 
   const { data: operationalExpenses } = await opQuery;
@@ -208,8 +214,8 @@ export const calculateOperationalExpenses = async (
       .gte('expense_date', startStr)
       .lte('expense_date', endStr);
 
-    if (selectedRider && selectedRider !== "all") {
-      riderQuery = riderQuery.eq('rider_id', selectedRider);
+    if (hasIds(selectedRider)) {
+      riderQuery = riderQuery.in('rider_id', toIds(selectedRider));
     }
 
     const { data: batch } = await riderQuery.range(from, from + batchSize - 1);
@@ -291,8 +297,8 @@ const getSundayLocal = (monday: Date): Date => {
 export const calculateRiderSalary = async (
   startDate: Date,
   endDate: Date,
-  selectedRider?: string,
-  branchId?: string
+  selectedRider?: IdFilter,
+  branchId?: IdFilter
 ): Promise<number> => {
   const filterStart = new Date(startDate);
   filterStart.setHours(0, 0, 0, 0);
@@ -328,8 +334,8 @@ export const calculateRiderSalary = async (
     .eq('is_voided', false)
     .gte('transaction_date', `${txStartStr}T00:00:00+07:00`)
     .lte('transaction_date', `${txEndStr}T23:59:59+07:00`);
-  if (branchId) txQ = txQ.eq('branch_id', branchId);
-  if (selectedRider && selectedRider !== 'all') txQ = txQ.eq('rider_id', selectedRider);
+  if (hasIds(branchId)) txQ = txQ.in('branch_id', toIds(branchId));
+  if (hasIds(selectedRider)) txQ = txQ.in('rider_id', toIds(selectedRider));
 
   const startStr = formatDate(filterStart);
   const endStr = formatDate(filterEnd);
@@ -339,8 +345,8 @@ export const calculateRiderSalary = async (
     .select('rider_id, total_waste, created_at')
     .gte('created_at', `${startStr}T00:00:00+07:00`)
     .lte('created_at', `${endStr}T23:59:59+07:00`);
-  if (branchId) wasteQ = wasteQ.eq('branch_id', branchId);
-  if (selectedRider && selectedRider !== 'all') wasteQ = wasteQ.eq('rider_id', selectedRider);
+  if (hasIds(branchId)) wasteQ = wasteQ.in('branch_id', toIds(branchId));
+  if (hasIds(selectedRider)) wasteQ = wasteQ.in('rider_id', toIds(selectedRider));
 
   const [tx, waste] = await Promise.all([fetchAll(txQ), fetchAll(wasteQ)]);
 
@@ -431,8 +437,8 @@ export interface SalesData {
 export const calculateSalesData = async (
   startDate: Date,
   endDate: Date,
-  selectedRider?: string,
-  branchId?: string
+  selectedRider?: IdFilter,
+  branchId?: IdFilter
 ): Promise<SalesData> => {
   const startStr = formatDate(startDate);
   const endStr = formatDate(endDate);
@@ -446,12 +452,12 @@ export const calculateSalesData = async (
       .lte('transaction_date', `${endStr}T23:59:59+07:00`);
     
     // Branch filtering for branch managers and small branch managers
-    if (branchId) {
-      q = q.eq('branch_id', branchId);
+    if (hasIds(branchId)) {
+      q = q.in('branch_id', toIds(branchId));
     }
     
-    if (selectedRider && selectedRider !== "all") {
-      q = q.eq('rider_id', selectedRider);
+    if (hasIds(selectedRider)) {
+      q = q.in('rider_id', toIds(selectedRider));
     }
     return q;
   };
@@ -492,7 +498,7 @@ export const calculateSalesData = async (
   const transactions = allTransactions;
 
   // POS cashier sales (pos_transactions) - only when not filtering by a rider
-  const posRows = selectedRider && selectedRider !== 'all'
+  const posRows = hasIds(selectedRider)
     ? []
     : await fetchPosSales(startStr, endStr, branchId);
 
@@ -611,7 +617,7 @@ export const posPaymentBucket = (m: string | null | undefined): 'cash' | 'qris' 
 };
 
 /** Paid, non-voided POS cashier transactions in a Jakarta date range (paginated). */
-export const fetchPosSales = async (startStr: string, endStr: string, branchId?: string) => {
+export const fetchPosSales = async (startStr: string, endStr: string, branchId?: IdFilter) => {
   const rows: any[] = [];
   let from = 0;
   while (true) {
@@ -622,12 +628,12 @@ export const fetchPosSales = async (startStr: string, endStr: string, branchId?:
       .is('void_at', null)
       .gte('created_at', `${startStr}T00:00:00+07:00`)
       .lte('created_at', `${endStr}T23:59:59+07:00`);
-    if (branchId) q = q.eq('branch_id', branchId);
+    if (hasIds(branchId)) q = q.in('branch_id', toIds(branchId));
     const { data } = await q.range(from, from + 999);
     if (!data || data.length === 0) break;
     rows.push(...data);
     if (data.length < 1000) break;
     from += 1000;
   }
-  return rows;
+  return [...rows, ...await fetchPaidAppSales(startStr, endStr, branchId)];
 };

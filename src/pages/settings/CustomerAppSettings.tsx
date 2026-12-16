@@ -40,8 +40,9 @@ export default function CustomerAppSettings() {
   const [wa, setWa] = useState('');
   const [faq, setFaq] = useState<{ q: string; a: string }[]>([]);
   const [referralPoints, setReferralPoints] = useState(50);
+  const [welcome, setWelcome] = useState({ enabled: true, points: 10 });
   const [prefix, setPrefix] = useState('ZG-');
-  const [fees, setFees] = useState({ delivery_fee: 25400, delivery_discount_percent: 20, takeaway_charge: 3500 });
+  const [fees, setFees] = useState({ delivery_fee: 25400, delivery_discount_percent: 20, takeaway_charge: 0 });
   const [saving, setSaving] = useState(false);
   const [categoryOrder, setCategoryOrder] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
@@ -58,6 +59,7 @@ export default function CustomerAppSettings() {
     setWa(typeof map['care.whatsapp_number'] === 'string' ? map['care.whatsapp_number'] : '');
     setFaq(Array.isArray(map['care.faq_items']) ? map['care.faq_items'] : []);
     setReferralPoints(typeof map['referral.reward_points'] === 'number' ? map['referral.reward_points'] : 50);
+    setWelcome({ enabled: map['welcome.points']?.enabled ?? true, points: Number(map['welcome.points']?.points ?? 10) });
     setPrefix(typeof map['referral.code_prefix'] === 'string' ? map['referral.code_prefix'] : 'ZG-');
     setFees(f => ({ ...f, ...(map['order.fees'] || {}) }));
     setCategoryOrder(normalizeCategoryOrder(map['customer_menu.category_order']));
@@ -78,6 +80,7 @@ export default function CustomerAppSettings() {
       await upsert('care.faq_items', faq);
       await upsert('referral.reward_points', referralPoints);
       await upsert('referral.code_prefix', prefix);
+      await upsert('welcome.points', { enabled: welcome.enabled, points: Math.max(0, welcome.points) });
       await upsert('order.fees', fees);
       await upsert('customer_menu.category_order', categoryOrder);
       invalidateCustomerAppConfig();
@@ -99,7 +102,8 @@ export default function CustomerAppSettings() {
           <TabsTrigger value="category-order">Urutan Kategori</TabsTrigger>
           <TabsTrigger value="features">Features</TabsTrigger>
           <TabsTrigger value="care">Care</TabsTrigger>
-          <TabsTrigger value="referral">Referral</TabsTrigger>
+          <TabsTrigger value="welcome">Poin Selamat Datang</TabsTrigger>
+          <TabsTrigger value="referral">Ajak Teman</TabsTrigger>
           <TabsTrigger value="fees">Ongkir & Biaya</TabsTrigger>
           <TabsTrigger value="channels">Kanal Outlet</TabsTrigger>
         </TabsList>
@@ -151,10 +155,20 @@ export default function CustomerAppSettings() {
           </CardContent></Card>
         </TabsContent>
 
+        <TabsContent value="welcome">
+          <Card><CardHeader><CardTitle>Poin Selamat Datang</CardTitle></CardHeader><CardContent className="space-y-4">
+            <p className="text-sm text-muted-foreground">Customer baru yang melengkapi profil (nama, tanggal lahir, jenis kelamin) langsung mendapat poin ini, sekali per member.</p>
+            <div className="flex items-center gap-3"><Switch checked={welcome.enabled} onCheckedChange={v => setWelcome(w => ({ ...w, enabled: v }))} /><Label>Aktifkan poin selamat datang</Label></div>
+            <div><Label>Jumlah poin</Label><Input type="number" min={0} value={welcome.points} onChange={e => setWelcome(w => ({ ...w, points: parseInt(e.target.value) || 0 }))} /></div>
+            <p className="text-xs text-muted-foreground">Tips: samakan dengan poin reward, misalnya 10 poin = Es Krim Gratis di Katalog Reward.</p>
+          </CardContent></Card>
+        </TabsContent>
+
         <TabsContent value="referral">
-          <Card><CardHeader><CardTitle>Referral</CardTitle></CardHeader><CardContent className="space-y-4">
+          <Card><CardHeader><CardTitle>Poin Ajak Teman</CardTitle></CardHeader><CardContent className="space-y-4">
             <div><Label>Prefix kode</Label><Input value={prefix} onChange={e => setPrefix(e.target.value)} /></div>
-            <div><Label>Poin bonus per referral</Label><Input type="number" value={referralPoints} onChange={e => setReferralPoints(parseInt(e.target.value) || 0)} /></div>
+            <div><Label htmlFor="referral-points">Poin per orang untuk setiap ajakan berhasil</Label><Input id="referral-points" type="number" value={referralPoints} onChange={e => setReferralPoints(parseInt(e.target.value) || 0)} /></div>
+            <p className="text-sm text-muted-foreground">Pengajak dan teman yang memakai kode masing-masing mendapat {referralPoints} poin. Poin diberikan ketika kode berhasil digunakan, bukan ketika undangan dibagikan.</p>
           </CardContent></Card>
         </TabsContent>
 

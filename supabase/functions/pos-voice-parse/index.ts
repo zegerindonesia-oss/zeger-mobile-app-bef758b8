@@ -1,4 +1,6 @@
 import { createLovableAiGatewayRunIdFetch } from "../_shared/run-id.ts";
+import { getCallerId } from "../_shared/auth.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.55.0";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -19,6 +21,13 @@ Deno.serve(async (req) => {
   try {
     const apiKey = Deno.env.get("LOVABLE_API_KEY");
     if (!apiKey) return json({ error: "AI belum dikonfigurasi" }, 500);
+
+    // Only signed-in staff (users with an active staff profile) may use the AI parser
+    const callerId = await getCallerId(req);
+    if (!callerId) return json({ error: "Unauthorized" }, 401);
+    const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+    const { data: staff } = await admin.from("profiles").select("id, role, is_active").eq("user_id", callerId).maybeSingle();
+    if (!staff || staff.is_active === false || staff.role === "customer") return json({ error: "Forbidden" }, 403);
 
     const { transcript, products, modifiers, already } = await req.json();
     const alreadyTxt = Array.isArray(already) ? already.slice(0, 50).join("; ") : "";

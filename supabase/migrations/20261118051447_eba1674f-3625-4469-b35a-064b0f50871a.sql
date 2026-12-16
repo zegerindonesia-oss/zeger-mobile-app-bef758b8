@@ -1,0 +1,1 @@
+REVOKE ALL ON FUNCTION public.notify_customer_order_status() FROM anon, authenticated, public;

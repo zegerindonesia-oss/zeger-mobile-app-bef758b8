@@ -1,0 +1,1 @@
+REVOKE ALL ON TABLE public.customer_access_codes, public.customer_access_limits FROM anon,authenticated;

@@ -1,3 +1,6 @@
+import { mergeAppHistory, appHistoryItems } from '@/lib/pos-app-history';
+import { CourierDeliveryPanel } from '@/components/pos/CourierDeliveryPanel';
+import { renderWaReceipt } from '@/lib/wa-receipt';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -20,17 +23,30 @@ import {
 
 const rp = (n: number) => `Rp${Math.round(Number(n) || 0).toLocaleString('id-ID')}`;
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const PAY: Record<string, string> = { cash: 'Tunai', qris: 'QRIS', transfer: 'Transfer', edc: 'EDC', debit: 'Debit', card: 'Kartu', shopeepay: 'ShopeePay', gopay: 'GoPay', ovo: 'OVO', dana: 'DANA' };
+const PAY: Record<string, string> = { doku: 'QRIS / DOKU', voucher: 'Voucher', cash: 'Tunai', qris: 'QRIS', transfer: 'Transfer', edc: 'EDC', debit: 'Debit', card: 'Kartu', shopeepay: 'ShopeePay', gopay: 'GoPay', ovo: 'OVO', dana: 'DANA' };
 const payLabel = (k?: string | null) => (k ? PAY[k] || k.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) : '-');
-const typeKind = (t: string) => {
+const typeKind = (t: string, notes?: string) => {
   const s = (t || '').toLowerCase();
   if (s.includes('dine')) return 'dine';
+  if (s.includes('zeger')) return notes?.includes('Delivery') ? 'delivery' : 'take';
   if (s.includes('take') || s.includes('pick')) return 'take';
   if (s.includes('deliv') || s.includes('food') || s.includes('grab') || s.includes('gojek') || s.includes('shopee')) return 'delivery';
   return 'other';
 };
 const TYPE_ICON: Record<string, any> = { dine: Utensils, take: ShoppingBag, delivery: Bike, other: Store };
-const timeFmt = (iso: string) => new Date(iso).toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+const timeFmt = (iso: string) => new Date(iso).toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' });
+const CHANNEL: Record<string, [string, string]> = {
+  zeger_app: ['Zeger App', 'bg-primary text-primary-foreground'],
+  dine_in: ['Dine In', 'bg-secondary text-secondary-foreground'],
+  take_away: ['Take Away', 'bg-accent text-accent-foreground'],
+  shopeefood: ['ShopeeFood', 'pos-badge-shopee'],
+  grabfood: ['GrabFood', 'pos-badge-grab'],
+  gofood: ['GoFood', 'pos-badge-gojek'],
+};
+const ChannelBadge = ({ t }: { t: string }) => {
+  const [l, c] = CHANNEL[t] || [(t || '-').replace(/_/g, ' '), 'bg-muted text-muted-foreground'];
+  return <span className={cn('text-[10px] font-bold uppercase px-2 py-0.5 rounded-full', c)}>{l}</span>;
+};
 const isVoid = (s: string) => s === 'void' || s === 'voided';
 
 const Chip = ({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) => (
@@ -62,38 +78,62 @@ function TxHistory({ branchId, branchName }: { branchId: string | null; branchNa
   const [kind, setKind] = useState('all');
   const [sel, setSel] = useState<any | null>(null);
   const [reload, setReload] = useState(0);
-
+  const [loadError, setLoadError] = useState('');
+  const [compact, setCompact] = useState(() => window.innerWidth < 1024);
   useEffect(() => {
-    if (!branchId) return;
+    const media = window.matchMedia('(max-width: 1023px)');
+    const change = () => setCompact(media.matches);
+    media.addEventListener('change', change);
+    return () => media.removeEventListener('change', change);
+  }, []);
+
+  useEffect(() => { setTxs([]); setSel(null); setCounts({}); }, [branchId]);
+  useEffect(() => {
+    if (!branchId) { setTxs([]); setSel(null); return; }
+    let cancelled = false;
     (async () => {
-      setLoading(true);
+      try {
+      setLoading((l) => l || txs.length === 0);
       const now = new Date(); let a = from, b = to;
       if (range === 'today') a = b = ymd(now);
       if (range === 'yesterday') { const y = new Date(now); y.setDate(y.getDate() - 1); a = b = ymd(y); }
       if (range === '7d') { const y = new Date(now); y.setDate(y.getDate() - 6); a = ymd(y); b = ymd(now); }
       let rows: any[] = [];
+      const args = { _branch: branchId, _from: `${a}T00:00:00+07:00`, _to: `${b}T23:59:59.999+07:00` };
       for (let i = 0; ; i += 1000) {
-        const { data } = await (supabase as any).from('pos_transactions').select('*').eq('branch_id', branchId)
-          .gte('created_at', `${a}T00:00:00+07:00`).lte('created_at', `${b}T23:59:59+07:00`)
-          .order('created_at', { ascending: false }).range(i, i + 999);
+        const { data, error } = await supabase.rpc('pos_branch_transaction_history', { ...args, _offset: i });
+        if (error) throw error;
         rows = rows.concat(data || []);
         if (!data || data.length < 1000) break;
       }
-      setTxs(rows);
-      const ids = rows.map((r) => r.id); const c: Record<string, number> = {};
-      for (let i = 0; i < ids.length; i += 200) {
-        const { data } = await (supabase as any).from('pos_transaction_items').select('transaction_id,qty').in('transaction_id', ids.slice(i, i + 200));
-        (data || []).forEach((it: any) => { c[it.transaction_id] = (c[it.transaction_id] || 0) + Number(it.qty || 0); });
+      let app: any[] = [];
+      for (let i = 0; ; i += 1000) {
+        const { data, error } = await supabase.rpc('pos_paid_app_history', { ...args, _offset: i });
+        if (error) throw error;
+        const page = Array.isArray(data) ? data : [];
+        app = app.concat(page);
+        if (page.length < 1000) break;
       }
+      rows = mergeAppHistory(rows, app);
+      if (cancelled) return;
+      setLoadError('');
+      setTxs(rows);
+      const c: Record<string, number> = {};
+      rows.filter((r) => r._app).forEach((r) => { c[r.id] = (r._items || []).reduce((n: number, i: any) => n + Number(i.qty || 0), 0); });
+
+      // List counts are optional; receipt items use the branch-authorized RPC when opened.
       setCounts(c);
-      setLoading(false);
+      } catch (error: any) { if (!cancelled) setLoadError(error?.message || 'Riwayat belum dapat dimuat'); }
+      finally { if (!cancelled) setLoading(false); }
     })();
+    return () => { cancelled = true; };
   }, [branchId, range, from, to, reload]);
+  useEffect(() => { const t = setInterval(() => setReload((r) => r + 1), 15000); return () => clearInterval(t); }, []);
 
   const methods = useMemo(() => Array.from(new Set(txs.flatMap((t) => [t.payment_method_1, t.payment_method_2]).filter(Boolean))), [txs]);
   const list = txs.filter((t) =>
     (pay === 'all' || t.payment_method_1 === pay || t.payment_method_2 === pay) &&
-    (kind === 'all' || typeKind(t.order_type) === kind) &&
+    (kind === 'all' || (kind === 'app' ? t.order_type === 'zeger_app' : typeKind(t.order_type, t.notes) === kind)) &&
     (!q || `${t.transaction_number} ${t.customer_name || ''} ${t.cashier_name || ''}`.toLowerCase().includes(q.toLowerCase())));
   const paid = list.filter((t) => !isVoid(t.status));
   const total = paid.reduce((s, t) => s + Number(t.total || 0), 0);
@@ -107,6 +147,8 @@ function TxHistory({ branchId, branchName }: { branchId: string | null; branchNa
   return (
     <div className="flex gap-4 h-full min-h-0">
       <div className="flex-1 min-w-0 flex flex-col gap-3 min-h-0">
+        {loadError && <p role="alert" className="text-sm text-destructive">{loadError}</p>}
+        {!branchId && <p className="text-sm text-muted-foreground">Pilih cabang untuk melihat riwayat transaksi.</p>}
         {/* Summary strip */}
         <div className="grid grid-cols-3 gap-2">
           {[['Penjualan', rp(total)], ['Transaksi', String(paid.length)], ['Dibatalkan', String(list.length - paid.length)]].map(([l, v]) => (
@@ -137,7 +179,7 @@ function TxHistory({ branchId, branchName }: { branchId: string | null; branchNa
           <Chip active={pay === 'all'} onClick={() => setPay('all')}>Semua Bayar</Chip>
           {methods.map((m) => <Chip key={m} active={pay === m} onClick={() => setPay(m)}>{payLabel(m)}</Chip>)}
           <span className="w-px bg-border mx-1 shrink-0" />
-          {([['all', 'Semua Tipe', Store], ['dine', 'Dine-in', Utensils], ['take', 'Take Away', ShoppingBag], ['delivery', 'Delivery', Bike]] as const).map(([k, l, I]) => (
+          {([['all', 'Semua Tipe', Store], ['app', 'Zeger App', Store], ['dine', 'Dine-in', Utensils], ['take', 'Take Away', ShoppingBag], ['delivery', 'Delivery', Bike]] as const).map(([k, l, I]) => (
             <Chip key={k} active={kind === k} onClick={() => setKind(k)}><I className="h-4 w-4" />{l}</Chip>
           ))}
         </div>
@@ -149,10 +191,10 @@ function TxHistory({ branchId, branchName }: { branchId: string | null; branchNa
                 <Receipt className="h-10 w-10 mx-auto mb-2 opacity-40" />Belum ada transaksi di periode ini
               </div>
             ) : list.map((t) => {
-              const K = TYPE_ICON[typeKind(t.order_type)]; const v = isVoid(t.status); const active = sel?.id === t.id;
+              const K = TYPE_ICON[typeKind(t.order_type, t.notes)]; const v = isVoid(t.status); const active = sel?.id === t.id;
               return (
-                <button key={t.id} onClick={() => setSel(t)}
-                  className={cn('w-full text-left rounded-2xl border bg-card p-3 md:p-4 flex items-center gap-3 transition-all active:scale-[0.99] hover:border-primary/40 hover:shadow-md',
+                <Button variant="ghost" key={t.id} onClick={() => setSel(t)}
+                  className={cn('h-auto whitespace-normal w-full text-left rounded-2xl border bg-card p-3 md:p-4 flex items-center gap-3 transition-all active:scale-[0.99] hover:border-primary/40 hover:shadow-md',
                     active && 'border-primary ring-2 ring-primary/20', v && 'opacity-60')}>
                   <span className={cn('h-12 w-12 rounded-xl grid place-items-center shrink-0', v ? 'bg-destructive/10 text-destructive' : 'bg-primary/10 text-primary')}>
                     <K className="h-5 w-5" />
@@ -160,17 +202,17 @@ function TxHistory({ branchId, branchName }: { branchId: string | null; branchNa
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       <span className={cn('font-bold text-base tabular-nums', v && 'line-through')}>{rp(t.total)}</span>
+                      <ChannelBadge t={t.order_type} />
                       {v && <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-destructive/10 text-destructive">Dibatalkan</span>}
                     </div>
                     <div className="text-sm text-foreground/80 truncate">{payLabel(t.payment_method_1)}{t.payment_method_2 ? ` + ${payLabel(t.payment_method_2)}` : ''} · {t.customer_name || 'Pelanggan umum'}</div>
-                    <div className="text-xs text-muted-foreground">{timeFmt(t.created_at)} · {counts[t.id] || 0} item</div>
+                    <div className="text-xs text-muted-foreground">{timeFmt(t.created_at)} · {counts[t.id] != null ? `${counts[t.id]} item` : t.notes || t.transaction_number}</div>
                   </div>
                   <div className="hidden sm:flex flex-col items-end gap-1 shrink-0">
                     <span className="text-[11px] font-mono px-2 py-1 rounded-lg bg-muted text-muted-foreground">{t.transaction_number}</span>
-                    <span className="text-[11px] text-muted-foreground capitalize">{t.order_type?.replace(/_/g, ' ')}</span>
                   </div>
                   <ChevronRight className="h-5 w-5 text-muted-foreground shrink-0" />
-                </button>
+                </Button>
               );
             })}
         </div>
@@ -178,9 +220,9 @@ function TxHistory({ branchId, branchName }: { branchId: string | null; branchNa
 
       {/* Desktop: side panel; mobile: bottom sheet */}
       <aside className={cn('hidden lg:flex w-[440px] shrink-0 rounded-2xl border bg-card overflow-hidden flex-col', !sel && 'items-center justify-center text-muted-foreground')}>
-        {sel ? detail : <div className="text-center p-8"><Receipt className="h-12 w-12 mx-auto mb-3 opacity-30" /><p className="text-sm">Pilih transaksi untuk melihat detail,<br />cetak ulang, atau kirim struk.</p></div>}
+        {!compact && (sel ? detail : <div className="text-center p-8"><Receipt className="h-12 w-12 mx-auto mb-3 opacity-30" /><p className="text-sm">Pilih transaksi untuk melihat detail,<br />cetak ulang, atau kirim struk.</p></div>)}
       </aside>
-      <Sheet open={!!sel && typeof window !== 'undefined' && window.innerWidth < 1024} onOpenChange={(o) => !o && setSel(null)}>
+      <Sheet open={!!sel && compact} onOpenChange={(o) => !o && setSel(null)}>
         <SheetContent side="bottom" className="p-0 h-[92dvh] rounded-t-3xl flex flex-col [&>button]:hidden">{detail}</SheetContent>
       </Sheet>
     </div>
@@ -195,15 +237,19 @@ function TxDetail({ tx, branchId, branchName, onClose, onVoided, onReorder }: {
   const [busy, setBusy] = useState<string | null>(null);
   const [voidOpen, setVoidOpen] = useState(false);
   const [reason, setReason] = useState('');
+  const [voidMode, setVoidMode] = useState<'bill' | 'item'>('bill');
+  const [voidQty, setVoidQty] = useState<Record<string, number>>({});
   const [phone, setPhone] = useState('');
   const v = isVoid(tx.status);
 
   useEffect(() => {
-    (supabase as any).from('pos_transaction_items').select('*').eq('transaction_id', tx.id).order('created_at').then(({ data }: any) => setItems(data || []));
+    if (tx._app) setItems(appHistoryItems(tx._items || []));
+    else supabase.rpc('pos_history_items', { _tx: tx.id }).then(({ data, error }) => { if (error) toast.error('Detail transaksi belum dapat dimuat'); else setItems(data || []); });
+    setPhone(tx.customer_phone || '');
     loadPrintSettings(branchId).then(setSettings);
   }, [tx.id, branchId]);
 
-  const printItems: PrintItem[] = items.map((i) => ({ product_id: i.product_id, product_name: i.product_name + (i.size ? ` (${i.size})` : ''), category: i.category, qty: Number(i.qty), price: Number(i.price), subtotal: Number(i.subtotal_item), notes: i.notes || undefined }));
+  const printItems: PrintItem[] = items.filter((i) => Number(i.qty) > 0).map((i) => ({ product_id: i.product_id, is_custom: !i.product_id, product_name: i.product_name + (i.size ? ` (${i.size})` : ''), category: i.category, qty: Number(i.qty), price: Number(i.price), subtotal: Number(i.subtotal_item), notes: i.notes || undefined }));
   const receipt: ReceiptPrint = {
     transaction_number: tx.transaction_number, branch_name: branchName, kasir_name: tx.cashier_name || '-', created_at: tx.created_at,
     order_type: tx.order_type, table_number: tx.table_number, customer_name: tx.customer_name, items: printItems, queue_number: tx.queue_number ?? null,
@@ -217,17 +263,29 @@ function TxDetail({ tx, branchId, branchName, onClose, onVoided, onReorder }: {
     setBusy(key);
     try { await fn(); toast.success(ok); } catch (e: any) { toast.error(e?.message || 'Gagal'); } finally { setBusy(null); }
   };
-  const text = [
-    `*${branchName}*`, `Struk ${tx.transaction_number}`, timeFmt(tx.created_at), tx.customer_name ? `Pelanggan: ${tx.customer_name}` : '', '',
-    ...items.map((i) => `${i.qty}x ${i.product_name}${i.size ? ` (${i.size})` : ''}  ${rp(i.subtotal_item)}`), '',
-    receipt.discount ? `Diskon: -${rp(receipt.discount)}` : '', `*Total: ${rp(tx.total)}*`, `Bayar: ${payLabel(tx.payment_method_1)}`, '', 'Terima kasih 🙏',
-  ].filter((l, i, a) => l !== '' || a[i - 1] !== '').join('\n');
+  const text = renderWaReceipt(settings?.waTemplate, {
+    outlet: branchName, nomor_struk: tx.transaction_number, tanggal: timeFmt(tx.created_at), kasir: tx.cashier_name || '', pelanggan: tx.customer_name || '',
+    rincian_item: items.map((i) => `${i.qty}x ${i.product_name}${i.size ? ` (${i.size})` : ''}  ${rp(i.subtotal_item)}`).join('\n'),
+    subtotal: rp(receipt.subtotal), diskon: receipt.discount ? `Diskon: -${rp(receipt.discount)}` : '', total: rp(tx.total), pembayaran: payLabel(tx.payment_method_1),
+    kembalian: Number(tx.change_amount) > 0 ? `Kembalian: ${rp(Number(tx.change_amount))}` : '', link_struk: tx._app ? '' : `🧾 Struk digital: ${window.location.origin}/r/${tx.id}`,
+    nomor_hp: phone, jumlah_item: String(items.reduce((sum, item) => sum + Number(item.qty), 0)), mode_pesanan: tx.order_type,
+    pajak: receipt.tax ? rp(receipt.tax) : '', biaya_layanan: receipt.service_charge ? rp(receipt.service_charge) : '',
+  });
   const sendWa = () => {
     let n = phone.replace(/\D/g, ''); if (n.startsWith('0')) n = '62' + n.slice(1);
     window.open(`https://wa.me/${n}?text=${encodeURIComponent(text)}`, '_blank');
   };
   const doVoid = async () => {
+    if (tx._app) return;
     setBusy('void');
+    if (voidMode === 'item') {
+      const lines = Object.entries(voidQty).filter(([, q]) => q > 0).map(([id, qty]) => ({ id, qty }));
+      const { data, error } = await (supabase as any).rpc('void_pos_transaction_items', { _tx: tx.id, _lines: lines, _reason: reason });
+      setBusy(null);
+      if (error) return toast.error(error.message);
+      toast.success(`Item dibatalkan · refund ${rp(Number(data || 0))}`); setVoidOpen(false); setVoidQty({}); onVoided();
+      return;
+    }
     const { error } = await (supabase as any).rpc('void_pos_transaction', { _tx: tx.id, _reason: reason });
     setBusy(null);
     if (error) return toast.error(error.message);
@@ -236,10 +294,10 @@ function TxDetail({ tx, branchId, branchName, onClose, onVoided, onReorder }: {
   const reorder = () => onReorder(items.map((i) => ({ product_id: i.product_id, product_code: i.product_code || '', product_name: i.product_name, category: i.category, price: Number(i.price), qty: Number(i.qty), notes: i.notes || '' })));
 
   const actions = [
-    { k: 'receipt', l: 'Cetak Struk', I: Printer, f: () => run('receipt', () => printReceipt(settings!, receipt, false), 'Struk dikirim ke printer') },
-    { k: 'kot', l: 'Cetak Dapur', I: ChefHat, f: () => run('kot', () => printKitchen(settings!, kitchen, false), 'Tiket dapur dicetak') },
-    { k: 'sticker', l: 'Cetak Stiker', I: Sticker, f: () => run('sticker', () => printStickersOnly(settings!, kitchen), 'Stiker dicetak') },
-    { k: 'pdf', l: 'Simpan PDF', I: FileDown, f: () => run('pdf', () => printHtml(renderReceipt(receipt, settings!, '80')), 'Pilih "Simpan sebagai PDF"') },
+    { k: 'receipt', l: 'Cetak Struk', I: Printer, f: () => run('receipt', async () => { if (settings) await printReceipt(settings, receipt, false); }, 'Struk dikirim ke printer') },
+    { k: 'kot', l: 'Cetak Dapur', I: ChefHat, f: () => run('kot', async () => { if (settings) await printKitchen(settings, kitchen, false); }, 'Tiket dapur dicetak') },
+    { k: 'sticker', l: 'Cetak Stiker', I: Sticker, f: () => run('sticker', async () => { if (settings) await printStickersOnly(settings, kitchen); }, 'Stiker dicetak') },
+    { k: 'pdf', l: 'Simpan PDF', I: FileDown, f: () => run('pdf', async () => { if (settings) await printHtml(renderReceipt(receipt, settings, '80')); }, 'Pilih "Simpan sebagai PDF"') },
     { k: 'again', l: 'Pesan Lagi', I: RotateCcw, f: reorder },
   ];
 
@@ -267,12 +325,13 @@ function TxDetail({ tx, branchId, branchName, onClose, onVoided, onReorder }: {
       </div>
 
       <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4 space-y-5">
+        {(tx.notes?.includes('Delivery') || tx._service === 'outlet_delivery') && tx.external_order_id?.startsWith('APP-') && <CourierDeliveryPanel orderId={tx.external_order_id.slice(4)} />}
         <section>
           <h3 className="text-xs font-bold uppercase tracking-wide text-muted-foreground mb-2">Item ({items.reduce((s, i) => s + Number(i.qty), 0)})</h3>
           <div className="space-y-2">
             {items.map((i) => (
               <div key={i.id} className="flex gap-3 items-start">
-                <span className="h-9 min-w-9 px-2 rounded-lg bg-primary/10 text-primary font-bold text-sm grid place-items-center">{i.qty}×</span>
+                <span className={cn('h-9 min-w-9 px-2 rounded-lg font-bold text-sm grid place-items-center', Number(i.qty) > 0 ? 'bg-primary/10 text-primary' : 'bg-destructive/10 text-destructive line-through')}>{Number(i.qty) > 0 ? i.qty : i.void_qty}×</span>
                 <div className="flex-1 min-w-0">
                   <div className="font-semibold text-sm leading-tight">{i.product_name}</div>
                   <div className="flex flex-wrap gap-1 mt-0.5">
@@ -280,6 +339,7 @@ function TxDetail({ tx, branchId, branchName, onClose, onVoided, onReorder }: {
                     <span className="text-[11px] text-muted-foreground">@ {rp(i.price)}</span>
                   </div>
                   {i.notes && <div className="text-[11px] text-muted-foreground italic mt-0.5">"{i.notes}"</div>}
+                  {Number(i.void_qty) > 0 && <div className="text-[11px] font-semibold text-destructive mt-0.5">VOID {Number(i.void_qty)}× · -{rp(i.void_amount)}{i.void_reason ? ` · ${i.void_reason}` : ''}</div>}
                 </div>
                 <span className="font-semibold text-sm tabular-nums">{rp(i.subtotal_item)}</span>
               </div>
@@ -290,6 +350,7 @@ function TxDetail({ tx, branchId, branchName, onClose, onVoided, onReorder }: {
         <section className="rounded-2xl bg-muted/50 p-4 space-y-1.5 text-sm">
           {[['Subtotal', rp(tx.subtotal)], receipt.discount ? ['Diskon', `-${rp(receipt.discount)}`] : null, receipt.service_charge ? ['Service', rp(receipt.service_charge)] : null, receipt.tax ? ['Pajak', rp(receipt.tax)] : null]
             .filter(Boolean).map(([l, val]: any) => <div key={l} className="flex justify-between"><span className="text-muted-foreground">{l}</span><span className="tabular-nums">{val}</span></div>)}
+          {Number(tx.refund_total) > 0 && <div className="flex justify-between text-destructive"><span>Void / Refund item</span><span className="tabular-nums">-{rp(tx.refund_total)}</span></div>}
           <div className="flex justify-between font-bold text-base pt-1.5 border-t border-border"><span>Total</span><span className="tabular-nums">{rp(tx.total)}</span></div>
           <div className="flex justify-between"><span className="text-muted-foreground">{payLabel(tx.payment_method_1)}</span><span className="tabular-nums">{rp(tx.amount_1)}</span></div>
           {tx.payment_method_2 && <div className="flex justify-between"><span className="text-muted-foreground">{payLabel(tx.payment_method_2)}</span><span className="tabular-nums">{rp(tx.amount_2)}</span></div>}
@@ -313,7 +374,7 @@ function TxDetail({ tx, branchId, branchName, onClose, onVoided, onReorder }: {
               {busy === k ? <Loader2 className="h-5 w-5 animate-spin text-primary" /> : <I className="h-5 w-5 text-primary" />}{l}
             </button>
           ))}
-          <button onClick={() => setVoidOpen(true)} disabled={v || !!busy}
+          <button onClick={() => setVoidOpen(true)} disabled={tx._app || v || !!busy}
             className="h-[72px] rounded-2xl border border-destructive/30 bg-destructive/5 text-destructive flex flex-col items-center justify-center gap-1 text-xs font-semibold hover:bg-destructive/10 active:scale-95 transition-all disabled:opacity-40">
             <Undo2 className="h-5 w-5" />Void / Refund
           </button>
@@ -323,19 +384,43 @@ function TxDetail({ tx, branchId, branchName, onClose, onVoided, onReorder }: {
       <Dialog open={voidOpen} onOpenChange={setVoidOpen}>
         <DialogContent className="w-[94vw] md:w-[80vw] max-w-none max-h-[90dvh] overflow-y-auto rounded-3xl p-5 md:p-8">
           <DialogHeader>
-            <DialogTitle>Batalkan transaksi {tx.transaction_number}?</DialogTitle>
-            <DialogDescription>Total {rp(tx.total)} akan dikeluarkan dari laporan penjualan. Tindakan ini tercatat atas nama Anda.</DialogDescription>
+            <DialogTitle>Void {tx.transaction_number}</DialogTitle>
+            <DialogDescription>{voidMode === 'bill' ? `Seluruh nota ${rp(tx.total)} dibatalkan dan dikeluarkan dari laporan.` : 'Pilih menu & jumlah yang dibatalkan. Nota tetap berlaku untuk sisanya.'} Tercatat atas nama Anda.</DialogDescription>
           </DialogHeader>
+          <div className="grid grid-cols-2 gap-2">
+            <Chip active={voidMode === 'bill'} onClick={() => setVoidMode('bill')}>Void Seluruh Nota</Chip>
+            <Chip active={voidMode === 'item'} onClick={() => setVoidMode('item')}>Void per Menu</Chip>
+          </div>
+          {voidMode === 'item' && (() => {
+            const live = items.filter((i) => Number(i.qty) > 0);
+            const ratio = Number(tx.subtotal) > 0 ? Number(tx.total) / Number(tx.subtotal) : 1;
+            const est = live.reduce((s, i) => s + (Number(i.subtotal_item) / Number(i.qty)) * (voidQty[i.id] || 0) * ratio, 0);
+            return (
+              <div className="space-y-2">
+                {live.map((i) => { const q = voidQty[i.id] || 0; const set = (n: number) => setVoidQty((m) => ({ ...m, [i.id]: Math.max(0, Math.min(Number(i.qty), n)) }));
+                  return (
+                    <div key={i.id} className={cn('flex items-center gap-3 rounded-xl border p-2', q > 0 && 'border-destructive/50 bg-destructive/5')}>
+                      <div className="flex-1 min-w-0"><div className="text-sm font-semibold truncate">{i.product_name}{i.size ? ` (${i.size})` : ''}</div><div className="text-[11px] text-muted-foreground">{i.qty}× · {rp(i.subtotal_item)}</div></div>
+                      <Button size="sm" variant="outline" className="h-10 w-10" onClick={() => set(q - 1)}>−</Button>
+                      <span className="w-8 text-center font-bold tabular-nums">{q}</span>
+                      <Button size="sm" variant="outline" className="h-10 w-10" onClick={() => set(q + 1)}>+</Button>
+                      <Button size="sm" variant="ghost" className="h-10" onClick={() => set(Number(i.qty))}>Semua</Button>
+                    </div>
+                  ); })}
+                <div className="flex justify-between text-sm font-bold text-destructive px-1"><span>Estimasi refund</span><span className="tabular-nums">{rp(Math.round(est))}</span></div>
+              </div>
+            );
+          })()}
           <div className="flex flex-wrap gap-2">
-            {['Salah input', 'Pelanggan batal', 'Pesanan double', 'Refund pelanggan'].map((r) => (
+            {['Salah input', 'Pelanggan batal', 'Pesanan double', 'Refund pelanggan', 'Menu habis', 'Komplain rasa'].map((r) => (
               <Chip key={r} active={reason === r} onClick={() => setReason(r)}>{r}</Chip>
             ))}
           </div>
           <Textarea placeholder="Alasan pembatalan (wajib)" value={reason} onChange={(e) => setReason(e.target.value)} />
           <div className="flex gap-2 justify-end">
             <Button variant="outline" onClick={() => setVoidOpen(false)}>Batal</Button>
-            <Button variant="destructive" disabled={!reason.trim() || busy === 'void'} onClick={doVoid}>
-              {busy === 'void' && <Loader2 className="h-4 w-4 animate-spin" />}Ya, Batalkan
+            <Button variant="destructive" disabled={!reason.trim() || busy === 'void' || (voidMode === 'item' && !Object.values(voidQty).some((q) => q > 0))} onClick={doVoid}>
+              {busy === 'void' && <Loader2 className="h-4 w-4 animate-spin" />}{voidMode === 'item' ? 'Void Item Terpilih' : 'Void Seluruh Nota'}
             </Button>
           </div>
         </DialogContent>

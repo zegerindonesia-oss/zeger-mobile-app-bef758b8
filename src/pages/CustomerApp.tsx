@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { useSearchParams } from 'react-router-dom';
+import { useCustomerNavigation } from '@/hooks/useCustomerNavigation';
 import { isGuestBrowseView } from '@/lib/customer-entry';
 import { readTableContext } from '@/lib/table-qr';
 import { findNearestOutlet } from '@/lib/nearest-outlet';
@@ -47,6 +48,8 @@ import CustomerCheckout from '@/components/customer/CustomerCheckout';
 import CustomerOrderSuccess from '@/components/customer/CustomerOrderSuccess';
 import CustomerOrderWaiting from '@/components/customer/CustomerOrderWaiting';
 import CustomerOrderTracking from '@/components/customer/CustomerOrderTracking';
+import CustomerPickupTracking from '@/components/customer/CustomerPickupTracking';
+import { orderTrackingView } from '@/lib/customer-order-flow';
 import CustomerCourierTracking from '@/components/customer/CustomerCourierTracking';
 import CustomerPaymentMethod from '@/components/customer/CustomerPaymentMethod';
 import { CustomerSubscription } from '@/components/customer/CustomerSubscription';
@@ -55,6 +58,8 @@ import { CustomerCare } from '@/components/customer/CustomerCare';
 import { CustomerNotifications } from '@/components/customer/CustomerNotifications';
 import { useToast } from '@/hooks/use-toast';
 import { cartSubtotal, cartItemCount, unitPrice } from '@/lib/customer-pricing';
+import { loadCustomerMenu } from '@/lib/customer-menu-loader';
+import { CustomerLocationNotice } from '@/components/customer/CustomerLocationNotice';
 
 interface CustomerUser {
   id: string;
@@ -83,7 +88,7 @@ interface CartItem extends Product {
   customizations: any;
 }
 
-type View = 'home' | 'loyalty' | 'promo-reward' | 'vouchers' | 'orders' | 'profile' | 'map' | 'menu' | 'product-detail' | 'cart' | 'outlets' | 'checkout' | 'payment' | 'order-success' | 'waiting' | 'order-tracking' | 'courier-tracking' | 'guest-success' | 'street' | 'subscription' | 'referral' | 'care' | 'notifications';
+type View = 'home' | 'loyalty' | 'promo-reward' | 'vouchers' | 'orders' | 'profile' | 'map' | 'menu' | 'product-detail' | 'cart' | 'outlets' | 'checkout' | 'payment' | 'order-success' | 'waiting' | 'order-tracking' | 'courier-tracking' | 'pickup-tracking' | 'guest-success' | 'street' | 'subscription' | 'referral' | 'care' | 'notifications';
 
 /** Screens that keep the floating bottom dock visible. */
 const DOCK_VIEWS: View[] = ['home', 'vouchers', 'promo-reward', 'orders', 'profile', 'loyalty', 'map'];
@@ -91,7 +96,7 @@ const DOCK_VIEWS: View[] = ['home', 'vouchers', 'promo-reward', 'orders', 'profi
 function CustomerAppInner() {
   const { user } = useAuth();
   const { toast } = useToast();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
   
   // Authentication state
   const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -99,8 +104,11 @@ function CustomerAppInner() {
   
   // App state
   const tableCtx = useMemo(() => readTableContext(), []);
-  const [activeView, setActiveView] = useState<View>(tableCtx ? ('menu' as View) : 'home');
+  const { view: activeView, setView: setActiveView, goBack, setOrderParams: setSearchParams } = useCustomerNavigation<View>(tableCtx ? 'menu' : 'home');
   const [products, setProducts] = useState<Product[]>([]);
+  const [productsLoading, setProductsLoading] = useState(false);
+  const [productsError, setProductsError] = useState(false);
+  const [menuRetry, setMenuRetry] = useState(0);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [guestSubmitting, setGuestSubmitting] = useState(false);
@@ -149,6 +157,8 @@ function CustomerAppInner() {
   const tab = searchParams.get('tab');
   const orderId = searchParams.get('id');
 
+
+
   // Check authentication and fetch customer profile
   useEffect(() => {
     if (user) {
@@ -188,7 +198,13 @@ function CustomerAppInner() {
         }
 
         if (orderData) {
-          if (orderData.status === 'accepted' || orderData.status === 'on_the_way') {
+          if (orderData.order_type === 'outlet_delivery' && ['pending','accepted','confirmed','preparing','ready','on_delivery','on_the_way'].includes(orderData.status)) {
+            setTrackingOrderId(savedOrderId);
+            setActiveView('courier-tracking');
+          } else if (orderData.order_type === 'outlet_pickup' && ['pending','accepted','preparing','ready'].includes(orderData.status)) {
+            setTrackingOrderId(savedOrderId);
+            setActiveView('pickup-tracking');
+          } else if (orderData.status === 'accepted' || orderData.status === 'on_the_way') {
             // Redirect to tracking
             setTrackingOrderId(savedOrderId);
             setTrackingRider(orderData.rider);
@@ -217,10 +233,25 @@ function CustomerAppInner() {
     restorePendingOrder();
   }, [customerUser]);
 
-  // Fetch products on mount
+  // Reload after sign-in, selecting an outlet, and opening the menu.
+  // Ignore stale requests when the customer changes branch or session.
   useEffect(() => {
-    fetchProducts();
-  }, [tableCtx?.branchId]);
+    let cancelled = false;
+    setProducts([]);
+    setProductsLoading(true);
+    setProductsError(false);
+    loadCustomerMenu<Product>(tableCtx?.branchId || selectedOutlet?.id, (branchId) =>
+      supabase.rpc('get_table_guest_menu', { _branch_id: branchId }),
+    ).then((data) => {
+      if (!cancelled) setProducts(data);
+    }).catch((error) => {
+      console.error('Error fetching customer menu:', error);
+      if (!cancelled) setProductsError(true);
+    }).finally(() => {
+      if (!cancelled) setProductsLoading(false);
+    });
+    return () => { cancelled = true; };
+  }, [tableCtx?.branchId, selectedOutlet?.id, user?.id, isAuthenticated, activeView === 'menu', menuRetry]);
 
   // Real-time subscription for active orders
   useEffect(() => {
@@ -231,7 +262,7 @@ function CustomerAppInner() {
         .from('customer_orders')
         .select('*', { count: 'exact', head: true })
         .eq('user_id', customerUser.id)
-        .in('status', ['pending', 'accepted', 'on_the_way']);
+        .in('status', ['pending', 'accepted', 'preparing', 'ready', 'on_the_way']);
       
       setActiveOrdersCount(count || 0);
     };
@@ -240,7 +271,7 @@ function CustomerAppInner() {
 
     // Subscribe to order changes
     const channel = supabase
-      .channel('customer_active_orders')
+      .channel(`customer-active-${customerUser.id}-${crypto.randomUUID()}`)
       .on(
         'postgres_changes',
         {
@@ -267,7 +298,7 @@ function CustomerAppInner() {
               if (newStatus === 'accepted') {
                 toast({
                   title: "✅ Pesanan Diterima!",
-                  description: "Rider telah menerima pesanan Anda",
+                  description: (payload.new as any).order_type === 'outlet_pickup' ? "Kasir telah menerima pesanan Anda" : "Pesanan Anda telah diterima",
                 });
                 
                 // Auto-redirect to tracking if it's the last pending order
@@ -275,6 +306,8 @@ function CustomerAppInner() {
                 if (savedOrderId === (payload.new as any).id) {
                   fetchOrderForTracking(savedOrderId);
                 }
+              } else if (newStatus === 'preparing' || newStatus === 'ready') {
+                toast({ title: newStatus === 'ready' ? 'Pesanan siap!' : 'Pesanan diterima & sedang dibuat', description: newStatus === 'ready' ? 'Cek status pesanan untuk pengambilan.' : 'Barista sedang menyiapkan pesananmu.' });
               } else if (newStatus === 'on_the_way') {
                 toast({
                   title: "🚗 Rider Dalam Perjalanan!",
@@ -355,7 +388,12 @@ function CustomerAppInner() {
         return;
       }
 
-      if (orderData && (orderData as any).order_type === 'outlet_delivery' && (orderData as any).courier_code) {
+      if (orderData && orderTrackingView(orderData) === 'pickup-tracking') {
+        setTrackingOrderId(orderId);
+        setActiveView('pickup-tracking');
+        return;
+      }
+      if (orderData && orderTrackingView(orderData) === 'courier-tracking') {
         setTrackingOrderId(orderId);
         setActiveView('courier-tracking');
         return;
@@ -385,12 +423,16 @@ function CustomerAppInner() {
   };
 
   const fetchCustomerProfile = async () => {
+    if (!user?.id) return;
     try {
-      const { data, error } = await supabase
-        .from('customer_users')
-        .select('*')
-        .eq('user_id', user?.id)
-        .single();
+      const load = () => supabase.from('customer_users').select('*').eq('user_id', user?.id).maybeSingle();
+      let { data, error }: any = await load();
+      // PIN sign-ups create their member row right after sign-in; link and retry once.
+      if ((!data || error) && user?.email?.endsWith('@member.zegercoffee.com')) {
+        await supabase.rpc('ensure_pin_customer' as any, { _name: 'Member' });
+        ({ data, error } = await load());
+      }
+      if (!error && !data) error = { code: 'PGRST116' };
 
       if (error && error.code === 'PGRST116') {
         // No profile exists, user needs to complete registration
@@ -413,28 +455,11 @@ function CustomerAppInner() {
     }
   };
 
-  const fetchProducts = async () => {
-    try {
-      if (tableCtx) {
-        const { data, error } = await supabase.rpc('get_table_guest_menu', { _branch_id: tableCtx.branchId });
-        if (error) throw error;
-        setProducts((Array.isArray(data) ? data : []) as unknown as Product[]);
-        return;
-      }
-      const { data, error } = await supabase
-        .from('products')
-        .select('*')
-        .eq('is_active', true)
-        .eq('show_in_customer_app', true);
-
-      if (error) throw error;
-      setProducts(data || []);
-    } catch (error) {
-      console.error('Error fetching products:', error);
-    }
-  };
-
   const addToCart = (product: Product, quantity: number = 1, customizations: any = {}) => {
+    if ((product as any).sold_out) {
+      toast({ title: 'Menu sedang habis', description: 'Menu ini habis di cabang yang dipilih. Coba cabang lain.', variant: 'destructive' });
+      return;
+    }
     console.log('🛒 Adding to cart:', {
       productId: product.id,
       name: product.name,
@@ -497,7 +522,6 @@ function CustomerAppInner() {
     }
 
     setCart(next);
-    setSearchParams({});
     setActiveView('cart');
     toast({
       title: "Keranjang terisi",
@@ -576,6 +600,9 @@ function CustomerAppInner() {
     }
     if (!customerUser) return;
     try {
+      if (orderData.orderType === 'outlet_delivery' && !orderData.courier) {
+        throw new Error('Pilih layanan kurir sebelum melanjutkan pembayaran');
+      }
       console.log('🛒 Creating order with pending payment status...');
       
       // 1. Create order FIRST with status 'pending_payment'
@@ -589,8 +616,13 @@ function CustomerAppInner() {
           latitude: orderData.deliveryLat,
           longitude: orderData.deliveryLng,
           payment_method: 'pending', // Will be updated after payment method selection
-          total_price: orderData.totalPrice,
+          total_price: orderData.totalPrice + (orderData.benefitDiscount || 0),
           delivery_fee: orderData.deliveryFee,
+          ...(orderData.orderType === 'outlet_delivery' ? {
+            courier_code: orderData.courier.courier_code,
+            courier_service_code: orderData.courier.service_code,
+            courier_name: orderData.courier.name,
+          } : {}),
           discount_amount: orderData.discount,
           status: 'pending_payment',
           ...(tableCtx && orderData.outletId === tableCtx.branchId ? { table_number: tableCtx.table } : {}),
@@ -624,6 +656,11 @@ function CustomerAppInner() {
       }
 
       console.log('✅ Order items created');
+      if (orderData.benefitCode) {
+        const {data,error} = await supabase.functions.invoke('doku-payment',{body:{action:'apply_order_voucher',order_id:order.id,voucher_code:orderData.benefitCode}});
+        if (error || data?.error) throw new Error(data?.error || 'Voucher belum dapat dipakai');
+        orderData = {...orderData,totalPrice:data.total_price};
+      }
 
       // 3. Save order data with order ID
       setPendingOrderData({
@@ -653,32 +690,17 @@ function CustomerAppInner() {
     try {
       console.log('✅ Payment confirmed, processing order:', pendingOrderData.orderId);
 
-      // Update order status from pending_payment to pending (waiting for rider)
-      const { error: updateError } = await supabase
-        .from('customer_orders')
-        .update({
-          payment_method: paymentMethod || 'qris',
-          status: 'pending', // Change to pending (waiting for rider)
-          ...(pendingOrderData.orderType === 'outlet_delivery' && pendingOrderData.courier ? {
-            courier_code: pendingOrderData.courier.courier_code,
-            courier_service_code: pendingOrderData.courier.service_code,
-            courier_name: pendingOrderData.courier.name,
-          } : {}),
-        } as any)
-        .eq('id', pendingOrderData.orderId);
-
-      if (updateError) {
-        console.error('❌ Order update error:', updateError);
-        throw updateError;
+      // Manual proof submission is server-scoped; no client UPDATE policy is needed.
+      // Online gateways already confirm payment server-side; never regress their status.
+      if (paymentMethod === 'qris_manual') {
+        const { error } = await supabase.rpc('submit_customer_qris_proof', { _order: pendingOrderData.orderId });
+        if (error) throw error;
+      } else {
+        const { data: confirmed, error } = await supabase.from('customer_orders').select('status').eq('id', pendingOrderData.orderId).single();
+        if (error || !confirmed || confirmed.status === 'pending_payment') throw new Error('Pembayaran belum terkonfirmasi');
       }
 
-      // Call the courier automatically for delivery orders (customer never deals with it)
-      if (pendingOrderData.orderType === 'outlet_delivery' && pendingOrderData.courier) {
-        supabase.functions.invoke('courier-delivery', { body: {
-          action: 'book', order_id: pendingOrderData.orderId,
-          courier_code: pendingOrderData.courier.courier_code, service_code: pendingOrderData.courier.service_code,
-        } }).catch((e) => console.error('courier booking', e));
-      }
+      // Courier booking is performed by the verified payment server, not browser state.
 
       // Update user points if used
       if (pendingOrderData.pointsUsed > 0) {
@@ -715,18 +737,20 @@ function CustomerAppInner() {
       );
       
       setPendingOrderData(null);
-      setActiveView('order-success');
+      localStorage.setItem('zeger-last-pending-order', pendingOrderData.orderId);
+      setTrackingOrderId(pendingOrderData.orderId);
+      setActiveView(pendingOrderData.orderType === 'outlet_pickup' ? 'pickup-tracking' : 'order-success');
 
       toast({
-        title: "✅ Pembayaran Berhasil!",
-        description: "Pesanan Anda sedang diproses",
+        title: paymentMethod === 'qris_manual' ? 'Bukti bayar terkirim' : '✅ Pembayaran Berhasil!',
+        description: paymentMethod === 'qris_manual' ? 'Kasir akan memeriksa pembayaran lalu menerima pesanan Anda.' : 'Pesanan Anda sedang diproses',
       });
 
     } catch (error) {
       console.error('Error confirming order:', error);
       toast({
         title: "Error",
-        description: "Gagal konfirmasi pembayaran",
+        description: error instanceof Error ? error.message : "Gagal mengirim pesanan. Coba kirim bukti lagi.",
         variant: "destructive"
       });
     }
@@ -767,8 +791,7 @@ function CustomerAppInner() {
             orderId={orderId} 
             userRole="customer"
             onBack={() => {
-              setSearchParams({});
-              setActiveView('orders');
+              goBack('orders');
             }}
           />
         ) : (
@@ -794,7 +817,7 @@ function CustomerAppInner() {
               <CustomerLoyalty
                 customerUser={customerUser}
                 onNavigate={(view) => setActiveView(view as View)}
-                onBack={() => setActiveView('home')}
+                onBack={() => goBack('home')}
               />
             )}
             {activeView === 'promo-reward' && (
@@ -804,10 +827,10 @@ function CustomerAppInner() {
               />
             )}
             {activeView === 'vouchers' && <CustomerVouchers customerUser={customerUser} />}
-            {activeView === 'subscription' && <CustomerSubscription customerUser={customerUser} onBack={() => setActiveView('home')} />}
-            {activeView === 'referral' && <CustomerReferral customerUser={customerUser} onBack={() => setActiveView('home')} />}
-            {activeView === 'care' && <CustomerCare onBack={() => setActiveView('home')} />}
-            {activeView === 'notifications' && <CustomerNotifications customerUser={customerUser} onBack={() => setActiveView('home')} />}
+            {activeView === 'subscription' && <CustomerSubscription customerUser={customerUser} onBack={() => goBack('home')} />}
+            {activeView === 'referral' && <CustomerReferral customerUser={customerUser} onBack={() => goBack('home')} />}
+            {activeView === 'care' && <CustomerCare onBack={() => goBack('home')} />}
+            {activeView === 'notifications' && <CustomerNotifications customerUser={customerUser} onBack={() => goBack('home')} />}
             {activeView === 'orders' && (
               <CustomerOrders customerUser={customerUser} onReorder={handleReorder} />
             )}
@@ -861,7 +884,14 @@ function CustomerAppInner() {
             {activeView === 'menu' && (
               <CustomerMenu 
                 products={products}
+                loading={productsLoading}
+                loadError={productsError}
+                onRetry={() => setMenuRetry((value) => value + 1)}
                 onAddToCart={(product) => {
+                  if ((product as any).sold_out) {
+                    toast({ title: 'Menu sedang habis', description: 'Menu ini habis di cabang yang dipilih. Coba cabang lain.', variant: 'destructive' });
+                    return;
+                  }
                   setSelectedProduct(product);
                   setActiveView('product-detail');
                 }}
@@ -870,7 +900,7 @@ function CustomerAppInner() {
                 outletAddress={selectedOutlet?.address}
                 outletDistance={selectedOutlet?.distance}
                 onChangeOutlet={tableCtx ? undefined : () => setActiveView('outlets')}
-                onBack={tableCtx ? undefined : () => setActiveView('home')}
+                onBack={tableCtx ? undefined : () => goBack('home')}
                 orderMode={orderMode}
                 onOrderModeChange={tableCtx ? undefined : setOrderMode}
                 dineInTable={tableCtx?.table}
@@ -884,20 +914,17 @@ function CustomerAppInner() {
               <CustomerProductDetail
                 product={selectedProduct}
                 orderType={orderMode === 'delivery' ? 'delivery' : 'take-away'}
-                onBack={() => {
-                  setSelectedProduct(null);
-                  setActiveView('menu');
-                }}
+                onBack={() => goBack('menu')}
                 onAddToCart={addToCart}
                 cartItemCount={getTotalItems()}
                 onViewCart={() => {
-                  setSelectedProduct(null);
                   setActiveView('cart');
                 }}
               />
             )}
             {activeView === 'cart' && (
               <CustomerCartNew
+                onBack={() => goBack('menu')}
                 cart={cart}
                 outletName={selectedOutlet?.name}
                 outletAddress={selectedOutlet?.address}
@@ -934,7 +961,7 @@ function CustomerAppInner() {
                 dineInTable={tableCtx?.table}
                 submitting={guestSubmitting}
                 onConfirm={handleProceedToPayment}
-                onBack={() => setActiveView('cart')}
+                onBack={() => goBack('cart')}
                 onChangeOutlet={tableCtx ? undefined : () => setActiveView('outlets')}
                 initialOrderType={orderMode === 'delivery' ? 'outlet_delivery' : 'outlet_pickup'}
                 suggestions={products}
@@ -960,7 +987,7 @@ function CustomerAppInner() {
                 orderId={pendingOrderData.orderId}
                 totalAmount={pendingOrderData.totalPrice}
                 orderType={pendingOrderData.orderType}
-                onBack={() => setActiveView('checkout')}
+                onBack={() => goBack('checkout')}
                 onSuccess={handleConfirmOrder}
               />
             )}
@@ -1023,10 +1050,11 @@ function CustomerAppInner() {
                 }}
               />
             )}
+            {activeView === 'pickup-tracking' && trackingOrderId && <CustomerPickupTracking orderId={trackingOrderId} onBack={() => goBack('orders')} />}
             {activeView === 'courier-tracking' && trackingOrderId && (
               <CustomerCourierTracking
                 orderId={trackingOrderId}
-                onBack={() => { setActiveView('orders'); setTrackingOrderId(null); }}
+                onBack={() => goBack('orders')}
                 onCompleted={() => {
                   toast({ title: "Pesanan Selesai!", description: "Terima kasih telah menggunakan Zeger" });
                   setActiveView('orders'); setTrackingOrderId(null);
@@ -1040,6 +1068,7 @@ function CustomerAppInner() {
                 customerLat={trackingCoordinates.lat}
                 customerLng={trackingCoordinates.lng}
                 deliveryAddress={trackingCoordinates.address}
+                onBack={() => goBack('orders')}
                 onCompleted={() => {
                   toast({
                     title: "Pesanan Selesai!",
@@ -1072,6 +1101,5 @@ export default function CustomerApp() {
   const [showIntro, setShowIntro] = useState(() => {
     try { return !readTableContext() && !localStorage.getItem(ONBOARDING_KEY); } catch { return false; }
   });
-  if (showIntro) return <CustomerOnboarding onDone={() => setShowIntro(false)} />;
-  return <CustomerAppInner />;
+  return <><CustomerLocationNotice />{showIntro ? <CustomerOnboarding onDone={() => setShowIntro(false)} /> : <CustomerAppInner />}</>;
 }

@@ -1,0 +1,1 @@
+REVOKE EXECUTE ON FUNCTION public.branch_in_my_tenant(uuid) FROM PUBLIC, anon;

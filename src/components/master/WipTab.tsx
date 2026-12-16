@@ -7,6 +7,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { toast } from 'sonner';
 import { Plus, Trash2, FlaskConical } from 'lucide-react';
+import { ExcelBulkButtons } from './ExcelBulkButtons';
+import { wipExcel } from './master-excel-io';
 
 const db = supabase as any;
 const rp = (n: number) => `Rp${Math.round(n || 0).toLocaleString('id-ID')}`;
@@ -68,9 +70,12 @@ export const WipTab = ({ materials, branchId, reload }: { materials: Mat[]; bran
     reload();
   };
 
-  if (!wips.length) return <Card><CardContent className="p-8 text-center text-muted-foreground">Belum ada bahan WIP. Tambahkan di tab "Bahan Baku" dengan tipe "WIP (Setengah Jadi)", mis. Espresso Shot, Simple Syrup.</CardContent></Card>;
+  const excel = <ExcelBulkButtons kind={wipExcel} title="Bahan WIP" onDone={() => { reload(); load(); }} />;
+  if (!wips.length) return <div className="space-y-3">{excel}<Card><CardContent className="p-8 text-center text-muted-foreground">Belum ada bahan WIP. Tambahkan di tab "Bahan Baku" dengan tipe "WIP (Setengah Jadi)", mis. Espresso Shot, Simple Syrup.</CardContent></Card></div>;
 
   return (
+    <div className="space-y-3">
+    {excel}
     <div className="grid lg:grid-cols-2 gap-4">
       <Card>
         <CardHeader><CardTitle className="text-base flex items-center gap-2"><FlaskConical className="h-4 w-4" />Komposisi WIP per Batch</CardTitle></CardHeader>
@@ -122,6 +127,7 @@ export const WipTab = ({ materials, branchId, reload }: { materials: Mat[]; bran
           </CardContent>
         </Card>
       )}
+    </div>
     </div>
   );
 };

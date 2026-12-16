@@ -1,3 +1,6 @@
+import { MemberBenefitsDialog, type MemberBenefit } from '@/components/loyalty/MemberBenefits';
+import { lookupRedemption } from '@/lib/loyalty';
+import { memberDiscount } from '@/lib/member-discount';
 import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -12,11 +15,12 @@ import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 import { MobileSuccessModal } from "./MobileSuccessModal";
 import { MobileCustomerQuickAdd } from "./MobileCustomerQuickAdd";
+import { MemberSearch } from "@/components/loyalty/MemberSearch";
 import { MemberScanDialog, awardLoyaltyPoints, type LoyaltyMember } from "@/components/loyalty/MemberScanDialog";
 import { LoyaltyRedeemDialog, type AppliedRedemption } from "@/components/loyalty/LoyaltyRedeemDialog";
 import { PointsHistoryList } from "@/components/loyalty/PointsHistoryList";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { getLoyaltyEarnSettings, useRedemption, DEFAULT_EARN_SETTINGS, type LoyaltyEarnSettings } from "@/lib/loyalty";
+import { getLoyaltyEarnSettings, DEFAULT_EARN_SETTINGS, type LoyaltyEarnSettings } from "@/lib/loyalty";
 import { cn } from "@/lib/utils";
 import { getTodayJakarta } from "@/lib/date";
 interface Product {
@@ -62,6 +66,7 @@ const MobileSellerEnhanced = () => {
   const [member, setMember] = useState<LoyaltyMember | null>(null);
   const [memberScanOpen, setMemberScanOpen] = useState(false);
   const [redeemOpen, setRedeemOpen] = useState(false);
+  const [benefitsOpen,setBenefitsOpen] = useState(false);
   const [pointsHistoryOpen, setPointsHistoryOpen] = useState(false);
   const [redemption, setRedemption] = useState<AppliedRedemption | null>(null);
   const [loyaltySettings, setLoyaltySettings] = useState<LoyaltyEarnSettings>(DEFAULT_EARN_SETTINGS);
@@ -345,6 +350,15 @@ const MobileSellerEnhanced = () => {
       { duration: 2000 }
     );
   };
+  const applyBenefit = async (b:MemberBenefit) => {
+    if (b.product_id && !cart.some(i => i.product_id===b.product_id)) { toast.error('Tambahkan menu voucher ke keranjang terlebih dahulu');return; }
+    const info=await lookupRedemption(b.code);
+    if (!info || info.status!=='active') throw new Error('Voucher tidak aktif');
+    const amount=calculateCartTotal();
+    const productAmount = cart.filter(i => i.product_id===info.product_id).reduce((n,i) => n + (stockItems.find(s => s.product_id===i.product_id)?.product.price || 0)*i.quantity,0);
+    setDiscountValue(0);
+    setRedemption({code:b.code,discount:memberDiscount(info,amount,productAmount),terms:info,reward_name:b.reward_name,points_spent:0,remaining_points:member?.points || 0});
+  };
   const removeFromCart = (productId: string) => {
     const currentCartItem = cart.find(item => item.product_id === productId);
     if (!currentCartItem) return;
@@ -443,12 +457,13 @@ const MobileSellerEnhanced = () => {
       let totalAmount = 0;
       const transactionItems = cart.map(cartItem => {
         const stockItem = stockItems.find(s => s.product_id === cartItem.product_id);
-        const itemTotal = stockItem!.product.price * cartItem.quantity;
+        if (!stockItem) throw new Error('Menu tidak lagi tersedia; muat ulang stok');
+        const itemTotal = stockItem.product.price * cartItem.quantity;
         totalAmount += itemTotal;
         return {
           product_id: cartItem.product_id,
           quantity: cartItem.quantity,
-          unit_price: stockItem!.product.price,
+          unit_price: stockItem.product.price,
           total_price: itemTotal
         };
       });
@@ -457,7 +472,7 @@ const MobileSellerEnhanced = () => {
       let finalAmount = Math.max(0, totalAmount - discountAmount);
       
       // Safety check: Prevent Rp 0 transactions when items exist
-      if (finalAmount === 0 && totalAmount > 0) {
+      if (finalAmount === 0 && totalAmount > 0 && !redemption) {
         console.error('Transaction would have Rp 0 final amount. Using total instead.');
         toast.error("Diskon terlalu besar. Diskon dibatalkan untuk transaksi ini.");
         finalAmount = totalAmount;
@@ -465,26 +480,35 @@ const MobileSellerEnhanced = () => {
 
       // Create transaction
       const transactionNumber = `TRX-${Date.now()}`;
-      const {
-        data: transaction,
-        error: transactionError
-      } = await supabase.from('transactions').insert([{
+      const txPayload = {
+        id: crypto.randomUUID(),
+
         transaction_number: transactionNumber,
         total_amount: totalAmount,
         discount_amount: discountAmount,
         final_amount: finalAmount,
         payment_method: paymentMethod,
         payment_proof_url: paymentProofUrl,
-        status: 'completed',
+        status: 'completed' as const,
         rider_id: profile?.id,
         branch_id: profile?.branch_id,
         customer_id: selectedCustomer && selectedCustomer !== 'general' && selectedCustomer !== '' ? selectedCustomer : null,
         transaction_latitude: currentLocation?.lat || null,
         transaction_longitude: currentLocation?.lng || null,
         location_name: currentLocation?.name || null,
+        source_type: 'rider',
         member_id: member?.id || null
-      }]).select().single();
-      if (transactionError) throw transactionError;
+      };
+      let transaction: {id:string};
+      if (redemption?.code) {
+        const {data,error} = await supabase.rpc('rider_record_member_sale',{_tx:txPayload,_items:transactionItems,_code:redemption.code});
+        if (error || !data) throw error || new Error('Transaksi voucher gagal');
+        transaction={id:data};
+      } else {
+        const {data,error} = await supabase.from('transactions').insert(txPayload).select().single();
+        if (error || !data) throw error || new Error('Transaksi gagal');
+        transaction=data;
+      }
 
       // Award loyalty points for scanned member
       if (member?.id) {
@@ -501,27 +525,14 @@ const MobileSellerEnhanced = () => {
         }
       }
 
-      // Consume loyalty redemption code
-      if (redemption?.code) {
-        try {
-          await useRedemption(redemption.code, totalAmount, 'rider', transaction.id);
-        } catch (err) {
-          console.error('use_redemption failed', err);
-        }
+      if (!redemption?.code) {
+        const itemsWithTransactionId = transactionItems.map(item => ({...item,transaction_id:transaction.id}));
+        const {error:itemsError}=await supabase.from('transaction_items').insert(itemsWithTransactionId);
+        if (itemsError) throw itemsError;
       }
 
-      // Add transaction items
-      const itemsWithTransactionId = transactionItems.map(item => ({
-        ...item,
-        transaction_id: transaction.id
-      }));
-      const {
-        error: itemsError
-      } = await supabase.from('transaction_items').insert(itemsWithTransactionId);
-      if (itemsError) throw itemsError;
-
       // Update rider stock with atomic decrement (prevent negative stock)
-      for (const cartItem of cart) {
+      for (const cartItem of redemption?.code ? [] : cart) {
         const { data: updatedInventory, error: updateError } = await supabase.rpc(
           'decrement_rider_stock',
           {
@@ -561,14 +572,17 @@ const MobileSellerEnhanced = () => {
   };
 
   const calculateDiscount = (subtotal: number) => {
-    const redemptionDiscount = redemption?.discount || 0;
+    if (redemption) {
+      const productAmount = cart.filter(i => i.product_id===redemption.terms?.product_id).reduce((n,i) => n+(stockItems.find(s => s.product_id===i.product_id)?.product.price || 0)*i.quantity,0);
+      return redemption.terms ? memberDiscount(redemption.terms,subtotal,productAmount) : Math.min(redemption.discount,subtotal);
+    }
     if (discountType === 'percentage') {
       const percentageDiscount = (subtotal * discountValue) / 100;
       // Cap percentage discount at 100%
-      return Math.min(percentageDiscount + redemptionDiscount, subtotal);
+      return Math.min(percentageDiscount, subtotal);
     }
     // Cap amount discount at subtotal (prevent negative final amount)
-    return Math.min(discountValue + redemptionDiscount, subtotal);
+    return Math.min(discountValue, subtotal);
   };
 
   const calculateFinalTotal = () => {
@@ -577,7 +591,7 @@ const MobileSellerEnhanced = () => {
     const final = Math.max(0, subtotal - discount);
     
     // Additional safety check: if items exist but final is 0, use subtotal
-    if (cart.length > 0 && final === 0 && subtotal > 0) {
+    if (cart.length > 0 && final === 0 && subtotal > 0 && !redemption) {
       console.warn('Final amount is 0 but cart has items. Using subtotal instead.');
       return subtotal;
     }
@@ -668,6 +682,10 @@ const MobileSellerEnhanced = () => {
                 </div>
               </CardHeader>
               <CardContent>
+                <div className="mb-3 flex items-center gap-2">
+                  <MemberSearch onSelect={(m) => { setMember(m); setRedemption(null); }} />
+                  <Button variant="outline" size="icon" className="h-11 w-11 shrink-0 rounded-xl" aria-label="Scan QR member" onClick={() => setMemberScanOpen(true)}><QrCode className="h-5 w-5" /></Button>
+                </div>
                 <Select value={selectedCustomer} onValueChange={setSelectedCustomer}>
                   <SelectTrigger>
                     <SelectValue placeholder="Pilih pelanggan atau kosongkan" />
@@ -688,7 +706,7 @@ const MobileSellerEnhanced = () => {
                       <div>
                         <p className="text-sm font-semibold">{member.name || 'Member'}</p>
                         <p className="text-xs text-muted-foreground">
-                          {member.member_code} • {member.points ?? 0} poin
+                          {member.phone} • {member.member_code} • {member.points ?? 0} poin
                         </p>
                       </div>
                       <Button variant="ghost" size="sm" onClick={() => { setMember(null); setRedemption(null); }}>
@@ -696,8 +714,8 @@ const MobileSellerEnhanced = () => {
                       </Button>
                       </div>
                       <div className="mt-2 grid grid-cols-2 gap-2">
-                        <Button variant="outline" size="sm" onClick={() => setRedeemOpen(true)}>
-                          Tukar Poin
+                        <Button variant="outline" size="sm" onClick={() => setBenefitsOpen(true)}>
+                          Benefit & Voucher
                         </Button>
                         <Button variant="outline" size="sm" onClick={() => setPointsHistoryOpen(true)}>
                           Riwayat Poin
@@ -705,7 +723,7 @@ const MobileSellerEnhanced = () => {
                       </div>
                       {redemption && (
                         <p className="mt-2 text-xs text-destructive">
-                          {redemption.reward_name} ({redemption.code}) −Rp {redemption.discount.toLocaleString('id-ID')}
+                          {redemption.reward_name} ({redemption.code}) −Rp {calculateDiscount(calculateCartTotal()).toLocaleString('id-ID')}
                         </p>
                       )}
                       {loyaltySettings.min_transaction > 0 && calculateFinalTotal() < loyaltySettings.min_transaction && (
@@ -716,7 +734,7 @@ const MobileSellerEnhanced = () => {
                     </div>
                   ) : (
                     <Button variant="outline" className="w-full" onClick={() => setMemberScanOpen(true)}>
-                      <QrCode className="mr-2 h-4 w-4" /> Scan QR Member
+                      <QrCode className="mr-2 h-4 w-4" /> Scan atau cari member
                     </Button>
                   )}
                 </div>
@@ -1018,6 +1036,7 @@ const MobileSellerEnhanced = () => {
           onSelect={setMember}
           amount={calculateFinalTotal()}
         />
+        <MemberBenefitsDialog open={benefitsOpen} onOpenChange={setBenefitsOpen} memberId={member?.id} memberName={member?.name} points={member?.points || 0} onRedeemMore={() => {setBenefitsOpen(false);setRedeemOpen(true);}} onUse={b => {applyBenefit(b).catch(e => toast.error(e.message));}} />
         <LoyaltyRedeemDialog
           open={redeemOpen}
           onOpenChange={setRedeemOpen}
@@ -1025,6 +1044,7 @@ const MobileSellerEnhanced = () => {
           memberPoints={member?.points ?? 0}
           amount={calculateCartTotal()}
           onRedeemed={(r) => {
+            setDiscountValue(0);
             setRedemption(r);
             setMember(m => (m ? { ...m, points: r.remaining_points } : m));
           }}

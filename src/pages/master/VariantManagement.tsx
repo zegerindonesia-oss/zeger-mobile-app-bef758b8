@@ -10,6 +10,8 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Plus, Pencil, Trash2, Layers, X } from "lucide-react";
+import { ExcelBulkButtons } from "@/components/master/ExcelBulkButtons";
+import { variantExcel } from "@/components/master/master-excel-io";
 
 type Scope = "all" | "brand" | "category" | "sub_category" | "product";
 interface Opt { name: string; price: number }
@@ -118,7 +120,10 @@ export default function VariantManagement() {
           <h1 className="text-2xl font-bold flex items-center gap-2"><Layers className="h-6 w-6 text-primary" /> Varian Menu</h1>
           <p className="text-sm text-muted-foreground">Atur Size, Ice Level, Sugar Level, Topping sekali, lalu terapkan ke semua menu, brand, kategori, atau menu tertentu.</p>
         </div>
-        <Button onClick={() => setForm({ ...empty, options: [{ name: "", price: 0 }] })}><Plus className="h-4 w-4 mr-1" /> Grup Varian</Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <ExcelBulkButtons kind={variantExcel} title="Varian Menu" onDone={load} />
+          <Button onClick={() => setForm({ ...empty, options: [{ name: "", price: 0 }] })}><Plus className="h-4 w-4 mr-1" /> Grup Varian</Button>
+        </div>
       </div>
 
       {groups.length === 0 && (

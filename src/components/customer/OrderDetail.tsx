@@ -1,3 +1,4 @@
+import { useOrderReference } from '@/hooks/useOrderReference';
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -11,6 +12,8 @@ import { format } from "date-fns";
 import { artworkFor, formatRupiah, onArtError } from "@/lib/customer-art";
 import { describeCustomizations } from "@/lib/customer-pricing";
 import { cn } from "@/lib/utils";
+import { PaymentProof } from './PaymentProof';
+import { CourierDeliveryPanel } from '@/components/pos/CourierDeliveryPanel';
 
 interface OrderDetailProps {
   orderId: string;
@@ -60,6 +63,7 @@ const statusConfig: Record<string, { label: string; tone: Tone; icon: any }> = {
   confirmed: { label: 'Dikonfirmasi', tone: 'move', icon: CheckCircle },
   in_progress: { label: 'Dalam Pengiriman', tone: 'move', icon: Navigation },
   preparing: { label: 'Sedang Diproses', tone: 'move', icon: Package },
+  ready: { label: 'Siap Diambil', tone: 'move', icon: Store },
   on_delivery: { label: 'Dalam Pengiriman', tone: 'move', icon: Navigation },
   delivered: { label: 'Pesanan Selesai', tone: 'done', icon: CheckCircle },
   completed: { label: 'Selesai', tone: 'done', icon: CheckCircle },
@@ -83,6 +87,7 @@ const toneDot: Record<Tone, string> = {
 
 export const OrderDetail = ({ orderId, userRole, onBack }: OrderDetailProps) => {
   const navigate = useNavigate();
+  const reference = useOrderReference(orderId);
   const [order, setOrder] = useState<OrderData | null>(null);
   const [statusHistory, setStatusHistory] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -181,7 +186,13 @@ export const OrderDetail = ({ orderId, userRole, onBack }: OrderDetailProps) => 
 
   const handleCancelOrder = async () => {
     if (!confirm('Yakin ingin membatalkan pesanan ini?')) return;
-    await handleUpdateStatus('cancelled');
+    if (userRole !== 'customer') { await handleUpdateStatus('cancelled'); return; }
+    setUpdating(true);
+    const { error } = await (supabase as any).rpc('customer_cancel_order', { _order: orderId });
+    setUpdating(false);
+    if (error) { toast.error(error.message || 'Gagal membatalkan pesanan'); return; }
+    toast.success('Pesanan dibatalkan');
+    fetchOrderDetail();
   };
 
   const handleCallRider = () => {
@@ -234,7 +245,7 @@ export const OrderDetail = ({ orderId, userRole, onBack }: OrderDetailProps) => 
         </button>
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-base font-extrabold">Detail Pesanan</h1>
-          <p className="cx-num truncate text-[11px] text-muted-foreground">#{order.id.slice(0, 8).toUpperCase()}</p>
+          <p className="cx-num truncate text-[11px] text-muted-foreground">{reference || '…'}</p>
         </div>
         <span className={cn('inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-bold', toneClass[statusInfo.tone])}>
           <StatusIcon className="h-3.5 w-3.5" /> {statusInfo.label}
@@ -275,6 +286,10 @@ export const OrderDetail = ({ orderId, userRole, onBack }: OrderDetailProps) => 
         </section>
 
         {/* Items */}
+        {order.payment_method === 'qris_manual' && <div className="space-y-2">
+          <PaymentProof orderId={order.id} />
+          {order.status === 'pending' && <p className="text-xs text-muted-foreground">Bukti terkirim. Menunggu pemeriksaan pembayaran oleh kasir.</p>}
+        </div>}
         <section className="cx-card cx-rise rounded-[26px] p-5">
           <h2 className="mb-3 flex items-center gap-2 text-sm font-extrabold">
             <Package className="h-4 w-4 text-zeger" /> Item pesanan
@@ -321,6 +336,8 @@ export const OrderDetail = ({ orderId, userRole, onBack }: OrderDetailProps) => 
             </div>
           </div>
         </section>
+
+        {order.order_type === 'outlet_delivery' && <CourierDeliveryPanel orderId={order.id} />}
 
         {/* Delivery / customer */}
         <section className="cx-card cx-rise space-y-3 rounded-[26px] p-5">
@@ -394,8 +411,8 @@ export const OrderDetail = ({ orderId, userRole, onBack }: OrderDetailProps) => 
 
         {/* Actions */}
         <section className="space-y-2.5 pt-1">
-          {userRole === 'customer' && order.status === 'pending' && (
-            <button onClick={handleCancelOrder} disabled={updating} className="cx-btn cx-btn-ghost w-full py-3.5 text-xs text-destructive">
+          {userRole === 'customer' && (['pending', 'pending_payment', 'accepted'].includes(order.status) || ((order as any).order_type === 'on_the_wheels' && ['in_progress', 'arrived'].includes(order.status))) && (
+            <button onClick={handleCancelOrder} disabled={updating} className="cx-btn cx-btn-ghost flex w-full items-center justify-center gap-2 py-3.5 text-xs text-destructive">
               {updating ? <Loader2 className="h-4 w-4 animate-spin" /> : <XCircle className="h-4 w-4" />} Batalkan pesanan
             </button>
           )}
@@ -427,7 +444,7 @@ export const OrderDetail = ({ orderId, userRole, onBack }: OrderDetailProps) => 
           )}
 
           {userRole === 'branch' && order.status !== 'cancelled' && order.status !== 'completed' && (
-            <button onClick={handleCancelOrder} disabled={updating} className="cx-btn cx-btn-ghost w-full py-3.5 text-xs text-destructive">
+            <button onClick={handleCancelOrder} disabled={updating} className="cx-btn cx-btn-ghost flex w-full items-center justify-center gap-2 py-3.5 text-xs text-destructive">
               Batalkan pesanan
             </button>
           )}

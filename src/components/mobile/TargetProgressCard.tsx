@@ -56,7 +56,7 @@ export const TargetProgressCard = ({
   const actualPercentage = Math.round((currentSales / target) * 100);
 
   return (
-    <Card className="bg-gradient-to-br from-red-500 to-red-600 dark:from-red-600 dark:to-red-700 text-white border-0 shadow-lg overflow-hidden">
+    <Card className="rx-keep bg-gradient-to-br from-red-500 to-red-600 dark:from-red-600 dark:to-red-700 text-white border-0 shadow-lg overflow-hidden">
       <CardContent className="p-4 space-y-4">
         {/* Motivational Text */}
         <div className="text-center px-2">

@@ -1,3 +1,8 @@
+import { SALES_CHANNELS, salesChannel, salesChannelLabel } from '@/lib/sales-channel';
+import { fetchPaidAppSales } from '@/lib/paid-app-sales';
+import { CourierDeliveryPanel } from '@/components/pos/CourierDeliveryPanel';
+import { summarizeChannelSales } from '@/lib/sales-channel-summary';
+import { csvCell } from '@/lib/csv-safe';
 import { useState, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -43,6 +48,7 @@ interface TransactionItem {
 interface Transaction {
   id: string;
   transaction_number: string;
+  sales_channel: string;
   transaction_date: string;
   final_amount: number;
   status: string;
@@ -133,6 +139,7 @@ export const TransactionsEnhanced = () => {
     return searchParams.get('end_date') || formatYMD(getJakartaDate());
   });
   const [searchTerm, setSearchTerm] = useState("");
+  const [selectedChannel, setSelectedChannel] = useState("all");
   const [loading, setLoading] = useState(true);
   const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set());
   const [editingPayment, setEditingPayment] = useState<string | null>(null);
@@ -166,7 +173,7 @@ export const TransactionsEnhanced = () => {
     } else {
       fetchVoidedTransactions();
     }
-  }, [selectedRider, selectedPaymentMethod, startDate, endDate, activeTab, branchFilter]);
+  }, [selectedRider, selectedPaymentMethod, startDate, endDate, activeTab, branchFilter, selectedChannel]);
 
   const fetchRiders = async () => {
     try {
@@ -263,7 +270,7 @@ export const TransactionsEnhanced = () => {
 
       if (error) throw error;
 
-      setVoidedTransactions(data || []);
+      setVoidedTransactions((data || []).map(t => ({...t,sales_channel:'other'})));
 
     } catch (error) {
       console.error("Error fetching voided transactions:", error);
@@ -291,7 +298,7 @@ export const TransactionsEnhanced = () => {
           status,
           payment_method,
           customer_id,
-          rider_id
+          rider_id, source_type, total_amount, discount_amount
         `)
         .eq('status', 'completed')
         .eq('is_voided', false)
@@ -310,9 +317,13 @@ export const TransactionsEnhanced = () => {
         query = query.eq('payment_method', selectedPaymentMethod);
       }
 
-      const { data: riderData, error } = await query;
-      if (error) throw error;
-      const data = riderData || [];
+      const data: any[] = [];
+      for (let from=0;;from+=1000) {
+        const {data: page,error}=await query.range(from,from+999);
+        if (error) throw error;
+        data.push(...(page || []));
+        if (!page || page.length<1000) break;
+      }
 
       // Bulk fetch all related data to avoid N+1 queries
       const transactionIds = data.map(t => t.id);
@@ -327,6 +338,7 @@ export const TransactionsEnhanced = () => {
       const allItems: any[] = [];
       
       for (const chunk of transactionChunks) {
+        for (let from=0;;from+=1000) {
         const { data: batchItems, error: batchError } = await supabase
           .from('transaction_items')
           .select(`
@@ -337,10 +349,12 @@ export const TransactionsEnhanced = () => {
             unit_price,
             total_price
           `)
-          .in('transaction_id', chunk);
+          .in('transaction_id', chunk).range(from,from+999);
           
         if (batchError) throw batchError;
         allItems.push(...(batchItems || []));
+        if (!batchItems || batchItems.length<1000) break;
+        }
       }
       
       console.log(`📦 Total transaction items fetched: ${allItems.length}`);
@@ -414,7 +428,10 @@ export const TransactionsEnhanced = () => {
 
       // Combine all data efficiently
       const riderRows: any[] = data.map(transaction => ({
+        sales_channel: salesChannel(null, transaction.source_type || 'rider'),
         ...transaction,
+        discount_amount: Number(transaction.discount_amount || 0),
+        payments: [{method:transaction.payment_method,amount:Number(transaction.final_amount || 0)}],
         customers: { name: customersMap.get(transaction.customer_id)?.name || '-' },
         profiles: { full_name: ridersMap.get(transaction.rider_id)?.full_name || '-' },
         transaction_items: itemsMap.get(transaction.id) || []
@@ -426,7 +443,7 @@ export const TransactionsEnhanced = () => {
         for (let from = 0; ; from += 1000) {
           let pq = supabase
             .from('pos_transactions')
-            .select('id, transaction_number, created_at, total, status, payment_method_1, payment_method_2, customer_name, cashier_name, pos_transaction_items(id, product_id, product_name, qty, price, subtotal_item)')
+            .select('id, external_order_id, notes, transaction_number, created_at, order_type, subtotal, discount_bill, discount_item, total, status, payment_method_1, payment_method_2, amount_1, amount_2, customer_name, cashier_name, pos_transaction_items(id, product_id, product_name, qty, price, subtotal_item)')
             .eq('status', 'paid')
             .is('void_at', null)
             .gte('created_at', `${startDate}T00:00:00+07:00`)
@@ -434,27 +451,39 @@ export const TransactionsEnhanced = () => {
             .order('created_at', { ascending: false });
           if (branchFilter) pq = pq.eq('branch_id', branchFilter);
           const { data: page, error: pErr } = await pq.range(from, from + 999);
-          if (pErr) { console.error(pErr); break; }
+          if (pErr) throw pErr;
           posRows.push(...(page || []));
           if (!page || page.length < 1000) break;
         }
+        posRows.push(...await fetchPaidAppSales(startDate, endDate, branchFilter));
         if (selectedPaymentMethod !== "all") {
           posRows = posRows.filter((t) => [t.payment_method_1, t.payment_method_2].some((m) => m && posPaymentBucket(m) === selectedPaymentMethod));
         }
       }
+      const missingProductIds = [...new Set(posRows.flatMap(t => (t.pos_transaction_items || []).map((i:any) => i.product_id).filter(Boolean)))].filter(id => !productsMap.has(id));
+      for (const chunk of chunkArray(missingProductIds,150)) {
+        const {data: extra,error} = await supabase.from('products').select('id,name,cost_price').in('id',chunk);
+        if (error) throw error;
+        (extra || []).forEach(p => productsMap.set(p.id,p));
+      }
       const posMapped = posRows.map((t) => ({
         id: t.id,
         _pos: true,
+        _orderId: t._orderId || (t.external_order_id?.startsWith('APP-') ? t.external_order_id.slice(4) : undefined),
+        _service: t._service || (t.notes?.includes('Delivery') ? 'outlet_delivery' : undefined),
+        sales_channel: salesChannel(t.order_type),
         transaction_number: t.transaction_number || '-',
         transaction_date: t.created_at,
         final_amount: Number(t.total || 0),
+        discount_amount: Number(t.discount_bill || 0)+Number(t.discount_item || 0),
+        payments: [{method:t.payment_method_1,amount:Number(t.amount_1 || 0)},{method:t.payment_method_2,amount:Number(t.amount_2 || 0)}].filter(p => p.method),
         status: 'completed',
         payment_method: [t.payment_method_1, t.payment_method_2].filter(Boolean).join(' + '),
         customers: { name: t.customer_name || '-' },
         profiles: { full_name: t.cashier_name || 'Kasir' },
         transaction_items: (t.pos_transaction_items || []).map((i: any) => ({
           id: i.id, product_id: i.product_id, quantity: Number(i.qty || 0), unit_price: Number(i.price || 0),
-          total_price: Number(i.subtotal_item || 0), products: { name: i.product_name },
+          total_price: Number(i.subtotal_item || 0), products: { name: i.product_name, cost_price:productsMap.get(i.product_id)?.cost_price || 0 },
         })),
       }));
 
@@ -463,7 +492,8 @@ export const TransactionsEnhanced = () => {
       );
 
       // Apply search filter
-      const filteredData = transactionsWithDetails.filter(transaction => 
+      const channelRows = transactionsWithDetails.filter(t => selectedChannel === "all" || t.sales_channel === selectedChannel);
+      const filteredData = channelRows.filter(transaction => 
         searchTerm === "" || 
         transaction.transaction_number.toLowerCase().includes(searchTerm.toLowerCase()) ||
         transaction.customers?.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -493,6 +523,10 @@ export const TransactionsEnhanced = () => {
 
       console.log(`📊 Centralized calculations - Sales: ${formatCurrency(salesData.netSales)}, Raw Material Cost: ${formatCurrency(rawMaterialCost)}`);
 
+      if (selectedChannel !== 'all') {
+        setSummary(summarizeChannelSales(channelRows,posPaymentBucket));
+        return;
+      }
       setSummary({
         grossSales: salesData.grossSales,
         netSales: salesData.netSales,
@@ -542,7 +576,7 @@ export const TransactionsEnhanced = () => {
   };
 
   const exportToCSV = () => {
-    const headers = ['No. Transaksi', 'Tanggal', 'Pelanggan', 'Rider', 'Jumlah', 'Status', 'Metode Bayar', 'Items'];
+    const headers = ['No. Transaksi', 'Tanggal', 'Pelanggan', 'Rider', 'Jumlah', 'Status', 'Metode Bayar', 'Channel', 'Items'];
     const csvData = transactions.map(t => [
       t.transaction_number,
       formatDate(t.transaction_date),
@@ -551,11 +585,12 @@ export const TransactionsEnhanced = () => {
       t.final_amount,
       t.status,
       t.payment_method || '-',
+      salesChannelLabel(t.sales_channel),
       t.transaction_items?.map(item => `${item.products?.name} (${item.quantity}x ${formatCurrency(item.unit_price)})`).join('; ') || '-'
     ]);
 
     const csvContent = [headers, ...csvData]
-      .map(row => row.map(field => `"${field}"`).join(','))
+      .map(row => row.map(field => csvCell(field)).join(','))
       .join('\n');
 
     const blob = new Blob([csvContent], { type: 'text/csv' });
@@ -788,6 +823,7 @@ export const TransactionsEnhanced = () => {
                   </div>
                 )}
 
+                <div><label className="text-sm font-medium mb-2 block">Channel penjualan</label><Select value={selectedChannel} onValueChange={setSelectedChannel}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Semua Channel</SelectItem>{SALES_CHANNELS.map(c => <SelectItem key={c.id} value={c.id}>{c.label}</SelectItem>)}</SelectContent></Select></div>
                 {canPickBranch && (
                   <div>
                     <label className="text-sm font-medium text-gray-700 mb-2 block">Cabang</label>
@@ -907,7 +943,7 @@ export const TransactionsEnhanced = () => {
                             </button>
                           )}
                         </td>
-                        <td className="py-3 px-4 font-medium text-primary">{transaction.transaction_number}</td>
+                        <td className="py-3 px-4 font-medium text-primary">{transaction.transaction_number}<div className="mt-1"><Badge variant="secondary">{salesChannelLabel(transaction.sales_channel)}</Badge></div></td>
                         <td className="py-3 px-4 text-gray-600">{formatDate(transaction.transaction_date)}</td>
                         <td className="py-3 px-4 text-gray-600">{transaction.customers?.name || '-'}</td>
                         <td className="py-3 px-4 text-gray-600">
@@ -1006,6 +1042,7 @@ export const TransactionsEnhanced = () => {
                         <tr>
                           <td colSpan={9} className="py-0">
                             <div className="bg-gray-50 p-4 border-l-4 border-primary">
+                              {(transaction as any)._orderId && (transaction as any)._service === 'outlet_delivery' && <CourierDeliveryPanel orderId={(transaction as any)._orderId} />}
                               <h4 className="font-medium text-gray-900 mb-3">Detail Menu:</h4>
                               <div className="grid gap-2">
                                 {transaction.transaction_items.map((item) => (
@@ -1054,7 +1091,7 @@ export const TransactionsEnhanced = () => {
                 <tbody>
                   {voidedTransactions.map((transaction) => (
                     <tr key={transaction.id} className="border-b border-gray-100 hover:bg-gray-50">
-                      <td className="py-3 px-4 font-medium text-primary">{transaction.transaction_number}</td>
+                      <td className="py-3 px-4 font-medium text-primary">{transaction.transaction_number}<div className="mt-1"><Badge variant="secondary">{salesChannelLabel(transaction.sales_channel)}</Badge></div></td>
                       <td className="py-3 px-4 text-gray-600">
                         {transaction.voided_at ? formatDate(transaction.voided_at) : '-'}
                       </td>

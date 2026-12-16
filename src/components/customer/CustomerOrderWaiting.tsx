@@ -5,6 +5,7 @@ import { Phone, MapPin, Clock, XCircle, AlertCircle, MessageCircle } from 'lucid
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { cxArt } from '@/lib/customer-art';
+import { playAlertBeep } from '@/lib/audio';
 
 interface Rider {
   id: string;
@@ -49,6 +50,8 @@ export default function CustomerOrderWaiting({
         const newStatus = payload.new.status;
 
         if (newStatus === 'accepted' || newStatus === 'in_progress') {
+          playAlertBeep({ times: 2, freq: 1000, durationMs: 300, volume: 0.8, intervalMs: 400 });
+          if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
           toast({ title: 'Pesanan diterima!', description: `${rider.full_name} menerima pesanan kamu` });
           onAccepted();
         } else if (newStatus === 'rejected') {
@@ -149,15 +152,15 @@ export default function CustomerOrderWaiting({
             </div>
 
             <div className="grid grid-cols-2 gap-2.5">
-              <button onClick={() => rider.phone && (window.location.href = `tel:${rider.phone}`)} className="cx-btn cx-btn-ghost py-3 text-xs">
+              <button onClick={() => rider.phone && (window.location.href = `tel:${rider.phone}`)} className="cx-btn cx-btn-ghost inline-flex flex-row items-center justify-center gap-2 !h-12 !min-h-0 leading-none [&_svg]:shrink-0 [&_svg]:static py-3 text-xs">
                 <Phone className="h-4 w-4" /> Telepon
               </button>
-              <button onClick={handleWhatsAppRider} disabled={!waPhone} className="cx-btn cx-btn-ghost py-3 text-xs text-emerald-700">
+              <button onClick={handleWhatsAppRider} disabled={!waPhone} className="cx-btn cx-btn-ghost inline-flex flex-row items-center justify-center gap-2 !h-12 !min-h-0 leading-none [&_svg]:shrink-0 [&_svg]:static py-3 text-xs text-emerald-700">
                 <MessageCircle className="h-4 w-4" /> WhatsApp
               </button>
             </div>
 
-            <button onClick={onCancel} className="cx-btn cx-btn-ghost w-full py-3 text-xs text-destructive">
+            <button onClick={onCancel} className="cx-btn cx-btn-ghost inline-flex flex-row items-center justify-center gap-2 !h-12 !min-h-0 leading-none [&_svg]:shrink-0 [&_svg]:static w-full py-3 text-xs text-destructive">
               <XCircle className="h-4 w-4" /> Batalkan pesanan
             </button>
 
@@ -197,7 +200,7 @@ export default function CustomerOrderWaiting({
 
             <button
               onClick={() => { setShowRejectionDialog(false); onRejected(rejectionReason); }}
-              className="cx-btn cx-btn-ghost w-full py-3 text-sm"
+              className="cx-btn cx-btn-ghost inline-flex flex-row items-center justify-center gap-2 !h-12 !min-h-0 leading-none [&_svg]:shrink-0 [&_svg]:static w-full py-3 text-sm"
             >
               Tutup
             </button>

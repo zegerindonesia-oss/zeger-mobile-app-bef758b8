@@ -15,8 +15,6 @@ verify_jwt = true
 [functions.get-nearby-riders]
 verify_jwt = false
 
-[functions.send-order-request]
-verify_jwt = false
 
 [functions.rider-respond-order]
 verify_jwt = false
@@ -37,4 +35,13 @@ verify_jwt = true
 verify_jwt = false
 
 [functions.midtrans-qris]
+verify_jwt = false
+
+[functions.mayar-payment]
+verify_jwt = false
+
+[functions.doku-payment]
+verify_jwt = false
+
+[functions.customer-access]
 verify_jwt = false

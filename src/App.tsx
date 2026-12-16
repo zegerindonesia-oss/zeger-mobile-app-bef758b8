@@ -1,3 +1,4 @@
+import { FAQPage, TermsPage, RefundPolicyPage, ContactPage } from '@/pages/legal/LegalPages';
 import RiderLogin from './pages/RiderLogin';
 import { NativeSplash } from '@/components/NativeSplash';
 import Accounting from "@/pages/accounting/Accounting";
@@ -19,6 +20,7 @@ import POSKitchen from "./pages/pos/POSKitchen";
 import POSRiderOrders from "./pages/pos/POSRiderOrders";
 import MobileSeller from "./pages/MobileSeller";
 import CustomerApp from "./pages/CustomerApp";
+import MemberPortal from "./pages/MemberPortal";
 import TableLanding from "./pages/TableLanding";
 import CxLab from "./pages/dev/CxLab";
 import NotFound from "./pages/NotFound";
@@ -64,6 +66,7 @@ import POSDashboard from "./pages/pos/POSDashboard";
 import POSSettings from "./pages/pos/POSSettings";
 import POSReportsPage from "./pages/pos/POSReportsPage";
 import POSBackOfficeReports from "./pages/reports/POSBackOfficeReports";
+import POSProfitLossPage from "./pages/reports/POSProfitLoss";
 import POSTransactionsPage from "./pages/pos/POSTransactionsPage";
 import POSCashierPage from "./pages/pos/POSCashierPage";
 import StockCardRider from "./pages/inventory/StockCardRider";
@@ -76,6 +79,7 @@ import AppManagement from "./pages/settings/AppManagement";
 import PromoBannerManagement from "./pages/settings/PromoBannerManagement";
 import LoyaltyManagement from "./pages/settings/LoyaltyManagement";
 import CRMManagement from "./pages/settings/CRMManagement";
+import { CRM_ROLES, LOYALTY_ROLES } from "@/lib/crm-navigation";
 import CustomerAppSettings from "./pages/settings/CustomerAppSettings";
 import SubscriptionPlans from "./pages/settings/SubscriptionPlans";
 import TenantManagement from "./pages/settings/TenantManagement";
@@ -106,6 +110,10 @@ const App = () => (
             {import.meta.env.DEV && <Route path="/cx-lab" element={<CxLab />} />}
             <Route path="/r/:id" element={<DigitalReceipt />} />
             <Route path="/auth" element={<Auth />} />
+            <Route path="/faq" element={<FAQPage />} />
+            <Route path="/terms" element={<TermsPage />} />
+            <Route path="/refund-policy" element={<RefundPolicyPage />} />
+            <Route path="/kontak" element={<ContactPage />} />
             <Route path="/reset-password" element={<ResetPassword />} />
             <Route path="/landing" element={<FlowLanding />} />
             <Route path="/pitch" element={<FlowPitchDeck />} />
@@ -135,6 +143,8 @@ const App = () => (
               <CustomerApp />
             } />
             <Route path="/customer" element={<CustomerApp />} />
+            <Route path="/c/:slug" element={<MemberPortal />} />
+            <Route path="/customer-app/:slug" element={<MemberPortal />} />
             <Route path="/table" element={<TableLanding />} />
             <Route path="/rider-login" element={<RiderLogin />} />
             <Route path="/admin" element={
@@ -367,6 +377,9 @@ const App = () => (
                 </ModernLayout>
               </RoleBasedRoute>
             } />
+            <Route path="/crm" element={<Navigate to="/crm/dashboard" replace />} />
+            <Route path="/crm/loyalty/:section" element={<RoleBasedRoute allowedRoles={LOYALTY_ROLES}><ModernLayout><LoyaltyManagement /></ModernLayout></RoleBasedRoute>} />
+            <Route path="/crm/:section" element={<RoleBasedRoute allowedRoles={CRM_ROLES}><ModernLayout><CRMManagement /></ModernLayout></RoleBasedRoute>} />
             <Route path="/settings/app-management/crm" element={
               <RoleBasedRoute allowedRoles={['ho_admin', 'ho_owner', 'branch_manager', 'sb_branch_manager', 'finance', '1_HO_Admin', '1_HO_Owner', '2_Hub_Branch_Manager', '3_SB_Branch_Manager']}>
                 <ModernLayout>
@@ -533,6 +546,13 @@ const App = () => (
                 </ModernLayout>
               </RoleBasedRoute>
             } />
+            <Route path="/reports/pos-profit-loss" element={
+              <RoleBasedRoute allowedRoles={['ho_admin', 'ho_owner', 'finance', 'branch_manager', 'sb_branch_manager', '1_HO_Admin', '1_HO_Owner', '2_Hub_Branch_Manager', '3_SB_Branch_Manager']}>
+                <ModernLayout>
+                  <POSProfitLossPage />
+                </ModernLayout>
+              </RoleBasedRoute>
+            } />
             <Route path="/reports/sales" element={
               <RoleBasedRoute allowedRoles={['ho_admin', 'branch_manager', 'sb_branch_manager']}>
                 <ModernLayout>
@@ -565,7 +585,7 @@ const App = () => (
             
             <Route path="/branch-report" element={
               <RoleBasedRoute allowedRoles={['sb_report']}>
-                <BranchReportLayout><POSBackOfficeReports /></BranchReportLayout>
+                <BranchReportLayout />
               </RoleBasedRoute>
             } />
             {/* Branch Hub Report Routes */}

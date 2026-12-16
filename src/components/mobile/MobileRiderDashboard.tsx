@@ -1,3 +1,4 @@
+import RiderSalesAnalytics from '@/components/mobile/RiderSalesAnalytics';
 import React, { useState, useEffect, useRef } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -8,7 +9,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { 
   Package, Clock, DollarSign, TrendingUp,
-  MapPin, Users, Activity, Navigation, RefreshCw, Phone, BarChart3, Volume2, CalendarIcon
+  MapPin, Users, Activity, Navigation, RefreshCw, Phone, BarChart3, Volume2, CalendarIcon,
+  Smartphone as PhoneIcon, Map as MapIcon,
 } from "lucide-react";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -22,6 +24,9 @@ import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContai
 import { MobileIncomingOrder } from './MobileIncomingOrder';
 import { unlockAudio, playAlertBeep, ensureUnlockListeners } from '@/lib/audio';
 import { TargetProgressCard } from './TargetProgressCard';
+import { VESPA_SVG } from '@/components/customer/LiveRiderMap';
+import { appOrderNumber } from '@/lib/order-reference';
+import { useOrderReference } from '@/hooks/useOrderReference';
 
 interface DashboardStats {
   totalStock: number;
@@ -57,10 +62,35 @@ const MobileRiderDashboard = () => {
   const watchIdRef = useRef<number | null>(null);
   const [pendingOrders, setPendingOrders] = useState<any[]>([]);
   const [showOrderDialog, setShowOrderDialog] = useState(false);
+  const [queueOpen, setQueueOpen] = useState(false);
+  const [queue, setQueue] = useState<any[]>([]);
+  const loadQueue = async () => {
+    const { data: prof } = await supabase.from('profiles').select('id').eq('user_id', user?.id).single();
+    if (!prof) return;
+    const { data } = await supabase.from('customer_orders')
+      .select('*, customer_users!customer_orders_user_id_fkey(name, phone), customer_order_items(id, product_id, quantity, price, products(name, code))')
+      .eq('rider_profile_id', prof.id).eq('order_type', 'on_the_wheels')
+      .in('status', ['pending', 'accepted', 'in_progress', 'arrived']);
+    const sorted = (data || []).sort((a: any, b: any) => new Date(a.scheduled_at || a.created_at).getTime() - new Date(b.scheduled_at || b.created_at).getTime());
+    const { data: done } = await supabase.from('customer_orders')
+      .select('*, customer_users!customer_orders_user_id_fkey(name, phone), customer_order_items(id, product_id, quantity, price, products(name, code))')
+      .eq('rider_profile_id', prof.id).eq('order_type', 'on_the_wheels')
+      .in('status', ['delivered', 'completed', 'cancelled', 'rejected'])
+      .order('updated_at', { ascending: false }).limit(30);
+    const all = [...sorted, ...(done || [])];
+    const { data: refs } = await supabase.rpc('order_transaction_references', { _orders: all.map(o => o.id) });
+    const numbers = new Map((refs || []).map(r => [r.order_id, r.transaction_number]));
+    const withReference = (o: any) => ({ ...o, _ref: numbers.get(o.id) || appOrderNumber(o) });
+    setQueue(sorted.map(withReference));
+    setQueueHistory((done || []).map(withReference));
+  };
+  const [queueHistory, setQueueHistory] = useState<any[]>([]);
+  const [queueTab, setQueueTab] = useState<'active' | 'history'>('active');
   const [riderProfile, setRiderProfile] = useState<RiderProfile | null>(
     userProfile?.id ? { id: userProfile.id, full_name: (userProfile as any).full_name || "" } : null
   );
   const [currentOrder, setCurrentOrder] = useState<any>(null);
+  const currentReference = useOrderReference(currentOrder?.id);
   const [riderLocation, setRiderLocation] = useState<{ lat: number; lng: number } | null>(null);
   const [showSoundBanner, setShowSoundBanner] = useState(false);
   
@@ -1049,8 +1079,76 @@ const MobileRiderDashboard = () => {
             <button type="button" className="ml-1 underline" onClick={() => { gpsErrorShownRef.current = false; stopLocationTracking(); startLocationTracking(); }}>Aktifkan</button>
           )}
         </div>
-        {loading && <span className="text-xs text-muted-foreground animate-pulse">Memuat data...</span>}
+        <div className="flex items-center gap-2">
+          {loading && <span className="text-xs text-muted-foreground animate-pulse">Memuat data...</span>}
+          <button type="button" onClick={() => { unlockAudio(); fetchPendingOrders(); loadQueue(); setQueueOpen(true); }}
+            className="relative inline-flex items-center gap-1.5 rounded-full bg-primary px-3.5 py-1.5 text-xs font-bold text-primary-foreground shadow-md">
+            <PhoneIcon className={`h-3.5 w-3.5 ${pendingOrdersCount > 0 ? 'animate-pulse' : ''}`} />
+            Zeger App
+            {pendingOrdersCount > 0 && <span className="ml-0.5 rounded-full bg-white px-1.5 text-[10px] text-[#EA2831]">{pendingOrdersCount}</span>}
+          </button>
+        </div>
       </div>
+      <Dialog open={queueOpen} onOpenChange={setQueueOpen}>
+        <DialogContent className="max-h-[88vh] overflow-y-auto rounded-[28px] border-border/60 bg-background/95 p-4 backdrop-blur-2xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-lg font-extrabold"><PhoneIcon className="h-5 w-5 text-primary" />Pesanan Zeger App</DialogTitle>
+            <DialogDescription>Ketuk pesanan untuk proses & bayar (open bill).</DialogDescription>
+          </DialogHeader>
+          <div className="grid grid-cols-2 gap-1 rounded-full bg-muted p-1">
+            {([['active', `Pesanan aktif (${queue.length})`], ['history', 'Riwayat pesanan']] as const).map(([k, l]) => (
+              <button key={k} type="button" onClick={() => setQueueTab(k)}
+                className={`rounded-full py-2 text-xs font-bold transition ${queueTab === k ? 'bg-background text-primary shadow-sm' : 'text-muted-foreground'}`}>{l}</button>
+            ))}
+          </div>
+          {(() => {
+            const list = queueTab === 'active' ? queue : queueHistory;
+            if (list.length === 0) return <p className="py-8 text-center text-sm text-muted-foreground">{queueTab === 'active' ? 'Belum ada pesanan aktif.' : 'Belum ada riwayat pesanan.'}</p>;
+            const stLabel: Record<string, string> = { pending: 'Menunggu konfirmasi', accepted: 'Aktif · Diterima', in_progress: 'Aktif · Menuju lokasi', arrived: 'Aktif · Sudah sampai', delivered: 'Selesai', completed: 'Selesai', cancelled: 'Dibatalkan', rejected: 'Ditolak' };
+            return (
+              <div className="space-y-3">
+                {list.map((o: any) => {
+                  const d = new Date(o.scheduled_at || o.created_at);
+                  const tgl = d.toLocaleDateString('id-ID', { timeZone: 'Asia/Jakarta', day: '2-digit', month: 'short', year: 'numeric' });
+                  const jam = d.toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit' });
+                  const active = queueTab === 'active';
+                  const closedBad = ['cancelled', 'rejected'].includes(o.status);
+                  return (
+                    <div key={o.id} className="rounded-3xl border border-border/60 bg-card p-4 shadow-sm">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <p className="text-[11px] font-semibold text-muted-foreground">Order {o._ref || appOrderNumber(o)}</p>
+                          <p className="text-base font-extrabold leading-tight">{o.customer_users?.name || 'Customer'}</p>
+                          <p className="text-xs text-muted-foreground">{tgl} · {jam}{o.scheduled_at ? ' · Terjadwal' : ''}</p>
+                        </div>
+                        <span className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold ${active ? 'bg-primary/10 text-primary' : closedBad ? 'bg-destructive/10 text-destructive' : 'bg-secondary text-secondary-foreground'}`}>{stLabel[o.status] || o.status}</span>
+                      </div>
+                      <ul className="mt-3 space-y-1 rounded-2xl bg-muted/60 p-3 text-xs">
+                        {(o.customer_order_items || []).map((i: any) => <li key={i.id} className="flex justify-between"><span>{i.quantity}x {i.products?.name}</span><span className="text-muted-foreground">Rp {(Number(i.price || 0) * i.quantity).toLocaleString('id-ID')}</span></li>)}
+                      </ul>
+                      <p className="mt-2 line-clamp-2 text-xs text-muted-foreground">{o.delivery_address || 'Lokasi di peta'}</p>
+                      <div className="mt-3 flex items-center justify-between gap-2">
+                        <p className="text-base font-extrabold">Rp {Number(o.total_price || 0).toLocaleString('id-ID')}</p>
+                        <div className="flex items-center gap-2">
+                          {active && (
+                            <button type="button" aria-label="Buka peta"
+                              onClick={() => o.latitude && o.longitude ? openGoogleMapsDirection(o.latitude, o.longitude) : toast.error('Koordinat lokasi tidak tersedia')}
+                              className="grid h-10 w-10 place-items-center rounded-full border border-border bg-background text-primary shadow-sm"><MapIcon className="h-5 w-5" /></button>
+                          )}
+                          {active && (
+                            <button type="button" onClick={() => { setQueueOpen(false); setCurrentOrder(o); setShowOrderDialog(o.status === 'pending'); }}
+                              className="h-10 rounded-full bg-primary px-4 text-xs font-bold text-primary-foreground shadow-md">Proses</button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })()}
+        </DialogContent>
+      </Dialog>
       {/* Sound Enable Banner */}
       {showSoundBanner && (
         <div className="bg-yellow-100 border-l-4 border-yellow-500 text-yellow-700 p-4" role="alert">
@@ -1073,6 +1171,18 @@ const MobileRiderDashboard = () => {
         </div>
       )}
 
+      {/* Rider greeting (Customer-app style) */}
+      <div className="cx-card cx-rise flex items-center gap-3 rounded-3xl p-4">
+        <div className="cx-float-slow shrink-0" aria-hidden dangerouslySetInnerHTML={{ __html: VESPA_SVG(true) }} />
+        <div className="min-w-0 flex-1">
+          <p className="text-xs text-muted-foreground">Semangat jualan hari ini,</p>
+          <h2 className="truncate text-lg font-bold">{(userProfile as any)?.full_name || 'Rider Zeger'}</h2>
+        </div>
+        <span className={cn('rounded-full px-3 py-1 text-[11px] font-bold', gpsStatus === 'active' ? 'bg-zeger-soft text-zeger' : 'bg-muted text-muted-foreground')}>
+          {gpsStatus === 'active' ? 'GPS aktif' : 'GPS mati'}
+        </span>
+      </div>
+
       {/* Target Progress Card */}
       <TargetProgressCard 
         currentSales={stockCardStats.totalSales}
@@ -1082,7 +1192,7 @@ const MobileRiderDashboard = () => {
       />
 
       {/* GPS Status Card */}
-      <Card className="bg-gradient-to-br from-red-50 to-orange-50 dark:from-red-950 dark:to-orange-950 border-red-200">
+      <Card className="rounded-3xl border-border/60 bg-card shadow-sm">
         <CardHeader className="pb-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -1112,7 +1222,7 @@ const MobileRiderDashboard = () => {
       </Card>
 
       {/* Filter Section */}
-      <Card className="p-4">
+      <Card className="p-4 rounded-3xl border-border/60 shadow-sm">
         <div className="space-y-3">
           <Label>Filter Periode</Label>
           <Select value={stockCardFilter} onValueChange={(value: any) => setStockCardFilter(value)}>
@@ -1165,7 +1275,7 @@ const MobileRiderDashboard = () => {
 
       {/* 6 Summary Cards */}
       <div className="grid grid-cols-2 gap-3">
-        <Card className="p-4 bg-gradient-to-br from-blue-50 to-blue-100 dark:from-blue-950 dark:to-blue-900 border-blue-200">
+        <Card className="p-4 rounded-3xl border-border/60 bg-card shadow-sm">
           <div className="flex items-start justify-between">
             <div>
               <p className="text-xs text-muted-foreground mb-1">Stock Masuk</p>
@@ -1177,7 +1287,7 @@ const MobileRiderDashboard = () => {
           </div>
         </Card>
 
-        <Card className="p-4 bg-gradient-to-br from-green-50 to-green-100 dark:from-green-950 dark:to-green-900 border-green-200">
+        <Card className="p-4 rounded-3xl border-border/60 bg-card shadow-sm">
           <div className="flex items-start justify-between">
             <div>
               <p className="text-xs text-muted-foreground mb-1">Total Penjualan</p>
@@ -1189,7 +1299,7 @@ const MobileRiderDashboard = () => {
           </div>
         </Card>
 
-        <Card className="p-4 bg-gradient-to-br from-purple-50 to-purple-100 dark:from-purple-950 dark:to-purple-900 border-purple-200">
+        <Card className="p-4 rounded-3xl border-border/60 bg-card shadow-sm">
           <div className="flex items-start justify-between">
             <div>
               <p className="text-xs text-muted-foreground mb-1">Total Transaksi</p>
@@ -1201,7 +1311,7 @@ const MobileRiderDashboard = () => {
           </div>
         </Card>
 
-        <Card className="p-4 bg-gradient-to-br from-orange-50 to-orange-100 dark:from-orange-950 dark:to-orange-900 border-orange-200">
+        <Card className="p-4 rounded-3xl border-border/60 bg-card shadow-sm">
           <div className="flex items-start justify-between">
             <div>
               <p className="text-xs text-muted-foreground mb-1">Produk Terjual</p>
@@ -1213,7 +1323,7 @@ const MobileRiderDashboard = () => {
           </div>
         </Card>
 
-        <Card className="p-4 bg-gradient-to-br from-pink-50 to-pink-100 dark:from-pink-950 dark:to-pink-900 border-pink-200">
+        <Card className="p-4 rounded-3xl border-border/60 bg-card shadow-sm">
           <div className="flex items-start justify-between">
             <div>
               <p className="text-xs text-muted-foreground mb-1">Rata2 Transaksi</p>
@@ -1225,7 +1335,7 @@ const MobileRiderDashboard = () => {
           </div>
         </Card>
 
-        <Card className="p-4 bg-gradient-to-br from-cyan-50 to-cyan-100 dark:from-cyan-950 dark:to-cyan-900 border-cyan-200">
+        <Card className="p-4 rounded-3xl border-border/60 bg-card shadow-sm">
           <div className="flex items-start justify-between">
             <div>
               <p className="text-xs text-muted-foreground mb-1">Sisa Stock</p>
@@ -1238,9 +1348,11 @@ const MobileRiderDashboard = () => {
         </Card>
       </div>
 
+      <RiderSalesAnalytics title="Ringkasan Penjualan" />
+
       {/* Sales Chart - 30 Days */}
       {chartData.length > 0 && (
-        <Card>
+        <Card className="rounded-3xl border-border/60 shadow-sm">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <TrendingUp className="h-4 w-4" />
@@ -1262,7 +1374,7 @@ const MobileRiderDashboard = () => {
       )}
 
       {/* Riwayat Stock Card Table */}
-      <Card className="p-4">
+      <Card className="p-4 rounded-3xl border-border/60 shadow-sm">
         <h3 className="font-semibold mb-3 text-sm">Riwayat Stock Card</h3>
         <div className="rounded-md border overflow-x-auto">
           <Table>
@@ -1318,7 +1430,7 @@ const MobileRiderDashboard = () => {
 
       {/* Top Products */}
       {topProducts.length > 0 && (
-        <Card>
+        <Card className="rounded-3xl border-border/60 shadow-sm">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <BarChart3 className="h-4 w-4" />
@@ -1354,17 +1466,16 @@ const MobileRiderDashboard = () => {
 
       {/* Action buttons after order is accepted */}
       {currentOrder && !showOrderDialog && (
-        <div className="fixed bottom-0 left-0 right-0 bg-white border-t shadow-lg p-4 space-y-3 z-50">
-          <div className="flex items-center justify-between mb-2">
-            <h3 className="font-bold text-lg">Pesanan Aktif</h3>
-            <span className="text-sm text-muted-foreground">
-              Order #{currentOrder.id.slice(0, 8)}
-            </span>
+        <div className="fixed bottom-3 left-3 right-3 z-50 space-y-3 rounded-[28px] border border-border/60 bg-background/85 p-4 shadow-[0_20px_50px_-15px_hsl(var(--foreground)/0.45)] backdrop-blur-2xl">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-muted-foreground">Order {currentReference || appOrderNumber(currentOrder)} · {currentOrder.customer_users?.name || 'Customer'}</span>
+            <button type="button" className="text-xs font-bold text-primary" onClick={() => setCurrentOrder(null)}>Tutup</button>
           </div>
           
           <Button
             size="lg"
-            className="w-full bg-blue-600 hover:bg-blue-700 text-white"
+            variant="outline"
+            className="w-full rounded-2xl h-12"
             onClick={() => {
               if (currentOrder && currentOrder.latitude && currentOrder.longitude) {
                 openGoogleMapsDirection(currentOrder.latitude, currentOrder.longitude);
@@ -1377,68 +1488,123 @@ const MobileRiderDashboard = () => {
             Lihat Peta
           </Button>
           
-          <Button
-            size="lg"
-            className="w-full bg-[#EA2831] hover:bg-red-700 text-white"
-            onClick={async () => {
-              if (!currentOrder) return;
-              
-              console.log('🚀 Marking order as delivered:', currentOrder.id);
-              
-              try {
-                // Update order status to delivered
-                const { error: updateError } = await supabase
-                  .from('customer_orders')
-                  .update({ 
-                    status: 'delivered',
-                    updated_at: new Date().toISOString() 
-                  })
-                  .eq('id', currentOrder.id);
-                
-                if (updateError) {
-                  console.error('❌ Error updating order:', updateError);
-                  toast.error('Gagal update status pesanan');
-                  return;
-                }
-
-                // Add status history with location
-                const currentLocation = riderLocation;
-                const { error: historyError } = await supabase
-                  .from('order_status_history')
-                  .insert({
+          {(currentOrder as any).status === 'arrived' && (
+            <WheelsOpenBill orderId={currentOrder.id} riderId={userProfile?.id} onDone={() => { setCurrentOrder(null); fetchDashboardData(); fetchPendingOrders(); }} />
+          )}
+          {(currentOrder as any).status !== 'arrived' && (() => {
+            const st = (currentOrder as any).status as string;
+            const next = st === 'arrived'
+              ? { status: 'delivered', label: '✅ Pesanan Diserahkan', note: 'Pesanan diserahkan ke customer' }
+              : st === 'in_progress'
+                ? { status: 'arrived', label: '📍 Sudah Sampai Lokasi', note: 'Rider telah sampai' }
+                : { status: 'in_progress', label: '🛵 Mulai Antar', note: 'Rider menuju lokasi customer' };
+            return (
+              <Button
+                size="lg"
+                className="w-full bg-[#EA2831] hover:bg-red-700 text-white"
+                onClick={async () => {
+                  const { error: updateError } = await supabase
+                    .from('customer_orders')
+                    .update({ status: next.status, updated_at: new Date().toISOString(), ...(next.status === 'in_progress' && riderLocation && currentOrder.latitude ? (() => {
+                      const R = 6371, toR = (d: number) => d * Math.PI / 180;
+                      const dLat = toR(currentOrder.latitude - riderLocation.lat), dLng = toR(currentOrder.longitude - riderLocation.lng);
+                      const a = Math.sin(dLat / 2) ** 2 + Math.cos(toR(riderLocation.lat)) * Math.cos(toR(currentOrder.latitude)) * Math.sin(dLng / 2) ** 2;
+                      const km = 2 * R * Math.asin(Math.sqrt(a)) * 1.3;
+                      const mins = Math.max(3, Math.round(km / 20 * 60) + 2);
+                      return { estimated_arrival: new Date(Date.now() + mins * 60000).toISOString() };
+                    })() : {}) } as any)
+                    .eq('id', currentOrder.id);
+                  if (updateError) { toast.error('Gagal update status pesanan'); return; }
+                  await supabase.from('order_status_history').insert({
                     order_id: currentOrder.id,
-                    status: 'delivered',
-                    notes: 'Rider telah sampai',
-                    latitude: currentLocation?.lat,
-                    longitude: currentLocation?.lng
+                    status: next.status,
+                    notes: next.note,
+                    latitude: riderLocation?.lat,
+                    longitude: riderLocation?.lng,
                   });
-
-                if (historyError) {
-                  console.error('❌ Error adding history:', historyError);
-                }
-
-                console.log('✅ Order marked as delivered successfully');
-                
-                toast.success('Pesanan Selesai!', {
-                  description: 'Customer telah menerima pesanan'
-                });
-                
-                setCurrentOrder(null);
-                fetchDashboardData();
-                fetchPendingOrders();
-              } catch (error: any) {
-                console.error('❌ Error in order completion:', error);
-                toast.error('Gagal update status pesanan');
-              }
-            }}
-          >
-            <Package className="h-5 w-5 mr-2" />
-            ✅ Sudah Sampai Lokasi
-          </Button>
+                  if (next.status === 'delivered') {
+                    toast.success('Pesanan Selesai!', { description: 'Customer telah menerima pesanan' });
+                    setCurrentOrder(null);
+                    fetchDashboardData();
+                    fetchPendingOrders();
+                  } else {
+                    toast.success(next.status === 'arrived' ? 'Customer diberi tahu kamu sudah sampai' : 'Customer diberi tahu kamu menuju lokasi');
+                    setCurrentOrder({ ...(currentOrder as any), status: next.status });
+                  }
+                }}
+              >
+                <Package className="h-5 w-5 mr-2" />
+                {next.label}
+              </Button>
+            );
+          })()}
         </div>
       )}
     </div>
   );
 };
+
+function WheelsOpenBill({ orderId, riderId, onDone }: { orderId: string; riderId?: string; onDone: () => void }) {
+  const [lines, setLines] = useState<Record<string, number>>({});
+  const [menu, setMenu] = useState<{ id: string; name: string; price: number; stock: number }[]>([]);
+  const [adding, setAdding] = useState(false);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    (async () => {
+      const [{ data: items }, { data: inv }] = await Promise.all([
+        supabase.from('customer_order_items').select('product_id, quantity').eq('order_id', orderId),
+        riderId ? supabase.from('inventory').select('stock_quantity, product_id, products(name, price)').eq('rider_id', riderId) : Promise.resolve({ data: [] as any[] }),
+      ]);
+      const l: Record<string, number> = {};
+      (items || []).forEach((i: any) => { l[i.product_id] = (l[i.product_id] || 0) + i.quantity; });
+      setLines(l);
+      setMenu((inv || []).filter((i: any) => i.products).map((i: any) => ({ id: i.product_id, name: i.products.name, price: Number(i.products.price || 0), stock: i.stock_quantity || 0 })));
+    })();
+  }, [orderId, riderId]);
+  const info = (id: string) => menu.find(m => m.id === id);
+  const setQty = (id: string, q: number) => setLines(prev => { const n = { ...prev }; if (q <= 0) delete n[id]; else n[id] = Math.min(q, 99); return n; });
+  const total = Object.entries(lines).reduce((t, [id, q]) => t + (info(id)?.price || 0) * q, 0);
+  const pay = async (pm: 'cash' | 'qris') => {
+    const short = Object.entries(lines).find(([id, q]) => q > (info(id)?.stock ?? 0));
+    if (short) { toast.error(`Stok ${info(short[0])?.name || 'menu'} di motor tidak cukup`); return; }
+    setBusy(true);
+    const { error } = await (supabase as any).rpc('rider_complete_wheels_order', { _order: orderId, _payment: pm, _items: Object.entries(lines).map(([product_id, quantity]) => ({ product_id, quantity })) });
+    setBusy(false);
+    if (error) { toast.error(error.message || 'Gagal menyimpan transaksi'); return; }
+    toast.success('Lunas! Masuk penjualan & riwayat customer', { description: 'Stok dipotong, poin customer ditambahkan' });
+    onDone();
+  };
+  return (
+    <div className="space-y-2 rounded-xl border p-3 max-h-[50vh] overflow-y-auto">
+      <p className="text-sm font-semibold">Open bill - sesuaikan menu yang benar-benar dibeli</p>
+      {Object.entries(lines).map(([id, q]) => (
+        <div key={id} className="flex items-center justify-between gap-2 text-sm">
+          <div className="min-w-0 flex-1"><p className="truncate font-medium">{info(id)?.name || 'Menu'}</p><p className="text-xs text-muted-foreground">Rp{(info(id)?.price || 0).toLocaleString('id-ID')} - stok {info(id)?.stock ?? 0}</p></div>
+          <div className="flex items-center gap-2">
+            <Button size="sm" variant="outline" className="h-8 w-8 p-0" onClick={() => setQty(id, q - 1)}>-</Button>
+            <span className="w-6 text-center font-bold">{q}</span>
+            <Button size="sm" variant="outline" className="h-8 w-8 p-0" onClick={() => setQty(id, q + 1)}>+</Button>
+          </div>
+        </div>
+      ))}
+      <Button size="sm" variant="outline" className="w-full" onClick={() => setAdding(v => !v)}>{adding ? 'Tutup daftar menu' : '+ Tambah menu lain'}</Button>
+      {adding && (
+        <div className="grid grid-cols-2 gap-2">
+          {menu.filter(m => m.stock > 0).map(m => (
+            <button key={m.id} className="rounded-lg border p-2 text-left text-xs active:scale-95" onClick={() => setQty(m.id, (lines[m.id] || 0) + 1)}>
+              <p className="font-semibold line-clamp-2">{m.name}</p><p className="text-muted-foreground">Rp{m.price.toLocaleString('id-ID')} - {m.stock}</p>
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="flex justify-between border-t pt-2 font-bold"><span>Total final</span><span>Rp{total.toLocaleString('id-ID')}</span></div>
+      <div className="grid grid-cols-2 gap-2">
+        {(['cash', 'qris'] as const).map(pm => (
+          <Button key={pm} size="lg" disabled={busy || total <= 0} className="bg-[#EA2831] hover:bg-red-700 text-white" onClick={() => pay(pm)}>{pm === 'cash' ? 'Tunai' : 'QRIS'}</Button>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 export default MobileRiderDashboard;

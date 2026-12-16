@@ -17,6 +17,7 @@ export interface RedemptionInfo {
   max_discount: number | null;
   min_transaction: number;
   status: string;
+  product_id?: string | null;
 }
 
 export interface PointHistoryRow {
@@ -67,7 +68,9 @@ export const CHANNEL_LABELS: Record<string, string> = {
   pos: "Outlet / Kasir",
   app: "App Customer",
   order: "App Customer",
+  customer_app_order: "App Customer",
   redeem: "Tukar Poin",
+  expiry: "Poin Hangus",
 };
 
 export function channelLabel(source?: string | null) {

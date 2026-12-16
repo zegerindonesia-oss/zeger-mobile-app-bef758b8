@@ -7,6 +7,8 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Slider } from '@/components/ui/slider';
 import { cn } from '@/lib/utils';
+import { Textarea } from '@/components/ui/textarea';
+import { DEFAULT_WA_TEMPLATE, WA_TAGS, renderWaReceipt } from '@/lib/wa-receipt';
 import { DEFAULT_LAYOUT, PaperWidth, PrintSettings, ReceiptLayout, SAMPLE_RECEIPT, renderReceipt } from '@/lib/pos-printing';
 
 interface Props { settings: PrintSettings; onChange: (s: PrintSettings) => void; branchName?: string }
@@ -23,6 +25,16 @@ export const ReceiptDesigner = ({ settings, onChange, branchName }: Props) => {
   const set = (p: Partial<ReceiptLayout>) => onChange({ ...settings, layout: { ...L, ...p } });
   const [paper, setPaper] = useState<PaperWidth>((settings.printers.find((p) => p.role === 'receipt')?.paper as PaperWidth) || '80');
   const fileRef = useRef<HTMLInputElement>(null);
+  const waRef = useRef<HTMLTextAreaElement>(null);
+  const insertTag = (tag: string) => {
+    const field = waRef.current;
+    const template = settings.waTemplate ?? DEFAULT_WA_TEMPLATE;
+    const start = field?.selectionStart ?? template.length;
+    const end = field?.selectionEnd ?? start;
+    const token = `{${tag}}`;
+    onChange({ ...settings, waTemplate: template.slice(0, start) + token + template.slice(end) });
+    requestAnimationFrame(() => { field?.focus(); field?.setSelectionRange(start + token.length, start + token.length); });
+  };
   // Resize to max 384px wide (thermal print width) and keep as data URL so it prints offline.
   const onLogo = (f?: File) => {
     if (!f) return;
@@ -63,6 +75,14 @@ export const ReceiptDesigner = ({ settings, onChange, branchName }: Props) => {
             <div className="flex justify-between text-xs text-muted-foreground"><span>Rapat (hemat kertas)</span><span>Lega</span></div>
           </div>
           <Button type="button" size="sm" variant="ghost" onClick={() => set({ fontScale: 100, lineSpacing: 1.45 })}>Kembalikan standar</Button>
+        </section>
+        <section className="space-y-2">
+          <h3 className="font-semibold">Pesan Struk WhatsApp</h3>
+          <Textarea ref={waRef} aria-label="Pesan Struk WhatsApp" rows={12} value={settings.waTemplate ?? DEFAULT_WA_TEMPLATE} onChange={(e) => onChange({ ...settings, waTemplate: e.target.value })} />
+          <Label>Data transaksi</Label>
+          <div className="flex flex-wrap gap-1.5">{WA_TAGS.map(tag => <Button key={tag} type="button" variant="outline" size="sm" onClick={() => insertTag(tag)}>{`{${tag}}`}</Button>)}</div>
+          <details className="rounded-lg border bg-background p-3"><summary className="cursor-pointer text-sm font-semibold">Pratinjau pesan WhatsApp</summary><pre className="mt-3 whitespace-pre-wrap break-words font-sans text-sm">{renderWaReceipt(settings.waTemplate, { pelanggan: 'Budi', outlet: branchName || 'Zeger Coffee', nomor_struk: 'POS-001', tanggal: '28 November 2026, 18.00', kasir: 'Kasir', nomor_hp: '081234567890', email: 'budi@example.com', rincian_item: '2x Aren Latte - Rp36.000', jumlah_item: '2', mode_pesanan: 'Take Away', subtotal: 'Rp36.000', diskon: '', pajak: '', biaya_layanan: '', total: 'Rp36.000', pembayaran: 'QRIS', kembalian: '', link_struk: 'Struk digital: https://member.zegercoffee.com/r/contoh' })}</pre></details>
+          <Button type="button" size="sm" variant="ghost" onClick={() => onChange({ ...settings, waTemplate: DEFAULT_WA_TEMPLATE })}>Kembalikan pesan standar</Button>
         </section>
         <section className="space-y-2">
           <h3 className="font-semibold">Header & Branding</h3>

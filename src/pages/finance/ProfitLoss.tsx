@@ -5,7 +5,8 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { CalendarIcon } from "lucide-react";
+import { CalendarIcon, FileDown } from "lucide-react";
+import jsPDF from "jspdf";
 import { format } from "date-fns";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
@@ -14,6 +15,9 @@ import { useAuth } from "@/hooks/useAuth";
 import { useRiderFilter } from "@/hooks/useRiderFilter";
 import { calculateSalesData, calculateRawMaterialCost, calculateOperationalExpenses, calculateRevenue, calculateNetProfit, calculateRiderSalary, type RevenueBreakdown, type ExpenseBreakdown } from "@/lib/financial-utils";
 import { getTodayJakarta } from "@/lib/date";
+import { fetchJournalExpenses, journalReportBranch } from "@/lib/journal-expenses";
+import { formatDate, mapExpenseToCategory } from "@/lib/financial-utils";
+import { CASHIER_EXPENSE_POST, fetchCashierExpenses } from "@/lib/expense-posts";
 
 const currency = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 });
 
@@ -24,6 +28,8 @@ interface Rider {
 
 export default function ProfitLoss() {
   const [loading, setLoading] = useState(true);
+  const [exportReady, setExportReady] = useState(false);
+  const [reportScope, setReportScope] = useState({ name: "", from: "", to: "" });
   const navigate = useNavigate();
   const { userProfile } = useAuth();
   const { assignedRiderId, assignedRiderName, shouldAutoFilter } = useRiderFilter();
@@ -79,13 +85,14 @@ export default function ProfitLoss() {
 
   const loadData = async () => {
     setLoading(true);
+    setExportReady(false);
     
     try {
       console.log("🔄 Loading Profit/Loss data using centralized calculations...");
       console.log("📊 Date range:", { startDate, endDate, selectedRider });
 
       // Use centralized financial calculation functions for consistency
-      const [revenueData, expensesData, rawMaterial, riderSalary] = await Promise.all([
+      const [revenueData, expensesData, rawMaterial, riderSalary, journals, cashier] = await Promise.all([
         calculateRevenue(
           startDate,
           endDate,
@@ -105,7 +112,9 @@ export default function ProfitLoss() {
           startDate,
           endDate,
           selectedRider === "all" ? undefined : selectedRider
-        )
+        ),
+        selectedRider !== "all" ? Promise.resolve([]) : fetchJournalExpenses(formatDate(startDate), formatDate(endDate), journalReportBranch(userProfile)),
+        selectedRider !== "all" ? Promise.resolve([]) : fetchCashierExpenses(formatDate(startDate), formatDate(endDate), journalReportBranch(userProfile))
       ]);
 
       console.log("✅ Centralized calculations completed:", {
@@ -115,9 +124,18 @@ export default function ProfitLoss() {
       });
 
       setRevenue(revenueData);
-      // Override salary with rider income calculation for consistency
-      setExpenses({ ...expensesData, salary: riderSalary });
+      journals.forEach(row => { expensesData[mapExpenseToCategory(row.category)] += row.amount; });
+      cashier.forEach(row => { expensesData[CASHIER_EXPENSE_POST] += row.amount; });
+      setExpenses({ ...expensesData, salary: expensesData.salary + riderSalary });
       setRawMaterialCost(rawMaterial);
+      setReportScope({
+        name: userProfile?.role === 'bh_report'
+          ? assignedRiderName || 'Rider yang ditugaskan'
+          : riders.find(r => r.id === selectedRider)?.full_name || 'Semua User',
+        from: format(startDate, 'dd/MM/yyyy'),
+        to: format(endDate, 'dd/MM/yyyy'),
+      });
+      setExportReady(true);
 
     } catch (error) {
       console.error("❌ Error loading profit/loss data:", error);
@@ -140,18 +158,74 @@ export default function ProfitLoss() {
   }, [shouldAutoFilter, assignedRiderId, selectedRider]);
 
   useEffect(() => {
-    loadData();
-  }, [selectedRider, startDate, endDate]);
+    if (userProfile) loadData();
+  }, [selectedRider, startDate, endDate, userProfile]);
 
   const totalRevenue = revenue.cash + revenue.qris + revenue.transfer;
   const totalExpenses = rawMaterialCost + Object.values(expenses).reduce((sum, val) => sum + val, 0);
   const profit = calculateNetProfit(revenue, rawMaterialCost, expenses);
 
+  const exportPdf = () => {
+    if (loading || !exportReady) return;
+    if (userProfile?.role === 'bh_report' && (!assignedRiderId || selectedRider !== assignedRiderId)) return;
+    const scopeName = userProfile?.role === 'bh_report' ? assignedRiderName || reportScope.name : reportScope.name;
+    const doc = new jsPDF();
+    let y = 18;
+    const row = (label: string, amount?: number, bold = false) => {
+      doc.setFont('helvetica', bold ? 'bold' : 'normal');
+      doc.setFontSize(10);
+      const lines = doc.splitTextToSize(label, amount === undefined ? 180 : 115);
+      const height = Math.max(7, lines.length * 5 + 2);
+      if (y + height > 280) { doc.addPage(); y = 18; }
+      doc.text(lines, 14, y);
+      if (amount !== undefined) doc.text(currency.format(amount), 196, y, { align: 'right' });
+      y += height;
+    };
+    row('LAPORAN LABA RUGI', undefined, true);
+    row(scopeName, undefined, true);
+    row(`Periode ${reportScope.from} - ${reportScope.to}`);
+    y += 3;
+    row('PENDAPATAN', undefined, true);
+    row('Tunai', revenue.cash);
+    row('QRIS', revenue.qris);
+    row('Transfer Bank', revenue.transfer);
+    row('Total Pendapatan', totalRevenue, true);
+    row('BEBAN POKOK PENJUALAN', undefined, true);
+    row('MDR (QRIS 0.7%)', -revenue.mdr);
+    row('Total Beban Pokok Penjualan', -revenue.mdr, true);
+    row('LABA KOTOR', totalRevenue - revenue.mdr, true);
+    row('BEBAN OPERASIONAL', undefined, true);
+    row('Beban Bahan Baku', -rawMaterialCost);
+    row('Beban Operasional Harian', -expenses.operationalDaily);
+    row('Beban Gaji Karyawan', -expenses.salary);
+    row('Beban Sewa Tempat', -expenses.rent);
+    row('Beban Listrik, Air & Internet', -expenses.household);
+    row('Beban Kebersihan & Lingkungan', -expenses.environment);
+    row('Beban Lainnya', -expenses.other);
+    row('Total Beban Operasional', -totalExpenses, true);
+    row('BEBAN NON OPERASIONAL', undefined, true);
+    row('Beban Marketing', -expenses.marketing);
+    row('Beban Administrasi', -expenses.administration);
+    row('Total Beban Non Operasional', -(expenses.marketing + expenses.administration), true);
+    row('BEBAN LAINNYA', undefined, true);
+    row('Depresiasi/Amortisasi', -expenses.depreciation);
+    row('Bunga', -expenses.interest);
+    row('Pajak', -expenses.tax);
+    row('Total Beban Lainnya', -(expenses.depreciation + expenses.interest + expenses.tax), true);
+    row('LABA (RUGI) BERSIH', profit, true);
+    doc.save(`laba-rugi-${scopeName.replace(/[^a-zA-Z0-9]+/g, '-').toLowerCase()}-${reportScope.from.replace(/\//g, '-')}-${reportScope.to.replace(/\//g, '-')}.pdf`);
+  };
+
   return (
     <div className="container mx-auto p-6 space-y-6">
-      <header>
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div>
         <h1 className="text-2xl font-bold">Laporan Laba Rugi</h1>
         <p className="text-muted-foreground">Laporan kinerja keuangan - pendapatan, beban, dan laba</p>
+        </div>
+        <Button variant="outline" onClick={exportPdf} disabled={loading || !exportReady || (userProfile?.role === 'bh_report' && (!assignedRiderId || selectedRider !== assignedRiderId))}>
+          <FileDown className="mr-2 h-4 w-4" />Ekspor PDF
+        </Button>
       </header>
 
       {/* Filters */}
@@ -370,15 +444,15 @@ export default function ProfitLoss() {
                      <span className="font-medium">({currency.format(expenses.salary)})</span>
                    </div>
                    <div className="flex justify-between">
-                     <span>Beban Sewa</span>
+                     <span>Beban Sewa Tempat</span>
                      <span className="font-medium">({currency.format(expenses.rent)})</span>
                    </div>
                    <div className="flex justify-between">
-                     <span>Beban Rumah Tangga</span>
+                     <span>Beban Listrik, Air & Internet</span>
                      <span className="font-medium">({currency.format(expenses.household)})</span>
                    </div>
                    <div className="flex justify-between">
-                     <span>Beban Lingkungan</span>
+                     <span>Beban Kebersihan & Lingkungan</span>
                      <span className="font-medium">({currency.format(expenses.environment)})</span>
                    </div>
                    <div className="flex justify-between">

@@ -89,12 +89,12 @@ export const MobileBottomDock = () => {
     <button
       onClick={onClick}
       className={cn(
-        "flex flex-1 flex-col items-center justify-center gap-0.5 py-1.5 transition-colors",
-        active ? "text-red-600" : "text-gray-500 hover:text-gray-700"
+        "cx-dock-item flex flex-1 flex-col items-center justify-center gap-0.5 py-1.5",
+        active ? "text-zeger" : "text-muted-foreground"
       )}
     >
       <Icon className="h-5 w-5" />
-      <span className="text-[10px] font-medium leading-none">{label}</span>
+      <span className={cn("text-[11px] leading-none", active ? "font-bold" : "font-medium")}>{label}</span>
     </button>
   );
 
@@ -112,7 +112,7 @@ export const MobileBottomDock = () => {
     showLogout?: boolean;
   }) => (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="bottom" className="rounded-t-2xl max-h-[75vh] overflow-y-auto">
+      <SheetContent side="bottom" className="cx-app rounded-t-[28px] max-h-[75vh] overflow-y-auto">
         <SheetHeader>
           <SheetTitle>{title}</SheetTitle>
         </SheetHeader>
@@ -125,10 +125,10 @@ export const MobileBottomDock = () => {
                 key={item.tab}
                 onClick={() => go(item.tab)}
                 className={cn(
-                  "flex flex-col items-center justify-center gap-2 rounded-xl border p-3 text-center transition-colors",
+                  "flex flex-col items-center justify-center gap-2 rounded-2xl border p-3 text-center transition-transform active:scale-95",
                   active
-                    ? "border-red-500 bg-red-50 text-red-600"
-                    : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50"
+                    ? "border-zeger bg-zeger-soft text-zeger"
+                    : "cx-card text-foreground"
                 )}
               >
                 <Icon className="h-6 w-6" />
@@ -153,9 +153,9 @@ export const MobileBottomDock = () => {
   return (
     <>
       <nav
-        className="fixed bottom-0 left-0 right-0 z-50 border-t border-gray-200 bg-white/95 backdrop-blur-md px-1 pt-2 pb-[calc(env(safe-area-inset-bottom)+14px)] shadow-[0_-4px_16px_rgba(0,0,0,0.06)]"
+        className="fixed bottom-0 left-0 right-0 z-50 px-3 pb-[calc(env(safe-area-inset-bottom)+12px)]"
       >
-        <div className="relative mx-auto flex max-w-md items-end justify-between">
+        <div className="cx-dock cx-dock-glass relative mx-auto flex max-w-md items-end justify-between rounded-[30px] px-1 pb-1.5 pt-2">
           <DockButton
             active={currentTab === "dashboard"}
             onClick={() => go("dashboard")}
@@ -175,7 +175,7 @@ export const MobileBottomDock = () => {
               onClick={() => go("selling")}
               aria-label="Penjualan"
               className={cn(
-                "-mt-6 flex h-14 w-14 items-center justify-center rounded-full shadow-lg ring-4 ring-white transition-transform",
+                "-mt-6 flex h-14 w-14 items-center justify-center rounded-full shadow-lg ring-4 ring-background transition-transform",
                 currentTab === "selling"
                   ? "bg-red-700 scale-105"
                   : "bg-red-600 hover:bg-red-700"
@@ -187,7 +187,7 @@ export const MobileBottomDock = () => {
               onClick={() => go("stock-request")}
               aria-label="Order Central Kitchen"
               className={cn(
-                "-mt-6 flex h-14 w-14 items-center justify-center rounded-full shadow-lg ring-4 ring-white transition-transform",
+                "-mt-6 flex h-14 w-14 items-center justify-center rounded-full shadow-lg ring-4 ring-background transition-transform",
                 currentTab === "stock-request" ? "bg-amber-600 scale-105" : "bg-amber-500 hover:bg-amber-600"
               )}
             >
@@ -197,7 +197,7 @@ export const MobileBottomDock = () => {
               onClick={() => go("checkpoints")}
               aria-label="Check-in"
               className={cn(
-                "relative -mt-6 flex h-14 w-14 items-center justify-center rounded-full shadow-lg ring-4 ring-white transition-transform",
+                "relative -mt-6 flex h-14 w-14 items-center justify-center rounded-full shadow-lg ring-4 ring-background transition-transform",
                 currentTab === "checkpoints" && "scale-105"
               )}
               style={{

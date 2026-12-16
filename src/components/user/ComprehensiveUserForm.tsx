@@ -1,4 +1,4 @@
-import { adminSignupClient } from "@/lib/admin-signup-client";
+import { manageStaffAuth } from "@/lib/staff-auth";
 import React, { useState, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -357,40 +357,12 @@ export const ComprehensiveUserForm: React.FC<ComprehensiveUserFormProps> = ({
 
     setCreating(true);
     try {
-      // Create Supabase auth user
-      const { data: authData, error: authError } = await adminSignupClient.auth.signUp({
-        email: newUser.email,
-        password: newUser.password,
-        options: {
-          emailRedirectTo: `${window.location.origin}/`,
-          data: {
-            full_name: newUser.full_name,
-            phone: newUser.phone,
-            role: newUser.role
-          }
-        }
+      const { profile: createdProfile } = await manageStaffAuth({
+        action: 'create', email: newUser.email, password: newUser.password,
+        full_name: newUser.full_name, phone: newUser.phone, role: newUser.role,
+        branch_id: assignedBranchId || null, app_access_type: newUser.app_access_type
       });
-
-      if (authError) throw authError;
-
-      if (authData.user) {
-        // Create profile
-        const { data: createdProfile, error: profileError } = await supabase
-          .from('profiles')
-          .insert({
-            user_id: authData.user.id,
-            full_name: newUser.full_name,
-            phone: newUser.phone,
-            role: newUser.role as any,
-            branch_id: assignedBranchId,
-            app_access_type: newUser.app_access_type,
-            is_active: true
-          })
-          .select()
-          .single();
-
-        if (profileError) throw profileError;
-
+      if (createdProfile) {
         // Save permissions
         if (createdProfile) {
           const permissionInserts = [];
@@ -595,6 +567,7 @@ export const ComprehensiveUserForm: React.FC<ComprehensiveUserFormProps> = ({
             placeholder="Minimal 6 karakter"
             required
           />
+          <Button type="button" variant="outline" size="sm" onClick={() => setNewUser(prev => ({ ...prev, password: '123456' }))}>Gunakan 123456</Button>
         </div>
       </div>
 

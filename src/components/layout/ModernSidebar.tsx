@@ -41,6 +41,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { useTenantModules } from "@/hooks/useTenantModules";
+import { CRM_SECTIONS, CRM_ROLES } from '@/lib/crm-navigation';
 import { TABLE_MANAGEMENT_ROLES } from '@/lib/table-management';
 
 interface MenuItem {
@@ -90,10 +91,13 @@ const getMenuItems = (userRole: string): MenuItem[] => [
       { id: "transaction-details", label: "Details Transaction", icon: BarChart3, path: "/transaction-details" },
       { id: "cash-deposit", label: "Cash Deposit", icon: Banknote, path: "/analytics/cash-deposit", module: "rider", roles: ["1_HO_Admin", "1_HO_Owner", "2_Hub_Branch_Manager", "3_SB_Branch_Manager", "ho_admin", "branch_manager", "sb_branch_manager"] },
       { id: "orders-management", label: "Online Orders", icon: ShoppingCart, path: "/orders-management", module: "customer_app", roles: ["1_HO_Admin", "1_HO_Owner", "2_Hub_Branch_Manager", "3_SB_Branch_Manager", "ho_admin", "branch_manager", "sb_branch_manager"] },
-      { id: "crm-pelanggan", label: "CRM Pelanggan", icon: Users, path: "/settings/app-management/crm", roles: ["1_HO_Admin", "1_HO_Owner", "2_Hub_Branch_Manager", "3_SB_Branch_Manager", "ho_admin", "ho_owner", "branch_manager", "sb_branch_manager", "finance"] },
       { id: "rider-performance", label: "Performa Rider", icon: Users, path: "/rider-performance", module: "rider" },
       { id: "location-analytics", label: "Location Analytics", icon: LocationPin, path: "/location-analytics", roles: ["1_HO_Admin", "1_HO_Owner", "2_Hub_Branch_Manager", "3_SB_Branch_Manager", "ho_admin", "branch_manager", "bh_report"] }
     ]
+  },
+  {
+    id: "crm", label: "CRM & Marketing", icon: Users, module: "loyalty", roles: [...CRM_ROLES, '1_HO_Staff'],
+    children: CRM_SECTIONS.map(s => ({ id: `crm-${s.id}`, label: s.label, icon: s.id === 'dashboard' ? PieChart : ['settings', 'tiers', 'rewards', 'points'].includes(s.id) ? Award : Users, path: s.path, roles: s.roles }))
   },
   {
     id: "invoicing",
@@ -171,9 +175,9 @@ const getMenuItems = (userRole: string): MenuItem[] => [
     roles: ["1_HO_Admin", "1_HO_Owner", "2_Hub_Branch_Manager", "3_SB_Branch_Manager", "ho_admin", "branch_manager", "finance"],
     children: [
       { id: "pos-report", label: "Laporan POS", icon: FileText, path: "/reports/pos" },
+      { id: "pos-profit-loss", label: "Laba Rugi Outlet", icon: BarChart3, path: "/reports/pos-profit-loss" },
       { id: "sales-report", label: "Sales Report", icon: FileText, path: "/reports/sales" },
-      { id: "inventory-report", label: "Inventory Report", icon: FileText, path: "/reports/inventory" },
-      { id: "financial-report", label: "Financial Report", icon: FileText, path: "/reports/financial" }
+      { id: "inventory-report", label: "Inventory Report", icon: FileText, path: "/reports/inventory" }
     ]
   },
   { 
@@ -206,16 +210,16 @@ const getMenuItems = (userRole: string): MenuItem[] => [
             path: "/settings/app-management"
           },
           {
+            id: "subscription-plans", label: "Zeger Plan", icon: Smartphone, path: "/settings/app-management/subscriptions"
+          },
+          {
+            id: "customer-app-settings", label: "Pengaturan App Customer", icon: Settings, path: "/settings/app-management/customer-app"
+          },
+          {
             id: "promo-banners",
             label: "Promo & Banners",
             icon: Image,
             path: "/settings/app-management/promo-banners"
-          },
-          {
-            id: "loyalty-settings",
-            label: "Loyalty Settings",
-            icon: Award,
-            path: "/settings/app-management/loyalty"
           }
         ]
       },

@@ -1,3 +1,4 @@
+import { compressImage } from '@/lib/compress-image';
 import { useEffect, useRef, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { ArrowLeft, Check, Loader2, QrCode, ShieldCheck, Wallet, X } from 'lucide-react';
@@ -5,13 +6,17 @@ import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { formatRupiah } from '@/lib/customer-art';
 import { cn } from '@/lib/utils';
+import qrisAsset from '@/assets/qris-zeger-kemiri.jpeg.asset.json';
+import { Button } from '@/components/ui/button';
+import { prepareQrImage, saveQrImage } from '@/lib/save-qr-image';
+import { useCustomerOverlay } from '@/hooks/useCustomerNavigation';
 
 interface CustomerPaymentMethodProps {
   orderId: string;
   totalAmount: number;
   orderType?: string;
   onBack: () => void;
-  onSuccess: (paymentMethod?: string, invoiceUrl?: string) => void;
+  onSuccess: (paymentMethod?: string, invoiceUrl?: string) => void | Promise<void>;
 }
 
 const E_WALLETS = [
@@ -29,12 +34,63 @@ export default function CustomerPaymentMethod({
   onSuccess,
 }: CustomerPaymentMethodProps) {
   const { toast } = useToast();
-  const [selectedMethod, setSelectedMethod] = useState<string>('QRIS');
+  const [selectedMethod, setSelectedMethod] = useState<string>('DOKU');
   const [loading, setLoading] = useState(false);
   const [showQRISModal, setShowQRISModal] = useState(false);
   const [qrString, setQrString] = useState('');
   const [qrState, setQrState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
   const doneRef = useRef(false);
+  const [payUrl, setPayUrl] = useState('');
+  const [payId, setPayId] = useState('');
+  const [showStatic, setShowStatic] = useState(false);
+  const [proof, setProof] = useState<File | null>(null);
+  const [sending, setSending] = useState(false);
+  const [qrFile, setQrFile] = useState<File | null>(null);
+  const [savingQr, setSavingQr] = useState(false);
+  const [qrRetry, setQrRetry] = useState(0);
+  useCustomerOverlay('payment-frame', Boolean(payUrl || showStatic || showQRISModal), () => { setPayUrl(''); setShowStatic(false); setShowQRISModal(false); });
+  useEffect(() => {
+    if (!showStatic) return;
+    let cancelled = false;
+    prepareQrImage(qrisAsset.url).then(file => { if (!cancelled) setQrFile(file); }).catch(() => { if (!cancelled) toast({ title: 'Gambar QR belum dapat diunduh', variant: 'destructive' }); });
+    return () => { cancelled = true; };
+  }, [showStatic, qrRetry]);
+  const downloadQr = async () => {
+    if (!qrFile) { setQrRetry(n => n + 1); return; }
+    setSavingQr(true);
+    try { await saveQrImage(qrFile); } catch (error) {
+      if (!(error instanceof Error && error.name === 'AbortError')) toast({ title: 'Gambar QR gagal disimpan', description: 'Coba lagi.', variant: 'destructive' });
+    } finally { setSavingQr(false); }
+  };
+  const proofInput = useRef<HTMLInputElement>(null);
+
+  const confirmPaid = async () => {
+    if (sending || doneRef.current) return;
+    if (!proof) { toast({ title: 'Upload bukti bayar dulu', description: 'Lampirkan screenshot pembayaran ya.', variant: 'destructive' }); return; }
+    setSending(true);
+    const small = await compressImage(proof).catch(() => proof);
+    const { error } = await supabase.storage.from('payment-proofs').upload(`app-orders/${orderId}.jpg`, small, { upsert: true, contentType: 'image/jpeg' });
+    if (error) { setSending(false); toast({ title: 'Upload gagal', description: error.message, variant: 'destructive' }); return; }
+    const { error: submitError } = await supabase.rpc('submit_customer_qris_proof', { _order: orderId });
+    if (submitError) { setSending(false); toast({ title: 'Pesanan belum terkirim', description: submitError.message, variant: 'destructive' }); return; }
+    doneRef.current = true;
+    await onSuccess('qris_manual');
+    setShowStatic(false);
+    setSending(false);
+  };
+
+  // While the in-app checkout is open, confirm payment server-side and continue automatically.
+  useEffect(() => {
+    if (!payUrl || !payId) return;
+    const t = setInterval(async () => {
+      if (doneRef.current) return;
+      const isDoku = selectedMethod === 'DOKU';
+      const { data } = await supabase.functions.invoke(isDoku ? 'doku-payment' : 'mayar-payment', { body: isDoku ? { action: 'status', order_id: orderId } : { action: 'status', order_id: orderId, payment_id: payId } });
+      if (data?.paid && !doneRef.current) { doneRef.current = true; setPayUrl(''); onSuccess(isDoku ? 'doku' : 'mayar'); }
+    }, 3000);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [payUrl, payId]);
 
   const createQris = async () => {
     setQrState('loading');
@@ -60,6 +116,21 @@ export default function CustomerPaymentMethod({
     }
   };
 
+  // Returning from Mayar: confirm payment and continue automatically.
+  useEffect(() => {
+    const pid = localStorage.getItem(`mayar_pay_${orderId}`);
+    if (!pid) return;
+    let n = 0;
+    const tick = async () => {
+      const { data } = await supabase.functions.invoke('mayar-payment', { body: { action: 'status', order_id: orderId, payment_id: pid } });
+      if (data?.paid && !doneRef.current) { doneRef.current = true; localStorage.removeItem(`mayar_pay_${orderId}`); onSuccess('mayar'); }
+    };
+    tick();
+    const t = setInterval(() => { if (++n > 40 || doneRef.current) clearInterval(t); else tick(); }, 4000);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orderId]);
+
   const closeQris = () => { setShowQRISModal(false); setQrState('idle'); };
 
   // Poll payment status while the QR is shown, so the order continues automatically.
@@ -76,9 +147,37 @@ export default function CustomerPaymentMethod({
       return;
     }
 
-    if (selectedMethod === 'QRIS') {
-      setShowQRISModal(true);
-      if (qrState !== 'ready') createQris();
+    if (selectedMethod === 'QRIS') { setShowStatic(true); return; }
+    if (selectedMethod === 'DOKU') {
+      setLoading(true);
+      const { data, error } = await supabase.functions.invoke('doku-payment', {
+        body: { action: 'create', order_id: orderId, return_url: `${window.location.origin}/customer-app` },
+      });
+      setLoading(false);
+      if (data?.paid && !error) { onSuccess('voucher'); return; }
+      if (error || !data?.payment_url) {
+        toast({ title: 'Pembayaran gagal dibuat', description: data?.error || 'Coba lagi sebentar.', variant: 'destructive' });
+        return;
+      }
+      setPayId(data.payment_id);
+      setPayUrl(data.payment_url);
+      return;
+    }
+    if (selectedMethod === 'MAYAR') {
+      // Mayar hosted checkout: QRIS, e-wallet & VA; paid status confirmed server-side via webhook.
+      setLoading(true);
+      const { data, error } = await supabase.functions.invoke('mayar-payment', {
+        body: { action: 'create', order_id: orderId, return_url: `${window.location.origin}/customer-app` },
+      });
+      if (error || !data?.payment_url) {
+        setLoading(false);
+        toast({ title: 'Pembayaran gagal dibuat', description: data?.error || 'Coba lagi sebentar.', variant: 'destructive' });
+        return;
+      }
+      // Keep the customer inside the member app: show the Mayar checkout in an in-app frame.
+      setPayId(data.payment_id);
+      setPayUrl(data.payment_url);
+      setLoading(false);
       return;
     }
 
@@ -111,9 +210,9 @@ export default function CustomerPaymentMethod({
       <div className="mx-auto flex min-h-screen max-w-md flex-col">
         {/* Header */}
         <header className="cx-bar sticky top-0 z-20 flex items-center gap-3 px-4 py-3">
-          <button onClick={onBack} aria-label="Kembali" className="cx-icon-btn h-10 w-10">
+          <Button variant="ghost" size="icon" onClick={onBack} aria-label="Kembali" className="cx-icon-btn h-12 w-12 shrink-0 [&_svg]:size-5">
             <ArrowLeft className="h-5 w-5" />
-          </button>
+          </Button>
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-base font-extrabold">Metode Pembayaran</h1>
             <p className="text-[11px] text-muted-foreground">
@@ -140,22 +239,22 @@ export default function CustomerPaymentMethod({
             </h2>
             <button
               type="button"
-              onClick={() => setSelectedMethod('QRIS')}
-              data-active={selectedMethod === 'QRIS'}
+              onClick={() => setSelectedMethod('DOKU')}
+              data-active={selectedMethod === 'DOKU'}
               className="cx-opt flex w-full items-center gap-3 rounded-[22px] p-3.5 text-left"
             >
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-slate-600 to-slate-800 text-white shadow-md">
-                <QrCode className="h-5 w-5" />
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-zeger to-zeger-dark text-white shadow-md">
+                <ShieldCheck className="h-5 w-5" />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block text-sm font-bold">Scan QRIS Zeger</span>
-                <span className="block text-[11px] opacity-70">Semua e-wallet & mobile banking</span>
+                <span className="block text-sm font-bold">QRIS & Bayar Online</span>
+                <span className="block text-[11px] opacity-70">Semua bank & e-wallet (GoPay, OVO, DANA, ShopeePay), VA. Lunas otomatis</span>
               </span>
               <span className={cn(
                 'flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 transition',
-                selectedMethod === 'QRIS' ? 'border-white bg-white/25' : 'border-[hsl(var(--cx-line))]',
+                selectedMethod === 'DOKU' ? 'border-white bg-white/25' : 'border-[hsl(var(--cx-line))]',
               )}>
-                {selectedMethod === 'QRIS' && <Check className="h-3.5 w-3.5" />}
+                {selectedMethod === 'DOKU' && <Check className="h-3.5 w-3.5" />}
               </span>
             </button>
           </section>
@@ -178,6 +277,51 @@ export default function CustomerPaymentMethod({
           </button>
         </footer>
       </div>
+
+      {showStatic && (
+        <div className="fixed inset-0 z-[70] flex flex-col overflow-y-auto bg-background">
+          <div className="cx-bar cx-screen-header sticky top-0 z-10 flex items-center gap-3 px-4 py-3">
+            <Button variant="ghost" size="icon" onClick={() => setShowStatic(false)} aria-label="Kembali" className="cx-icon-btn h-12 w-12 shrink-0 [&_svg]:size-5"><ArrowLeft className="h-5 w-5" /></Button>
+            <p className="flex-1 text-sm font-extrabold">Bayar dengan QRIS</p>
+          </div>
+          <div className="mx-auto w-full max-w-md space-y-4 p-5 pb-[calc(env(safe-area-inset-bottom)+24px)]">
+            <div className="rounded-[22px] bg-[hsl(var(--cx-rail))] p-4 text-center">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Transfer tepat</p>
+              <p className="cx-num mt-1 text-3xl font-extrabold text-zeger">{formatRupiah(totalAmount)}</p>
+              <button onClick={() => { navigator.clipboard?.writeText(String(Math.round(totalAmount))); toast({ title: 'Nominal disalin' }); }} className="cx-btn cx-btn-ghost mt-2 px-4 py-1.5 text-xs">Salin nominal</button>
+            </div>
+            <img src={qrisAsset.url} alt="QRIS Zeger Coffee" className="w-full rounded-[22px] border" />
+            <Button variant="outline" onClick={downloadQr} disabled={savingQr} className="h-auto w-full py-3 text-sm">{savingQr ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}{qrFile ? 'Simpan gambar QR' : 'Siapkan unduhan QR'}</Button>
+            <ol className="space-y-1.5 text-xs text-muted-foreground">
+              <li>1. Scan / pilih gambar QR dari galeri di aplikasi bank atau e-wallet.</li>
+              <li>2. Masukkan nominal <b>{formatRupiah(totalAmount)}</b> lalu bayar.</li>
+              <li>3. Upload screenshot bukti bayar di bawah.</li>
+            </ol>
+            <input ref={proofInput} type="file" accept="image/*" className="hidden" onChange={(e) => setProof(e.target.files?.[0] || null)} />
+            <Button variant="outline" disabled={sending} onClick={() => proofInput.current?.click()} className="h-auto w-full flex-col gap-1 border-2 border-dashed p-5 text-center text-sm">
+              {proof ? <><Check className="h-5 w-5 text-zeger" /><span className="max-w-full break-all whitespace-normal font-bold">{proof.name}</span><span className="text-[11px] text-muted-foreground">Ketuk untuk ganti</span></> : <><span className="font-bold">Upload bukti bayar</span><span className="text-[11px] text-muted-foreground">Screenshot dari galeri</span></>}
+            </Button>
+            <Button onClick={confirmPaid} disabled={sending || !proof} className="cx-btn cx-btn-primary h-auto w-full py-4 text-sm">
+              {sending ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Mengirim bukti…</> : 'Kirim bukti & pesanan'}
+            </Button>
+            <p className="text-center text-xs text-muted-foreground">Menunggu pemeriksaan pembayaran oleh kasir.</p>
+          </div>
+        </div>
+      )}
+
+      {payUrl && (
+        <div className="fixed inset-0 z-[70] flex flex-col bg-background">
+          <div className="cx-bar cx-screen-header flex items-center gap-3 px-4 py-3">
+            <Button variant="ghost" size="icon" onClick={() => setPayUrl('')} aria-label="Kembali" className="cx-icon-btn h-12 w-12 shrink-0 [&_svg]:size-5"><ArrowLeft className="h-5 w-5" /></Button>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-extrabold">Pembayaran Zeger</p>
+              <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground"><Loader2 className="h-3 w-3 animate-spin" /> Pesanan lanjut otomatis setelah bayar</p>
+            </div>
+            <p className="cx-num text-sm font-extrabold text-zeger">{formatRupiah(totalAmount)}</p>
+          </div>
+          <iframe src={payUrl} title="Pembayaran" className="w-full flex-1 border-0" allow="payment; clipboard-write" />
+        </div>
+      )}
 
       {/* QRIS modal */}
       {showQRISModal && (

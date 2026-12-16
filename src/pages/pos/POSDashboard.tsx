@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
+import { fetchPaidAppSales } from '@/lib/paid-app-sales';
 import { useAuth } from '@/hooks/useAuth';
 import { ArrowLeft, ShoppingCart, RefreshCw, Settings } from 'lucide-react';
 import { Input } from '@/components/ui/input';
@@ -42,8 +43,9 @@ const POSDashboard = () => {
     const chunks: string[][] = [];
     for (let i = 0; i < ids.length; i += 200) chunks.push(ids.slice(i, i + 200));
     const res = await Promise.all(chunks.map((c) => supabase.from('pos_transaction_items').select('transaction_id,product_id,product_name,qty,subtotal_item').in('transaction_id', c)));
-    setTx(rows);
-    setItems(res.flatMap((r) => (r.data || []) as AnalyticsItem[]));
+    const app = await fetchPaidAppSales(from, to, branchId);
+    setTx([...rows, ...app]);
+    setItems([...res.flatMap((r) => (r.data || []) as AnalyticsItem[]), ...app.flatMap(row => row.pos_transaction_items)]);
     setLoading(false);
   };
   useEffect(() => { load(); }, [branchId, from, to]); // eslint-disable-line
@@ -76,7 +78,7 @@ const POSDashboard = () => {
           <ShoppingCart className="h-4 w-4" /> <span className="hidden sm:inline">Mulai Transaksi</span>
         </button>
       </header>
-      <POSSalesAnalytics txs={tx} items={items} brandOf={brandOf} from={from} to={to} />
+      <POSSalesAnalytics txs={tx} items={items} brandOf={brandOf} from={from} to={to} onOpen={(tab) => navigate(`/pos/reports?tab=${tab}`)} />
     </div>
   );
 };

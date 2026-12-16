@@ -5,6 +5,10 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import { toast } from 'sonner';
+
+export const DIFF_REASONS_OVER = ['Kembalian tidak diambil pembeli', 'Tip pelanggan', 'Salah hitung modal awal', 'Kas masuk belum dicatat'];
+export const DIFF_REASONS_SHORT = ['Salah kembalian', 'Kas keluar belum dicatat', 'Modal awal kurang', 'Uang palsu / rusak'];
 
 interface OpenProps {
   open: boolean;
@@ -73,9 +77,11 @@ export const CloseShiftModal = ({ open, expectedCash, onClose, onConfirm }: Clos
   const [notes, setNotes] = useState('');
   const [loading, setLoading] = useState(false);
   const fmt = (n: number) => `Rp${Math.round(n).toLocaleString('id-ID')}`;
+  const [revealed, setRevealed] = useState(false);
   const diff = closingCash - expectedCash;
 
   const handleSubmit = async () => {
+    if (diff !== 0 && !notes.trim()) { toast.error('Ada selisih kas. Isi atau pilih alasan selisih dulu.'); return; }
     setLoading(true);
     try {
       await onConfirm(closingCash, notes);
@@ -91,17 +97,17 @@ export const CloseShiftModal = ({ open, expectedCash, onClose, onConfirm }: Clos
           <DialogTitle>Tutup Shift</DialogTitle>
         </DialogHeader>
         <div className="space-y-3">
-          <div className="bg-muted p-3 rounded">
+          {revealed ? <div className="bg-muted p-3 rounded">
             <div className="flex justify-between text-sm">
-              <span>Expected Kas:</span>
+              <span>Uang Seharusnya:</span>
               <span className="font-semibold">{fmt(expectedCash)}</span>
             </div>
-          </div>
+          </div> : <div className="bg-muted p-3 rounded text-sm">Hitung uang fisik di laci dulu, lalu tekan "Hitung Selisih".</div>}
           <div>
             <Label>Kas Fisik di Laci (Rp)</Label>
-            <Input type="number" value={closingCash || ''} onChange={(e) => setClosingCash(Number(e.target.value) || 0)} />
+            <Input type="number" disabled={revealed} value={closingCash || ''} onChange={(e) => setClosingCash(Number(e.target.value) || 0)} />
           </div>
-          {closingCash > 0 && (
+          {revealed && (
             <div className={`p-3 rounded ${diff === 0 ? 'bg-primary/10' : diff > 0 ? 'bg-secondary' : 'bg-destructive/10'}`}>
               <div className="flex justify-between font-semibold">
                 <span>Selisih:</span>
@@ -111,15 +117,19 @@ export const CloseShiftModal = ({ open, expectedCash, onClose, onConfirm }: Clos
             </div>
           )}
           <div>
-            <Label>Catatan (opsional)</Label>
+            <Label>{revealed && diff !== 0 ? `Alasan selisih ${diff > 0 ? 'lebih' : 'kurang'} (wajib)` : 'Catatan (opsional)'}</Label>
+            {revealed && diff !== 0 && <div className="flex flex-wrap gap-2 my-2">
+              {(diff > 0 ? DIFF_REASONS_OVER : DIFF_REASONS_SHORT).map((r) => <Button key={r} type="button" size="sm" variant={notes === r ? 'default' : 'outline'} onClick={() => setNotes(r)}>{r}</Button>)}
+            </div>}
             <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} />
           </div>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={loading}>Batal</Button>
+          {!revealed ? <Button onClick={() => setRevealed(true)} disabled={closingCash <= 0}>Hitung Selisih</Button> :
           <Button onClick={handleSubmit} disabled={loading}>
             {loading ? 'Menutup...' : 'Tutup Shift'}
-          </Button>
+          </Button>}
         </DialogFooter>
       </DialogContent>
     </Dialog>

@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.55.0';
+import { getCallerId } from '../_shared/auth.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -23,6 +24,16 @@ Deno.serve(async (req) => {
     const supabase = createClient(supabaseUrl, supabaseKey);
 
     const { order_id, rider_profile_id, action, rejection_reason }: RespondRequest = await req.json();
+
+    const callerId = await getCallerId(req);
+    if (!callerId) {
+      return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    }
+    // The caller must be the rider whose profile is named
+    const { data: own } = await supabase.from('profiles').select('id').eq('id', rider_profile_id).eq('user_id', callerId).maybeSingle();
+    if (!own) {
+      return new Response(JSON.stringify({ error: 'Forbidden' }), { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    }
 
     console.log('Rider response:', { order_id, rider_profile_id, action });
 
@@ -92,7 +103,7 @@ Deno.serve(async (req) => {
         .from('customer_orders')
         .update({ 
           status: 'rejected',
-          rejection_reason: rejection_reason || 'Tidak ada alasan',
+          rejection_reason: String(rejection_reason || 'Tidak ada alasan').slice(0, 300),
           updated_at: new Date().toISOString()
         })
         .eq('id', order_id);

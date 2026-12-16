@@ -11,7 +11,8 @@ import { Award, Plus, Pencil, ArrowLeft, Gift } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { ImageUpload } from "@/components/shared/ImageUpload";
 import { toast } from "sonner";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
+import { CRMNavigation } from "@/components/crm/CRMNavigation";
 
 interface LoyaltyTier {
   id: string;
@@ -36,6 +37,9 @@ interface LoyaltyReward {
 
 export default function LoyaltyManagement() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const section = location.pathname.split("/").pop();
+  const activeTab = section === "tiers" || section === "rewards" ? section : "settings";
   const [tiers, setTiers] = useState<LoyaltyTier[]>([]);
   const [rewards, setRewards] = useState<LoyaltyReward[]>([]);
   const [loading, setLoading] = useState(false);
@@ -56,6 +60,7 @@ export default function LoyaltyManagement() {
     enabled: true,
     rupiah_per_point: 10000,
     min_transaction: 0,
+    expiry_days: 365,
   });
 
   const [rewardForm, setRewardForm] = useState({
@@ -91,6 +96,7 @@ export default function LoyaltyManagement() {
         enabled: v.enabled ?? true,
         rupiah_per_point: Number(v.rupiah_per_point ?? 10000),
         min_transaction: Number(v.min_transaction ?? 0),
+        expiry_days: Number(v.expiry_days ?? 0),
       });
     } catch {
       /* keep defaults */
@@ -292,7 +298,7 @@ export default function LoyaltyManagement() {
     <main className="space-y-6">
       <header>
         <div className="flex items-center gap-2">
-          <Button variant="ghost" size="sm" onClick={() => navigate('/settings/app-management')}>
+          <Button variant="ghost" size="sm" onClick={() => navigate('/crm/dashboard')}>
             <ArrowLeft className="w-4 h-4" />
           </Button>
           <h1 className="text-2xl font-bold flex items-center gap-2">
@@ -305,7 +311,8 @@ export default function LoyaltyManagement() {
         </p>
       </header>
 
-      <Tabs defaultValue="tiers" className="w-full">
+      <CRMNavigation />
+      <Tabs value={activeTab} onValueChange={v => navigate(`/crm/loyalty/${v}`)} className="w-full">
         <TabsList>
           <TabsTrigger value="settings">Pengaturan Poin</TabsTrigger>
           <TabsTrigger value="tiers">Loyalty Tiers</TabsTrigger>
@@ -350,6 +357,18 @@ export default function LoyaltyManagement() {
                   value={earnForm.min_transaction}
                   onChange={(e) => setEarnForm({ ...earnForm, min_transaction: Number(e.target.value) })}
                 />
+              </div>
+              <div className="space-y-2">
+                <Label>Masa Berlaku Poin (hari)</Label>
+                <Input type="number" min={0} value={earnForm.expiry_days}
+                  onChange={(e) => setEarnForm({ ...earnForm, expiry_days: Number(e.target.value) })} />
+                <div className="flex flex-wrap gap-2">
+                  {[90, 180, 365, 0].map((d) => (
+                    <Button key={d} type="button" size="sm" variant={earnForm.expiry_days === d ? 'default' : 'outline'}
+                      onClick={() => setEarnForm({ ...earnForm, expiry_days: d })}>{d === 0 ? 'Tidak kedaluwarsa' : d === 365 ? '1 tahun' : `${d} hari`}</Button>
+                  ))}
+                </div>
+                <p className="text-xs text-muted-foreground">Poin yang didapat akan hangus setelah jumlah hari ini. Isi 0 agar poin tidak pernah kedaluwarsa. Berlaku untuk poin baru.</p>
               </div>
               <Button onClick={saveEarnSettings} disabled={loading}>Simpan Pengaturan</Button>
             </CardContent>

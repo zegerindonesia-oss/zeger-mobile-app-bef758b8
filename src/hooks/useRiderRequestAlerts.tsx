@@ -8,7 +8,7 @@ export function stopRiderJingle() {
   if (jingle) { jingle.pause(); jingle.currentTime = 0; }
   toast.dismiss("rider-jingle");
 }
-function playRiderJingle() {
+export function playRiderJingle() {
   if (!jingle) { jingle = new Audio("/sounds/rider-order-jingle.mp3"); jingle.loop = true; }
   jingle.currentTime = 0;
   // Fallback to a synthesized beep when the browser blocks or fails the MP3.

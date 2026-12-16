@@ -1,0 +1,2 @@
+REVOKE ALL ON FUNCTION public.reject_sold_out_customer_item() FROM PUBLIC, anon, authenticated;
+COMMENT ON FUNCTION public.pos_set_product_sold_out(uuid,uuid,boolean) IS 'Intentional: cashier/branch staff toggle; authorization enforced by pos_can_handle_branch and tenant match.';

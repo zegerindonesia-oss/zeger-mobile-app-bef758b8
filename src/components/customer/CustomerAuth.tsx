@@ -6,6 +6,15 @@ import { cxArt } from '@/lib/customer-art';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { normalizeCustomerPhone } from '@/lib/customer-entry';
+import { PinInput } from './PinInput';
+import { BUSINESS } from '@/pages/legal/BusinessInfo';
+import emblemImg from '@/assets/customer/zeger-emblem.png';
+import cupAren from '@/assets/customer/cup-aren.png';
+import cupMatcha from '@/assets/customer/cup-matcha.png';
+import cupPeach from '@/assets/customer/cup-peach.png';
+import { passwordResetRedirectUrl } from '@/lib/password-recovery';
+import { requestCustomerAccess, acceptCustomerSession, CustomerAccessError, intlPhoneDigits, validCustomerPin, entryState } from '@/lib/customer-access';
+export { intlPhoneDigits } from '@/lib/customer-access';
 import {
   Eye, EyeOff, Mail, Lock, User, Phone, MapPin, ArrowLeft, Loader2,
   Coffee, Gift, Crown, ShieldCheck,
@@ -15,8 +24,17 @@ interface CustomerAuthProps {
   onAuthSuccess: () => void;
 }
 
-type AuthMode = 'phone' | 'otp' | 'login' | 'register' | 'complete-profile' | 'forgot';
+type AuthMode = 'entry' | 'activate' | 'phone' | 'pin' | 'pin-register' | 'pin-reset' | 'set-pin' | 'otp' | 'login' | 'register' | 'complete-profile' | 'forgot';
 
+const COUNTRIES = [
+  { code: '62', flag: '🇮🇩', name: 'Indonesia' },
+  { code: '60', flag: '🇲🇾', name: 'Malaysia' },
+  { code: '65', flag: '🇸🇬', name: 'Singapore' },
+  { code: '66', flag: '🇹🇭', name: 'Thailand' },
+  { code: '63', flag: '🇵🇭', name: 'Philippines' },
+  { code: '84', flag: '🇻🇳', name: 'Vietnam' },
+  { code: '61', flag: '🇦🇺', name: 'Australia' },
+];
 const PERKS = [
   { icon: Coffee, label: 'Pesan di semua kanal Zeger' },
   { icon: Gift, label: 'Poin & voucher berlaku di mana saja' },
@@ -40,7 +58,7 @@ function Field({
           id={id}
           {...rest}
           className={cn(
-            'h-12 w-full rounded-2xl border border-[hsl(var(--cx-line))] bg-white pl-11 pr-11 text-sm font-semibold text-foreground',
+            'h-12 w-full rounded-2xl border border-[hsl(var(--cx-line))] bg-card pl-11 pr-11 text-sm font-semibold text-foreground',
             'shadow-[inset_0_2px_4px_hsl(var(--cx-shadow)/0.08)] outline-none transition',
             'placeholder:font-medium placeholder:text-muted-foreground/70',
             'focus:border-zeger focus:shadow-[inset_0_2px_4px_hsl(var(--cx-shadow)/0.06),0_0_0_4px_hsl(var(--zeger)/0.14)]',
@@ -54,7 +72,10 @@ function Field({
 
 export function CustomerAuth({ onAuthSuccess }: CustomerAuthProps) {
   const { toast } = useToast();
-  const [mode, setMode] = useState<AuthMode>('phone');
+  const [mode, setMode] = useState<AuthMode>('entry');
+  const [pin, setPin] = useState('');
+  const [accessCode, setAccessCode] = useState('');
+  const [accessError, setAccessError] = useState('');
   const [otp, setOtp] = useState('');
   const [otpPhone, setOtpPhone] = useState('');
   const [retryAt, setRetryAt] = useState(0);
@@ -104,11 +125,129 @@ export function CustomerAuth({ onAuthSuccess }: CustomerAuthProps) {
       if (error) throw error;
       const { error: profileError } = await supabase.rpc('ensure_phone_customer', { _name: 'Member' });
       if (profileError) throw profileError;
+      const { data: u } = await supabase.auth.getUser();
+      if (!u.user?.user_metadata?.pin_set) { setPin(''); setMode('set-pin'); return; }
       onAuthSuccess();
     } catch (error: any) { toast({ title: 'Verifikasi belum berhasil', description: error.message, variant: 'destructive' }); }
     finally { setLoading(false); }
   };
 
+  const [country, setCountry] = useState('62');
+  const [pin2, setPin2] = useState('');
+  const changeNumber = () => {
+    setMode('entry'); setPin(''); setPin2(''); setAccessCode(''); setAccessError('');
+  };
+  const continuePhone = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const digits = intlPhoneDigits(country, formData.phone);
+    if (!digits || loading) { setAccessError('Masukkan nomor HP yang valid.'); return; }
+    setLoading(true); setAccessError(''); setPin(''); setPin2(''); setAccessCode('');
+    try {
+      const result = await requestCustomerAccess({ action: 'check', phone: digits });
+      const state = entryState(result?.state);
+      setMode(state === 'register' ? 'pin-register' : state === 'pin' ? 'pin' : 'activate');
+      if (state === 'support') setAccessError('Hubungi Zeger Care untuk bantuan akun ini.');
+    } catch (e) { setAccessError(e instanceof Error ? e.message : 'Nomor belum bisa diperiksa.'); }
+    finally { setLoading(false); }
+  };
+  const submitAccess = async (action: 'login' | 'register' | 'activate', e?: React.FormEvent) => {
+    e?.preventDefault();
+    const digits = intlPhoneDigits(country, formData.phone);
+    if (loading || !digits || !/^\d{6}$/.test(pin)) return;
+    if (action !== 'login' && !validCustomerPin(pin, pin2)) { setAccessError('PIN harus 6 digit dan sama.'); return; }
+    if (action === 'register' && formData.name.trim().length < 2) { setAccessError('Masukkan namamu.'); return; }
+    setLoading(true); setAccessError('');
+    try {
+      const result = await requestCustomerAccess({ action, phone: digits, pin, ...(action === 'activate' && accessCode ? { code: accessCode } : {}), ...(action === 'register' ? { name: formData.name.trim() } : {}) });
+      await acceptCustomerSession(result);
+      setPin(''); setPin2(''); setAccessCode('');
+      onAuthSuccess();
+    } catch (e) {
+      setAccessError(e instanceof Error ? e.message : 'Belum bisa masuk.');
+      if (e instanceof CustomerAccessError && e.state === 'activate') setMode('activate');
+      if (e instanceof CustomerAccessError && e.state === 'pin') setMode('pin');
+      if (action === 'login') setPin('');
+    } finally { setLoading(false); }
+  };
+  const numberSummary = () => <div className="flex items-center justify-between gap-3 border-b border-border pb-3">
+    <p className="min-w-0 break-all text-sm font-semibold">+{intlPhoneDigits(country, formData.phone)}</p>
+    <Button type="button" variant="link" disabled={loading} onClick={changeNumber}>Ubah</Button>
+  </div>;
+  const renderEntry = () => <form onSubmit={continuePhone} className="space-y-4">
+    {phoneRow}
+    <Button type="submit" disabled={loading} className="cx-btn cx-btn-primary h-12 w-full">{loading ? 'Memeriksa…' : 'Lanjut'}</Button>
+    <Button type="button" variant="link" className="w-full" onClick={() => { setAccessError(''); setMode('login'); }}>Masuk dengan email</Button>
+  </form>;
+  const renderPinReset = () => <div className="space-y-4">
+    {numberSummary()}
+    <p className="text-sm text-muted-foreground">Minta kode pemulihan ke Zeger Care melalui WhatsApp dari nomor membermu. Setelah nomor dikonfirmasi, buat PIN baru tanpa biaya SMS.</p>
+    <Button asChild className="cx-btn cx-btn-primary h-12 w-full"><a href={forgotPinUrl()} target="_blank" rel="noopener noreferrer">Hubungi Zeger Care</a></Button>
+    <Button type="button" variant="outline" className="w-full" onClick={() => { setAccessError(''); setMode('activate'); }}>Sudah punya kode</Button>
+    <Button type="button" variant="link" className="w-full" onClick={() => { setAccessError(''); setMode('pin'); }}>Ingat PIN? Masuk</Button>
+    <Button type="button" variant="link" className="w-full" onClick={() => { setResetSent(false); setMode('forgot'); }}>Pulihkan akun email</Button>
+  </div>;
+  const renderActivation = () => <form onSubmit={e => void submitAccess('activate', e)} className="space-y-4">
+    {numberSummary()}
+    <p className="text-sm text-muted-foreground">Nomormu sudah terdaftar sebagai member Zeger. Buat PIN untuk masuk — poin dan riwayatmu tetap tersimpan.</p>
+    <p className="text-xs font-bold text-muted-foreground">Buat PIN baru (6 digit)</p>
+    <PinInput value={pin} onChange={setPin} />
+    <p className="text-xs font-bold text-muted-foreground">Ulangi PIN baru</p>
+    <PinInput value={pin2} onChange={setPin2} />
+    <Button type="submit" disabled={loading || pin.length !== 6 || pin2.length !== 6} className="cx-btn cx-btn-primary h-12 w-full">{loading ? 'Menyimpan…' : 'Simpan PIN & Masuk'}</Button>
+  </form>;
+  const forgotPinUrl = () => {
+    const d = intlPhoneDigits(country, formData.phone);
+    return `https://wa.me/${BUSINESS.wa}?text=${encodeURIComponent(`Halo Zeger Care, saya ingin aktivasi / pemulihan PIN akun member${d ? ` dengan nomor +${d}` : ''}. Mohon bantu reset PIN.`)}`;
+  };
+  const phoneRow = (
+    <div className="space-y-1.5">
+      <label htmlFor="pin-phone" className="block pl-1 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Nomor HP</label>
+      <div className="flex gap-2">
+        <select aria-label="Kode negara" value={country} onChange={e => setCountry(e.target.value)}
+          className="h-12 rounded-2xl border border-[hsl(var(--cx-line))] bg-card px-2 text-sm font-semibold outline-none focus:border-zeger">
+          {COUNTRIES.map(c => <option key={c.code} value={c.code}>{c.flag} +{c.code}</option>)}
+        </select>
+        <input id="pin-phone" type="tel" inputMode="tel" autoComplete="tel-national" placeholder="812xxxxxxx" value={formData.phone}
+          onChange={e => handleInputChange('phone', e.target.value)} required
+          className="h-12 min-w-0 flex-1 rounded-2xl border border-[hsl(var(--cx-line))] bg-card px-4 text-sm font-semibold outline-none focus:border-zeger" />
+      </div>
+    </div>
+  );
+  const savePin = async () => {
+    if (pin.length !== 6) return;
+    setLoading(true);
+    const { error } = await supabase.auth.updateUser({ password: pin, data: { pin_set: true } });
+    setLoading(false);
+    if (error) { toast({ title: 'Gagal menyimpan PIN', description: error.message, variant: 'destructive' }); return; }
+    toast({ title: 'PIN tersimpan' }); onAuthSuccess();
+  };
+  const renderPin = () => (
+    <form onSubmit={e => void submitAccess('login', e)} className="space-y-4">
+      {numberSummary()}
+      <p className="text-xs font-bold text-muted-foreground">Masukkan PIN (6 digit)</p>
+      <PinInput value={pin} onChange={setPin} autoFocus />
+      <Button type="submit" disabled={loading || pin.length !== 6} className="cx-btn cx-btn-primary h-12 w-full">{loading ? 'Masuk…' : 'Masuk'}</Button>
+      <Button type="button" variant="link" disabled={loading} className="w-full" onClick={() => { setPin(''); setPin2(''); setAccessError(''); setMode('pin-reset'); }}>Lupa PIN?</Button>
+    </form>
+  );
+  const renderPinRegister = () => (
+    <form onSubmit={e => void submitAccess('register', e)} className="space-y-4">
+      {numberSummary()}
+      <Field id="pin-name" label="Nama" icon={User} autoComplete="name" maxLength={80} value={formData.name} onChange={e => handleInputChange('name', e.target.value)} placeholder="Nama kamu" required />
+      <p className="text-xs font-bold text-muted-foreground">Buat PIN (6 digit)</p>
+      <PinInput value={pin} onChange={setPin} />
+      <p className="text-xs font-bold text-muted-foreground">Ulangi PIN</p>
+      <PinInput value={pin2} onChange={setPin2} />
+      <Button type="submit" disabled={loading || pin.length !== 6 || pin2.length !== 6} className="cx-btn cx-btn-primary h-12 w-full">{loading ? 'Mendaftarkan…' : 'Buat PIN & Masuk'}</Button>
+    </form>
+  );
+  const renderSetPin = () => (
+    <div className="space-y-4">
+      <p className="text-center text-sm text-muted-foreground">Buat 6 digit PIN untuk masuk berikutnya</p>
+      <PinInput value={pin} onChange={setPin} autoFocus />
+      <Button type="button" onClick={savePin} disabled={loading || pin.length !== 6} className="cx-btn cx-btn-primary h-12 w-full">{loading ? 'Menyimpan…' : 'Simpan PIN'}</Button>
+    </div>
+  );
   const renderPhone = () => (
     <form onSubmit={sendPhoneOtp} className="space-y-4">
       <Field id="login-phone" label="Nomor HP" icon={Phone} type="tel" autoComplete="tel" inputMode="tel" placeholder="08xxxxxxxxxx" value={formData.phone} onChange={e => handleInputChange('phone', e.target.value)} required />
@@ -260,7 +399,7 @@ export function CustomerAuth({ onAuthSuccess }: CustomerAuthProps) {
     setLoading(true);
     try {
       const { error } = await supabase.auth.resetPasswordForEmail(formData.email.trim(), {
-        redirectTo: `${window.location.origin}/reset-password`,
+        redirectTo: passwordResetRedirectUrl(),
       });
       if (error) throw error;
       setResetSent(true);
@@ -447,7 +586,7 @@ export function CustomerAuth({ onAuthSuccess }: CustomerAuthProps) {
 
   const heading =
     emailSent ? 'Verifikasi email'
-      : mode === 'phone' ? 'Masuk ke Zeger'
+      : mode === 'entry' ? 'Zeger App' : mode === 'activate' ? 'Aktifkan member' : mode === 'pin' ? 'Selamat datang kembali' : mode === 'pin-register' ? 'Buat PIN Zeger' : mode === 'pin-reset' ? 'Pulihkan PIN' : mode === 'set-pin' ? 'Buat PIN Zeger' : mode === 'phone' ? 'Masuk dengan OTP'
       : mode === 'otp' ? 'Verifikasi nomor HP'
       : mode === 'login' ? 'Selamat datang kembali'
       : mode === 'register' ? 'Gabung Zeger'
@@ -456,26 +595,26 @@ export function CustomerAuth({ onAuthSuccess }: CustomerAuthProps) {
 
   const subheading =
     emailSent ? 'Satu langkah lagi'
-      : mode === 'phone' ? 'Nomor HP kamu, satu langkah untuk masuk'
+      : mode === 'entry' ? 'Mulai dengan nomor HP kamu' : mode === 'activate' ? 'Member lama, poin tetap aman' : mode === 'pin' ? 'Masukkan PIN untuk melanjutkan' : mode === 'pin-register' ? 'PIN ini dipakai untuk masuk berikutnya' : mode === 'pin-reset' ? 'Verifikasi sekali, lalu buat PIN baru' : mode === 'set-pin' ? 'PIN dipakai setiap kali masuk' : mode === 'phone' ? 'Nomor HP kamu, satu langkah untuk masuk'
       : mode === 'otp' ? 'Masukkan kode dari SMS'
       : mode === 'login' ? 'Masuk untuk pesan & kumpulkan poin'
       : mode === 'register' ? 'Buat akun dalam satu menit'
       : mode === 'forgot' ? 'Kami bantu pulihkan akunmu'
       : 'Supaya pesananmu sampai dengan tepat';
 
-  const canGoBack = !emailSent && (mode === 'register' || mode === 'forgot' || mode === 'login');
+  const canGoBack = !emailSent && mode !== 'entry' && mode !== 'complete-profile';
 
   return (
     <div className="cx-app min-h-screen bg-[hsl(var(--cx-canvas))]">
       <div className="mx-auto flex min-h-screen max-w-md flex-col">
         {/* Brand header */}
-        <header className="relative overflow-hidden rounded-b-[34px] bg-gradient-to-br from-zeger-dark via-zeger to-[hsl(355_72%_52%)] px-6 pb-16 pt-10 text-white">
+        <header className="relative overflow-hidden rounded-b-[34px] bg-gradient-to-br from-zeger-dark via-zeger to-[hsl(355_72%_52%)] px-6 pb-44 pt-10 text-white">
           <div className="pointer-events-none absolute -right-10 -top-12 h-44 w-44 rounded-full bg-white/10 blur-2xl" />
           <div className="pointer-events-none absolute -bottom-16 -left-10 h-44 w-44 rounded-full bg-black/20 blur-2xl" />
 
           {canGoBack && (
             <button
-              onClick={() => setMode('phone')}
+              onClick={changeNumber}
               aria-label="Kembali"
               className="relative mb-4 flex h-10 w-10 items-center justify-center rounded-full bg-white/15 backdrop-blur-sm transition active:scale-90"
             >
@@ -485,33 +624,39 @@ export function CustomerAuth({ onAuthSuccess }: CustomerAuthProps) {
 
           <div className="relative flex items-center gap-4">
             <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-3xl bg-white shadow-[0_12px_24px_-10px_rgba(0,0,0,.5)]">
-              <ZegerLogo size="sm" className="w-11" />
+              <img src={emblemImg} alt="Zeger Coffee" className="h-11 w-11 object-contain" />
             </div>
-            <div className="min-w-0">
+            <div className="min-w-0 pr-24">
               <h1 className="cx-display text-2xl font-extrabold leading-tight">{heading}</h1>
               <p className="mt-0.5 text-xs text-white/85">{subheading}</p>
             </div>
           </div>
 
-          <img
-            src={cxArt.cupIced}
-            alt=""
-            aria-hidden
-            className="cx-art cx-float pointer-events-none absolute -bottom-2 right-3 h-28 w-28 opacity-95"
-          />
+          <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-8 flex items-end justify-center">
+            <img src={cupMatcha} alt="" className="h-28 w-auto -mr-5 drop-shadow-[0_14px_14px_rgba(0,0,0,0.35)]" />
+            <img src={cupAren} alt="" className="relative z-10 h-36 w-auto drop-shadow-[0_18px_18px_rgba(0,0,0,0.4)]" />
+            <img src={cupPeach} alt="" className="h-28 w-auto -ml-5 drop-shadow-[0_14px_14px_rgba(0,0,0,0.35)]" />
+          </div>
         </header>
 
         {/* Form card */}
-        <main className="relative z-10 -mt-10 flex-1 px-5 pb-10">
+        <main className="relative z-10 -mt-8 flex-1 px-5 pb-10">
           <div className="cx-card cx-rise rounded-[28px] p-5">
             {emailSent ? renderEmailSent() : (
               <>
+                {mode === 'entry' && renderEntry()}
+                {mode === 'activate' && renderActivation()}
+                {mode === 'pin' && renderPin()}
+                {mode === 'pin-register' && renderPinRegister()}
+                {mode === 'pin-reset' && renderPinReset()}
+                {mode === 'set-pin' && renderSetPin()}
                 {mode === 'phone' && renderPhone()}
                 {mode === 'otp' && renderOtp()}
                 {mode === 'login' && renderLogin()}
                 {mode === 'register' && renderRegister()}
                 {mode === 'complete-profile' && renderCompleteProfile()}
                 {mode === 'forgot' && renderForgot()}
+                {accessError && <p role="alert" className="mt-4 text-sm text-destructive">{accessError}</p>}
               </>
             )}
           </div>

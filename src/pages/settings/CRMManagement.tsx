@@ -1,4 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { CRMNavigation } from "@/components/crm/CRMNavigation";
+import { CRMInsights } from "@/components/crm/CRMInsights";
 import * as XLSX from "xlsx";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -14,6 +17,12 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { segmentOf, SEGMENT_LABEL, daysToBirthday, waPhone, type Segment } from "@/lib/crm-segments";
 import { BlastDialog } from "@/components/crm/BlastDialog";
+import { PointsHistoryList } from "@/components/loyalty/PointsHistoryList";
+import { ThankYouSettings } from '@/components/crm/ThankYouSettings';
+import { PushBroadcast } from '@/components/crm/PushBroadcast';
+import { ThankYouDialog } from '@/components/crm/ThankYouDialog';
+import { thankYouMessage, type MessageContext } from '@/lib/member-marketing';
+import { MemberAccess } from '@/components/crm/MemberAccess';
 
 interface Cust {
   id: string; name: string; phone: string | null; email: string | null; address: string | null; birthday: string | null;
@@ -35,14 +44,27 @@ export default function CRMManagement() {
   const [q, setQ] = useState("");
   const [branch, setBranch] = useState("all");
   const [seg, setSeg] = useState<"all" | Segment>("all");
-  const [tab, setTab] = useState("dashboard");
+  const location = useLocation();
+  const navigate = useNavigate();
+  const section = location.pathname.split('/').pop();
+  const tab = section === 'customers' ? 'data' : ['segments', 'points', 'birthdays', 'campaigns'].includes(section || '') ? section : 'dashboard';
+  const setTab = (value: string) => navigate(`/crm/${value === 'data' ? 'customers' : value}`);
+  const [pointsMember, setPointsMember] = useState<string>('');
   const [openId, setOpenId] = useState<string | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [blastOpen, setBlastOpen] = useState(false);
 
   const load = async () => {
     setLoading(true);
-    const { data, error } = await (supabase as any).rpc("crm_customer_list");
+    await (supabase as any).rpc("expire_loyalty_points").then(() => null, () => null);
+    const data: any[] = [];
+    let error: { message: string } | null = null;
+    for (let from = 0; ; from += 1000) {
+      const result = await (supabase as any).rpc("crm_customer_list").order('id').range(from, from + 999);
+      if (result.error) { error = result.error; break; }
+      data.push(...(result.data || []));
+      if ((result.data || []).length < 1000) break;
+    }
     if (error) toast.error("Gagal memuat pelanggan: " + error.message);
     setRows((data || []).map((r: any) => ({ ...r, total_spent: Number(r.total_spent), spent_30d: Number(r.spent_30d), order_count: Number(r.order_count) })));
     setLoading(false);
@@ -62,21 +84,22 @@ export default function CRMManagement() {
       .sort((a, b) => b.total_spent - a.total_spent);
   }, [withSeg, q, branch, seg]);
 
+  const scopedRows = useMemo(() => rows.filter(r => branch === "all" || r.branch_id === branch), [rows, branch]);
   const kpi = useMemo(() => {
     const now = Date.now();
-    const newMonth = rows.filter((r) => new Date(r.created_at).getMonth() === new Date().getMonth() && new Date(r.created_at).getFullYear() === new Date().getFullYear()).length;
-    const active = rows.filter((r) => r.last_order_at && now - new Date(r.last_order_at).getTime() < 30 * 86400000).length;
-    const ltv = rows.reduce((a, r) => a + r.total_spent, 0);
-    const orders = rows.reduce((a, r) => a + r.order_count, 0);
-    return { total: rows.length, newMonth, active, ltv, aov: orders ? ltv / orders : 0 };
-  }, [rows]);
-  const segCount = useMemo(() => withSeg.reduce((a, r) => ({ ...a, [r.seg]: (a[r.seg] || 0) + 1 }), {} as Record<string, number>), [withSeg]);
-  const birthdays = useMemo(() => withSeg.map((r) => ({ r, d: daysToBirthday(r.birthday) })).filter((x) => x.d !== null && x.d <= 7).sort((a, b) => a.d! - b.d!), [withSeg]);
+    const newMonth = scopedRows.filter((r) => new Date(r.created_at).getMonth() === new Date().getMonth() && new Date(r.created_at).getFullYear() === new Date().getFullYear()).length;
+    const active = scopedRows.filter((r) => r.last_order_at && now - new Date(r.last_order_at).getTime() < 30 * 86400000).length;
+    const ltv = scopedRows.reduce((a, r) => a + r.total_spent, 0);
+    const orders = scopedRows.reduce((a, r) => a + r.order_count, 0);
+    return { total: scopedRows.length, newMonth, active, ltv, aov: orders ? ltv / orders : 0 };
+  }, [scopedRows]);
+  const segCount = useMemo(() => withSeg.filter(r => branch === "all" || r.branch_id === branch).reduce((a, r) => ({ ...a, [r.seg]: (a[r.seg] || 0) + 1 }), {} as Record<string, number>), [withSeg, branch]);
+  const birthdays = useMemo(() => withSeg.filter(r => branch === "all" || r.branch_id === branch).map((r) => ({ r, d: daysToBirthday(r.birthday) })).filter((x) => x.d !== null && x.d <= 7).sort((a, b) => (a.d ?? 0) - (b.d ?? 0)), [withSeg, branch]);
   const byBranch = useMemo(() => {
     const m: Record<string, { n: number; s: number }> = {};
-    rows.forEach((r) => { const k = r.branch_name || "Tanpa cabang"; m[k] = m[k] || { n: 0, s: 0 }; m[k].n++; m[k].s += r.total_spent; });
+    scopedRows.forEach((r) => { const k = r.branch_name || "Tanpa cabang"; m[k] = m[k] || { n: 0, s: 0 }; m[k].n++; m[k].s += r.total_spent; });
     return Object.entries(m).sort((a, b) => b[1].n - a[1].n);
-  }, [rows]);
+  }, [scopedRows]);
 
   const exportXlsx = () => {
     const data = filtered.map((c) => ({
@@ -101,10 +124,10 @@ export default function CRMManagement() {
     <main className="space-y-5">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold flex items-center gap-2"><Users className="w-6 h-6 text-primary" /> CRM Pelanggan</h1>
-          <p className="text-sm text-muted-foreground">Satu data pelanggan dari Kasir POS, Aplikasi Customer & Rider</p>
+          <h1 className="text-2xl font-bold flex items-center gap-2"><Users className="w-6 h-6 text-primary" /> CRM & Marketing</h1>
+          <p className="text-sm text-muted-foreground">Pelanggan · Loyalty · Marketing</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={() => setImportOpen(true)}><Upload className="w-4 h-4 mr-2" />Import Excel</Button>
           <Button variant="outline" onClick={exportXlsx} disabled={!filtered.length}><Download className="w-4 h-4 mr-2" />Export Excel</Button>
           <Button variant="outline" onClick={() => setBlastOpen(true)} disabled={!filtered.length}><MessageCircle className="w-4 h-4 mr-2" />Kirim Promo</Button>
@@ -112,8 +135,10 @@ export default function CRMManagement() {
         </div>
       </header>
 
+      <CRMNavigation />
+      <Select value={branch} onValueChange={setBranch}><SelectTrigger className="w-full sm:w-64"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Semua Cabang</SelectItem>{branches.map(b => <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>)}</SelectContent></Select>
       <Tabs value={tab} onValueChange={setTab}>
-        <TabsList><TabsTrigger value="dashboard">Dashboard</TabsTrigger><TabsTrigger value="data">Data Pelanggan</TabsTrigger></TabsList>
+
 
         <TabsContent value="dashboard" className="space-y-4 mt-4">
           <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
@@ -132,13 +157,14 @@ export default function CRMManagement() {
             ))}
           </div>
 
+          <CRMInsights rows={scopedRows} />
           <Card><CardHeader className="pb-2"><CardTitle className="text-base">Segmen Pelanggan</CardTitle></CardHeader>
             <CardContent className="grid grid-cols-2 md:grid-cols-6 gap-2">
               {(Object.keys(SEGMENT_LABEL) as Segment[]).map((s) => (
-                <button key={s} onClick={() => { setSeg(s); setTab("data"); }} className="rounded-xl border p-3 text-left hover:bg-accent transition-colors">
+                <Button variant="outline" key={s} onClick={() => { setSeg(s); setTab("data"); }} className="h-auto flex-col items-start rounded-lg p-3 text-left">
                   <p className="text-xs text-muted-foreground flex items-center gap-1">{s === "vip" && <Crown className="w-3 h-3" />}{s === "at_risk" && <AlertTriangle className="w-3 h-3" />}{SEGMENT_LABEL[s]}</p>
                   <p className="text-2xl font-bold">{segCount[s] || 0}</p>
-                </button>
+                </Button>
               ))}
             </CardContent>
           </Card>
@@ -160,7 +186,7 @@ export default function CRMManagement() {
             </Card>
             <Card><CardHeader className="pb-2"><CardTitle className="text-base flex items-center gap-2"><Crown className="w-4 h-4 text-primary" />Top Pelanggan</CardTitle></CardHeader>
               <CardContent className="space-y-2">
-                {[...rows].sort((a, b) => b.total_spent - a.total_spent).slice(0, 6).map((r, i) => (
+                {[...scopedRows].sort((a, b) => b.total_spent - a.total_spent).slice(0, 6).map((r, i) => (
                   <button key={r.id} onClick={() => setOpenId(r.id)} className="w-full flex justify-between text-sm hover:bg-accent rounded-lg px-2 py-1">
                     <span className="truncate">{i + 1}. {r.name}</span><span className="font-semibold">{rp(r.total_spent)}</span>
                   </button>
@@ -175,6 +201,28 @@ export default function CRMManagement() {
               </CardContent>
             </Card>
           </div>
+        </TabsContent>
+
+        <TabsContent value="segments" className="space-y-5">
+          <CRMInsights rows={scopedRows} />
+          <div className="overflow-x-auto"><table className="w-full text-sm"><thead className="text-left bg-muted"><tr><th className="p-3">Segmen</th><th className="p-3">Pelanggan</th><th className="p-3">Total Belanja</th><th className="p-3">Tindakan</th></tr></thead><tbody>{(Object.keys(SEGMENT_LABEL) as Segment[]).map(s => <tr key={s} className="border-b"><td className="p-3">{SEGMENT_LABEL[s]}</td><td className="p-3">{segCount[s] || 0}</td><td className="p-3">{rp(scopedRows.filter(r => segmentOf(r) === s).reduce((sum, r) => sum + r.total_spent, 0))}</td><td className="p-3"><Button variant="outline" size="sm" onClick={() => { setSeg(s); setTab('data'); }}>Lihat Pelanggan</Button></td></tr>)}</tbody></table></div>
+        </TabsContent>
+        <TabsContent value="points" className="space-y-4">
+          <h2 className="text-lg font-semibold">Riwayat Perolehan, Penukaran & Kedaluwarsa</h2>
+          <Select value={pointsMember} onValueChange={setPointsMember}><SelectTrigger className="w-full sm:max-w-md"><SelectValue placeholder="Pilih pelanggan" /></SelectTrigger><SelectContent>{scopedRows.map(r => <SelectItem key={r.id} value={r.id}>{r.name} · {r.phone || r.member_code || '—'}</SelectItem>)}</SelectContent></Select>
+          {pointsMember ? <PointsHistoryList memberId={pointsMember} limit={500} /> : <p className="text-sm text-muted-foreground py-8">Belum ada pelanggan dipilih</p>}
+        </TabsContent>
+        <TabsContent value="birthdays" className="space-y-4">
+          <h2 className="text-lg font-semibold">Ulang Tahun · 7 Hari Mendatang</h2>
+          {!birthdays.length && <p className="text-muted-foreground py-8">Tidak ada ulang tahun terdaftar dalam 7 hari mendatang.</p>}
+          {birthdays.map(({ r, d }) => <div key={r.id} className="border-b py-3 flex flex-wrap justify-between gap-3"><div><p className="font-medium">{r.name}</p><p className="text-xs text-muted-foreground">{d === 0 ? 'Hari ini' : `${d} hari lagi`} · {r.branch_name || 'Tanpa cabang'} · {r.phone || 'Tanpa nomor HP'}</p></div><Button variant="outline" disabled={!r.phone} onClick={() => sendBirthday(r)}><MessageCircle className="w-4 h-4 mr-2" />Buka WhatsApp</Button></div>)}
+        </TabsContent>
+        <TabsContent value="campaigns" className="space-y-4">
+          <PushBroadcast />
+          <ThankYouSettings />
+          <h2 className="text-lg font-semibold">Kampanye WhatsApp & Email</h2>
+          <div className="flex flex-wrap items-center gap-3"><Select value={seg} onValueChange={v => setSeg(v as Segment | 'all')}><SelectTrigger className="w-56"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Semua Segmen</SelectItem>{(Object.keys(SEGMENT_LABEL) as Segment[]).map(s => <SelectItem value={s} key={s}>{SEGMENT_LABEL[s]}</SelectItem>)}</SelectContent></Select><Badge variant="secondary">{filtered.length} pelanggan</Badge><Button disabled={!filtered.length} onClick={() => setBlastOpen(true)}><MessageCircle className="w-4 h-4 mr-2" />Susun Pesan</Button><Button variant="outline" disabled={!filtered.length} onClick={exportXlsx}><Download className="w-4 h-4 mr-2" />Export Audiens</Button></div>
+          <div className="border-y py-4 text-sm space-y-2"><p>WhatsApp & email manual tersedia. Status pengiriman dan penerimaan belum dilacak.</p><p className="text-muted-foreground">WhatsApp Business resmi, email otomatis, Instagram dan TikTok belum terhubung. Pengiriman pemasaran hanya untuk pelanggan yang menyetujui menerima promo; persetujuan belum tercatat di CRM ini.</p></div>
         </TabsContent>
 
         <TabsContent value="data" className="space-y-3 mt-4">
@@ -225,6 +273,8 @@ function CustomerSheet({ id, customer, branches, onClose, onSaved }: { id: strin
   const [hist, setHist] = useState<Hist[]>([]);
   const [loadingH, setLoadingH] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [waDraft, setWaDraft] = useState<string | null>(null);
+  const [preparingWa, setPreparingWa] = useState(false);
   const isNew = id === "new";
 
   useEffect(() => {
@@ -268,6 +318,15 @@ function CustomerSheet({ id, customer, branches, onClose, onSaved }: { id: strin
     <Sheet open={!!id} onOpenChange={(o) => !o && onClose()}>
       <SheetContent className="w-full sm:max-w-2xl overflow-y-auto">
         <SheetHeader><SheetTitle>{isNew ? "Pelanggan Baru" : customer?.name}</SheetTitle></SheetHeader>
+        {customer?.phone && <Button className="mt-4" variant="outline" disabled={preparingWa} onClick={async () => {
+          setPreparingWa(true);
+          const { data, error } = await supabase.rpc('get_crm_message_context', { _branch_id: customer.branch_id || undefined });
+          setPreparingWa(false);
+          if (error || !data) return toast.error('Pesan belum dapat disiapkan');
+          setWaDraft(thankYouMessage(data as unknown as MessageContext, customer));
+        }}><MessageCircle />{preparingWa ? 'Menyiapkan…' : 'WhatsApp Poin & Ulasan'}</Button>}
+        {waDraft !== null && customer?.phone && <ThankYouDialog phone={customer.phone} message={waDraft} onClose={() => setWaDraft(null)} />}
+        {customer && <MemberAccess key={customer.id} member={customer} />}
         {customer && (
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-4">
             {[["Total Belanja", rp(customer.total_spent)], ["Transaksi", customer.order_count], ["Rata-rata", rp(customer.order_count ? customer.total_spent / customer.order_count : 0)], ["Poin", customer.points]].map(([l, v]) => (
@@ -281,7 +340,7 @@ function CustomerSheet({ id, customer, branches, onClose, onSaved }: { id: strin
           </p>
         )}
         <Tabs defaultValue={isNew ? "profil" : "ringkasan"} className="mt-4">
-          <TabsList>{!isNew && <TabsTrigger value="ringkasan">Ringkasan</TabsTrigger>}<TabsTrigger value="profil">Profil</TabsTrigger>{!isNew && <TabsTrigger value="riwayat">Riwayat ({hist.length})</TabsTrigger>}</TabsList>
+          <TabsList>{!isNew && <TabsTrigger value="ringkasan">Ringkasan</TabsTrigger>}<TabsTrigger value="profil">Profil</TabsTrigger>{!isNew && <TabsTrigger value="riwayat">Riwayat ({hist.length})</TabsTrigger>}{!isNew && <TabsTrigger value="poin">Riwayat Poin</TabsTrigger>}</TabsList>
           <TabsContent value="ringkasan" className="space-y-4 mt-3">
             {loadingH ? <Loader2 className="w-5 h-5 animate-spin" /> : <>
               <div><p className="text-sm font-semibold mb-2">Menu Favorit</p>
@@ -310,6 +369,7 @@ function CustomerSheet({ id, customer, branches, onClose, onSaved }: { id: strin
             <label className="text-xs space-y-1 block">Catatan (alergi, preferensi, dll)<Textarea {...f("notes")} rows={2} /></label>
             <Button onClick={save} disabled={saving} className="w-full">{saving ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Save className="w-4 h-4 mr-2" />}Simpan</Button>
           </TabsContent>
+          <TabsContent value="poin" className="mt-3">{!isNew && <PointsHistoryList memberId={id} limit={200} />}</TabsContent>
           <TabsContent value="riwayat" className="space-y-2 mt-3">
             {loadingH && <Loader2 className="w-5 h-5 animate-spin" />}
             {!loadingH && !hist.length && <p className="text-sm text-muted-foreground">Belum ada transaksi.</p>}

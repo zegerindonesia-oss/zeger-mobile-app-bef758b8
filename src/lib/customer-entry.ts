@@ -1,3 +1,8 @@
+/** Member domains always open the customer app, independently of staff sessions. */
+export function isCustomerMemberHost(hostname: string): boolean {
+  return hostname.toLowerCase().replace(/\.$/, '').startsWith('member.');
+}
+
 export function normalizeCustomerPhone(value: string): string | null {
   let phone = value.replace(/[\s()+-]/g, '');
   if (phone.startsWith('0')) phone = `62${phone.slice(1)}`;

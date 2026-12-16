@@ -1,0 +1,1 @@
+REVOKE EXECUTE ON FUNCTION public.has_role(user_role) FROM anon;

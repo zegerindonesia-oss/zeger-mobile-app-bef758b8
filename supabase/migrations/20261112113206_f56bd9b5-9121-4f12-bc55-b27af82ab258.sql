@@ -1,0 +1,1 @@
+REVOKE EXECUTE ON FUNCTION public.expire_loyalty_points() FROM PUBLIC, anon;

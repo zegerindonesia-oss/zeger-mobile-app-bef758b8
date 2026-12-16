@@ -4,6 +4,8 @@ import { useAuth } from "@/hooks/useAuth";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { ALL_RIDER_BRANDS, UNBRANDED_RIDER_PRODUCTS, riderBrands, initialRiderBrand, filterRiderProducts } from "@/lib/rider-brand-filter";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
@@ -234,6 +236,8 @@ export function RiderStockRequestForm() {
 }
 
 /** Branch Hub / Central Kitchen: antrean order rider — 1 tabel per rider, kolom Sisa | Order 1..n | Total */
+const ymdJkt = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" });
+
 export function HubRiderRequestQueue({ branchId }: { branchId?: string }) {
   const { userProfile } = useAuth() as any;
   const hub = branchId || userProfile?.branch_id;
@@ -241,14 +245,28 @@ export function HubRiderRequestQueue({ branchId }: { branchId?: string }) {
   const [mq, setMq] = useState<Record<string, number>>({});
   const [mRider, setMRider] = useState("");
   const [mSearch, setMSearch] = useState("");;
+  const [hubBrand, setHubBrand] = useState(ALL_RIDER_BRANDS);
   const { rows, load } = useRequests({ hub_branch_id: hub }, [hub], "name, ck_price, cost_price, price, short_name, shelf_life_days");
   const [edit, setEdit] = useState<Record<string, number>>({});
   const [busy, setBusy] = useState("");
   const open = rows.filter((r) => ["pending", "adjusted"].includes(r.status));
   const [products, setProducts] = useState<any[]>([]);
   const [add, setAdd] = useState<Record<string, { pid: string; qty: number }>>({});
+  const hubBrands = useMemo(() => riderBrands(products), [products]);
+  const brandProducts = useMemo(() => filterRiderProducts(products, hubBrand), [products, hubBrand]);
   useEffect(() => {
-    db.from("products").select("id, name, category, price, short_name, shelf_life_days").eq("is_active", true).order("name").then(({ data }: any) => setProducts(data || []));
+    const loadProducts = async () => {
+      const all: any[] = [];
+      for (let offset = 0; ; offset += 1000) {
+        const { data, error } = await db.from("products").select("id, name, category, brand, price, short_name, shelf_life_days").eq("is_active", true).order("name").order("id").range(offset, offset + 999);
+        if (error) { toast.error("Menu gagal dimuat"); return; }
+        all.push(...(data || []));
+        if (!data || data.length < 1000) break;
+      }
+      setProducts(all);
+      setHubBrand(initialRiderBrand(all));
+    };
+    void loadProducts();
   }, []);
   const addMenu = async (reqs: any[]) => {
     const rid = reqs[0].rider_id; const a = add[rid];
@@ -277,39 +295,15 @@ export function HubRiderRequestQueue({ branchId }: { branchId?: string }) {
   const [leftover, setLeftover] = useState<Record<string, Record<string, { qty: number; name: string; product: any }>>>({});
   const loadLeftover = async (riderId: string, _before: string) => {
     // Read complete days, not a row-limited set of shifts that can split one day.
-    const { data: recent, error: recentError } = await db.from("shift_management")
-      .select("shift_date").eq("rider_id", riderId)
-      .order("shift_date", { ascending: false }).limit(10);
-    if (recentError) return toast.error(recentError.message);
-    if (!recent?.length) {
-      setLeftover((s) => ({ ...s, [riderId]: {} }));
-      return toast.info("Rider belum punya shift");
-    }
-    const days = Array.from(new Set(recent.map((s: any) => s.shift_date))) as string[];
+    // Server RPC so POS cashiers (not only Back Office) can read the rider's previous shift.
+    const src = async (day: string) => { const { data, error } = await db.rpc("rider_leftover_source", { _rider: riderId, _day: day }); if (error) throw error; return data || {}; };
+    let days: string[] = [];
+    try { days = ((await src(ymdJkt(new Date()))).days || []) as string[]; } catch (e: any) { return toast.error(e.message || "Sisa stok gagal dimuat"); }
+    if (!days.length) { setLeftover((s) => ({ ...s, [riderId]: {} })); return toast.info("Rider belum punya shift"); }
     for (const day of days) {
-      const readPages = async (query: () => any) => {
-        const rows: any[] = [];
-        for (let offset = 0; ; offset += 500) {
-          const { data, error } = await query().range(offset, offset + 499);
-          if (error) throw error;
-          rows.push(...(data || []));
-          if (!data || data.length < 500) return rows;
-        }
-      };
       try {
-        const [shifts, movements, waste] = await Promise.all([
-          readPages(() => db.from("shift_management")
-            .select("id, rider_id, shift_date, shift_number, shift_start_time, shift_end_time")
-            .eq("rider_id", riderId).eq("shift_date", day).order("id")),
-          readPages(() => db.from("stock_movements")
-            .select("product_id, quantity, notes, created_at, products(name, cost_price, price, ck_price, short_name, shelf_life_days)")
-            .eq("rider_id", riderId).in("movement_type", ["return", "out"])
-            .gte("created_at", `${day}T00:00:00+07:00`).lte("created_at", `${day}T23:59:59.999999+07:00`).order("id")),
-          readPages(() => db.from("product_waste").select("product_id, quantity, created_at")
-            .eq("rider_id", riderId)
-            .gte("created_at", `${day}T00:00:00+07:00`).lte("created_at", `${day}T23:59:59.999999+07:00`).order("id")),
-        ]);
-        const result = latestShiftLeftover(shifts, movements, waste);
+        const d = await src(day);
+        const result = latestShiftLeftover(d.shifts || [], d.movements || [], d.waste || []);
         if (!result) continue;
         setLeftover((s) => ({ ...s, [riderId]: result.items }));
         return Object.keys(result.items).length
@@ -390,6 +384,17 @@ export function HubRiderRequestQueue({ branchId }: { branchId?: string }) {
         </div>
       </CardHeader>
       <CardContent className="space-y-4">
+        {tab !== "done" && <div className="max-w-sm space-y-1">
+          <label id="rider-brand-label" className="text-xs font-semibold">Brand</label>
+          <Select value={hubBrand} onValueChange={(value) => { setHubBrand(value); setAdd({}); }}>
+            <SelectTrigger aria-labelledby="rider-brand-label"><SelectValue placeholder="Pilih brand" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL_RIDER_BRANDS}>Semua Brand</SelectItem>
+              {hubBrands.map(b => <SelectItem key={b} value={b}>{b}</SelectItem>)}
+              {products.some(p => !p.brand?.trim()) && <SelectItem value={UNBRANDED_RIDER_PRODUCTS}>Tanpa Brand</SelectItem>}
+            </SelectContent>
+          </Select>
+        </div>}
         {tab === "open" && !groups.length && <p className="text-sm text-muted-foreground">Tidak ada order.</p>}
         {tab === "open" && groups.map((reqs) => {
           const rid = reqs[0].rider_id;
@@ -461,7 +466,7 @@ export function HubRiderRequestQueue({ branchId }: { branchId?: string }) {
                 <span className="text-xs font-semibold">Tambah menu (Hub):</span>
                 <select className="h-8 min-w-[180px] flex-1 rounded-md border bg-background px-2 text-sm" value={add[rid]?.pid || ""} onChange={(e) => setAdd((s) => ({ ...s, [rid]: { pid: e.target.value, qty: s[rid]?.qty || 1 } }))}>
                   <option value="">Pilih menu…</option>
-                  {products.map((p) => <option key={p.id} value={p.id}>{p.name}{p.category ? ` — ${p.category}` : ""}</option>)}
+                  {brandProducts.map((p) => <option key={p.id} value={p.id}>{p.name}{p.brand ? ` — ${p.brand}` : ""}{p.category ? ` — ${p.category}` : ""}</option>)}
                 </select>
                 <Input type="number" min={1} className="h-8 w-16 text-center" value={add[rid]?.qty ?? 1} onChange={(e) => setAdd((s) => ({ ...s, [rid]: { pid: s[rid]?.pid || "", qty: Math.max(1, Number(e.target.value)) } }))} />
                 <Button size="sm" onClick={() => addMenu(reqs)}><Plus className="mr-1 h-4 w-4" />Tambah</Button>
@@ -548,9 +553,9 @@ export function HubRiderRequestQueue({ branchId }: { branchId?: string }) {
               <Input placeholder="Cari menu…" value={mSearch} onChange={(e) => setMSearch(e.target.value)} />
             </div>
             <div className="max-h-[50vh] space-y-1 overflow-y-auto">
-              {products.filter((p) => p.name.toLowerCase().includes(mSearch.toLowerCase())).map((p) => (
+              {filterRiderProducts(products, hubBrand, mSearch).map((p) => (
                 <div key={p.id} className="flex items-center justify-between rounded-lg border p-2">
-                  <div className="min-w-0"><p className="truncate text-sm font-medium">{p.name}</p><p className="text-xs text-muted-foreground">{p.category} • {rp(Number(p.price))} • H+{p.shelf_life_days || 3}</p></div>
+                  <div className="min-w-0"><p className="truncate text-sm font-medium">{p.name}</p><p className="text-xs text-muted-foreground">{p.brand || "Tanpa Brand"} • {p.category} • {rp(Number(p.price))} • H+{p.shelf_life_days || 3}</p></div>
                   <div className="flex items-center gap-1">
                     <Button size="icon" variant="outline" className="h-8 w-8" onClick={() => setMq((s) => ({ ...s, [p.id]: Math.max(0, (s[p.id] || 0) - 1) }))}><Minus className="h-4 w-4" /></Button>
                     <Input type="number" min={0} className="h-8 w-14 text-center" value={mq[p.id] || 0} onChange={(e) => setMq((s) => ({ ...s, [p.id]: Math.max(0, Number(e.target.value)) }))} />

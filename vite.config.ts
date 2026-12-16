@@ -49,5 +49,7 @@ export default defineConfig(({ mode }) => {
     },
   },
   define,
+  // Keep terser + reserved `of`: esbuild minify can emit a var named `of`, breaking Vite import analysis ("Parse error @:1:1").
+  build: { minify: "terser", terserOptions: { mangle: { reserved: ["of"] } } },
   };
 });

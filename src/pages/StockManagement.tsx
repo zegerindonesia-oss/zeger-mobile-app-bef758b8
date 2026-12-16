@@ -1,3 +1,4 @@
+import { csvCell } from '@/lib/csv-safe';
 import { useEffect, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -390,8 +391,8 @@ export default function StockManagement() {
     }));
 
     const csv = [
-      Object.keys(csvData[0]).join(','),
-      ...csvData.map(row => Object.values(row).join(','))
+      Object.keys(csvData[0]).map(csvCell).join(','),
+      ...csvData.map(row => Object.values(row).map(csvCell).join(','))
     ].join('\n');
 
     const blob = new Blob([csv], { type: 'text/csv' });

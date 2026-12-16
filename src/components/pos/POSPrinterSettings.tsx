@@ -116,9 +116,10 @@ export const POSPrinterSettings = ({ open, onOpenChange, branchId, userId, onSav
     if (!branchId) return toast.error('Cabang tidak ditemukan');
     setSaving(true);
     try {
-      await savePrintSettings(branchId, s, userId);
-      toast.success('Pengaturan printer tersimpan');
-      onSaved?.(s);
+      const saved = await savePrintSettings(branchId, s, userId, designer ? 'design' : 'printers');
+      setS(saved);
+      toast.success(designer ? 'Desain struk dan pesan WhatsApp tersimpan' : 'Pengaturan printer tersimpan');
+      onSaved?.(saved);
       if (!inline) onOpenChange(false);
     } catch (e: any) {
       toast.error(e.message || 'Gagal menyimpan');

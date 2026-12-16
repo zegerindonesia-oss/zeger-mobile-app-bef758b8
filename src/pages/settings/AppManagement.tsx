@@ -75,7 +75,7 @@ export default function AppManagement() {
     },
     {
       title: "Customer App Settings",
-      description: "Toggle modul, layout home, Care, Referral",
+      description: "Atur poin selamat datang, poin ajak teman, layout dan modul customer",
       icon: Settings,
       path: "/settings/app-management/customer-app",
       stats: "Layout & feature toggle",

@@ -1,3 +1,6 @@
+import { fetchPaidAppSales } from '@/lib/paid-app-sales';
+import { SALES_CHANNELS, salesChannel, salesChannelLabel } from '@/lib/sales-channel';
+import { csvCell } from '@/lib/csv-safe';
 import { useState, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -18,11 +21,14 @@ import { getTodayJakarta } from "@/lib/date";
 interface TransactionDetailItem {
   id: string;
   transaction_number: string;
+  sales_channel: string;
   transaction_date: string;
   menu_name: string;
   quantity: number;
   cost_price: number;
   selling_price: number;
+  gross_total: number;
+  net_total: number;
   profit: number;
   payment_method: string;
   brand: string;
@@ -92,6 +98,7 @@ export const TransactionDetails = () => {
     return params.get('end_date') || formatYMD(getJakartaDate());
   });
   const [searchTerm, setSearchTerm] = useState("");
+  const [selectedChannel, setSelectedChannel] = useState("all");
   const [brands, setBrands] = useState<string[]>([]);
   const [selectedBrand, setSelectedBrand] = useState("all");
   const [loading, setLoading] = useState(true);
@@ -122,7 +129,7 @@ export const TransactionDetails = () => {
 
   useEffect(() => {
     fetchTransactionDetails();
-  }, [startDate, endDate, selectedRider, branchFilter, selectedBrand]);
+  }, [startDate, endDate, selectedRider, branchFilter, selectedBrand, selectedChannel, searchTerm]);
 
   const fetchRiders = async () => {
     try {
@@ -162,7 +169,7 @@ export const TransactionDetails = () => {
           transaction_number,
           transaction_date,
           payment_method,
-          rider_id,
+          rider_id, source_type, total_amount, final_amount,
           transaction_items (
             quantity,
             unit_price,
@@ -186,9 +193,13 @@ export const TransactionDetails = () => {
         query = query.eq('branch_id', branchFilter);
       }
 
-      const { data: transactions, error } = await query;
-
-      if (error) throw error;
+      const transactions:any[]=[];
+      for (let from=0;;from+=1000) {
+        const {data:page,error}=await query.range(from,from+999);
+        if (error) throw error;
+        transactions.push(...(page || []));
+        if (!page || page.length<1000) break;
+      }
 
       // Transform data to flat structure
       const details: TransactionDetailItem[] = [];
@@ -201,16 +212,21 @@ export const TransactionDetails = () => {
           const totalCost = costPrice * quantity;
           const totalSelling = sellingPrice * quantity;
           const profit = totalSelling - totalCost;
+          const transactionGross = (transaction.transaction_items || []).reduce((n:number,i:any) => n+Number(i.unit_price || 0)*Number(i.quantity || 0),0);
+          const netTotal = transactionGross ? totalSelling*Number(transaction.final_amount || 0)/transactionGross : 0;
 
           details.push({
             id: `${transaction.id}-${item.products?.name}`,
+            sales_channel: salesChannel(null, transaction.source_type || 'rider'),
             transaction_number: transaction.transaction_number,
             transaction_date: transaction.transaction_date,
             menu_name: item.products?.name || 'Unknown Product',
             quantity: quantity,
             cost_price: costPrice,
             selling_price: sellingPrice,
-            profit: profit,
+            gross_total: totalSelling,
+            net_total: netTotal,
+            profit: netTotal-totalCost,
             payment_method: transaction.payment_method || 'Unknown',
             brand: item.products?.brand || 'Tanpa Brand'
           });
@@ -219,35 +235,47 @@ export const TransactionDetails = () => {
 
       // Outlet / cashier POS items (only when not filtered to a single rider)
       const brandMap = new Map<string, string>();
+      const costMap = new Map<string,number>();
       if (selectedRider === "all") {
-        const { data: prods } = await supabase.from('products').select('id, brand');
-        (prods || []).forEach((p: any) => brandMap.set(p.id, p.brand || 'Tanpa Brand'));
+        for (let from=0;;from+=1000) {
+          const { data: prods,error } = await supabase.from('products').select('id, brand, cost_price').range(from,from+999);
+          if (error) throw error;
+          (prods || []).forEach((p: any) => {brandMap.set(p.id,p.brand || 'Tanpa Brand');costMap.set(p.id,Number(p.cost_price || 0));});
+          if (!prods || prods.length<1000) break;
+        }
       }
       if (selectedRider === "all") {
+        const appRows = await fetchPaidAppSales(startDate, endDate, branchFilter);
         for (let from = 0; ; from += 1000) {
           let pq = supabase
             .from('pos_transactions')
-            .select('id, transaction_number, created_at, payment_method_1, pos_transaction_items(product_name, qty, price, product_id)')
+            .select('id, transaction_number, created_at, order_type, total, payment_method_1, pos_transaction_items(product_name, qty, price, product_id)')
             .eq('status', 'paid')
             .is('void_at', null)
             .gte('created_at', startDate + 'T00:00:00+07:00')
             .lte('created_at', endDate + 'T23:59:59+07:00')
             .order('created_at', { ascending: false });
           if (branchFilter) pq = pq.eq('branch_id', branchFilter);
-          const { data: page } = await pq.range(from, from + 999);
-          (page || []).forEach((t: any) => {
+          const { data: page,error } = await pq.range(from, from + 999);
+          if (error) throw error;
+          [...(page || []), ...(from === 0 ? appRows : [])].forEach((t: any) => {
             (t.pos_transaction_items || []).forEach((i: any, idx: number) => {
               const qty = Number(i.qty || 0);
               const price = Number(i.price || 0);
+              const gross = (t.pos_transaction_items || []).reduce((n:number,item:any) => n+Number(item.price || 0)*Number(item.qty || 0),0);
+              const netTotal = gross ? qty*price*Number(t.total || 0)/gross : 0;
               details.push({
                 id: `${t.id}-${idx}`,
+                sales_channel: salesChannel(t.order_type),
                 transaction_number: t.transaction_number || '-',
                 transaction_date: t.created_at,
                 menu_name: i.product_name || 'Unknown Product',
                 quantity: qty,
-                cost_price: 0,
+                cost_price: costMap.get(i.product_id) || 0,
                 selling_price: price,
-                profit: price * qty,
+                gross_total: price*qty,
+                net_total: netTotal,
+                profit: netTotal-(costMap.get(i.product_id) || 0)*qty,
                 payment_method: t.payment_method_1 || 'Unknown',
                 brand: brandMap.get(i.product_id) || 'Tanpa Brand',
               });
@@ -261,7 +289,7 @@ export const TransactionDetails = () => {
       // Filter by search term
       setBrands(Array.from(new Set(details.map(d => d.brand))).sort());
       const filteredDetails = details.filter(detail => 
-        (selectedBrand === 'all' || detail.brand === selectedBrand)
+        (selectedBrand === 'all' || detail.brand === selectedBrand) && (selectedChannel === 'all' || detail.sales_channel === selectedChannel)
       ).filter(detail =>
         searchTerm === "" || 
         detail.transaction_number.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -283,10 +311,11 @@ export const TransactionDetails = () => {
 
       console.log(`📊 Transaction Details - Sales: ${formatCurrency(salesData.netSales)}, Raw Material Cost: ${formatCurrency(rawMaterialCost)}`);
 
-      if (selectedBrand !== 'all') {
-        const sales = filteredDetails.reduce((s, d) => s + d.selling_price * d.quantity, 0);
+      if (selectedBrand !== 'all' || selectedChannel !== 'all') {
+        const sales = filteredDetails.reduce((s, d) => s + d.net_total, 0);
+        const gross = filteredDetails.reduce((s,d) => s+d.gross_total,0);
         const cost = filteredDetails.reduce((s, d) => s + d.cost_price * d.quantity, 0);
-        setSummary({ grossSales: sales, netSales: sales, totalDiscounts: 0, totalCost: cost, totalProfit: sales - cost, totalQuantity });
+        setSummary({ grossSales: gross, netSales: sales, totalDiscounts: Math.max(0,gross-sales), totalCost: cost, totalProfit: sales - cost, totalQuantity });
         return;
       }
 
@@ -325,7 +354,7 @@ export const TransactionDetails = () => {
   };
 
   const exportToCSV = () => {
-    const headers = ['ID Transaksi', 'Tanggal', 'Nama Menu', 'Jumlah', 'Harga Bahan Baku', 'Harga Jual', 'Profit', 'Metode Bayar'];
+    const headers = ['ID Transaksi', 'Tanggal', 'Nama Menu', 'Jumlah', 'Harga Bahan Baku', 'Harga Jual', 'Profit', 'Metode Bayar', 'Channel'];
     const csvData = transactionDetails.map(item => [
       item.transaction_number,
       formatDate(item.transaction_date),
@@ -334,11 +363,11 @@ export const TransactionDetails = () => {
       item.cost_price,
       item.selling_price,
       item.profit,
-      item.payment_method
+      item.payment_method, salesChannelLabel(item.sales_channel)
     ]);
 
     const csvContent = [headers, ...csvData]
-      .map(row => row.map(field => `"${field}"`).join(','))
+      .map(row => row.map(field => csvCell(field)).join(','))
       .join('\n');
 
     const blob = new Blob([csvContent], { type: 'text/csv' });
@@ -357,7 +386,7 @@ export const TransactionDetails = () => {
     let y = 14;
     pdf.setFont("helvetica", "bold"); pdf.setFontSize(14); pdf.text("Laporan Penjualan - Detail Transaksi", m, y); y += 6;
     pdf.setFont("helvetica", "normal"); pdf.setFontSize(9);
-    pdf.text(`Periode: ${startDate} s/d ${endDate}  |  Cabang: ${branchName}  |  Brand: ${selectedBrand === 'all' ? 'Semua Brand' : selectedBrand}  |  User: ${riderName}`, m, y); y += 6;
+    pdf.text(`Periode: ${startDate} s/d ${endDate}  |  Cabang: ${branchName}  |  Brand: ${selectedBrand === 'all' ? 'Semua Brand' : selectedBrand}  |  User: ${riderName}  |  Channel: ${selectedChannel === "all" ? "Semua" : salesChannelLabel(selectedChannel)}`, m, y); y += 6;
     pdf.text(`Penjualan Bersih: ${formatCurrency(summary.netSales)}   Kotor: ${formatCurrency(summary.grossSales)}   Biaya Bahan: ${formatCurrency(summary.totalCost)}   Profit: ${formatCurrency(summary.totalProfit)}   Item: ${summary.totalQuantity}`, m, y); y += 8;
     const head = ['ID Transaksi', 'Tanggal', 'Menu', 'Brand', 'Qty', 'Harga Bahan', 'Harga Jual', 'Profit', 'Bayar'];
     const widths = [38, 32, 60, 30, 12, 26, 26, 26, 27];
@@ -369,7 +398,7 @@ export const TransactionDetails = () => {
       y += 5;
     };
     row(head, true); pdf.line(m, y - 3.5, W - m, y - 3.5);
-    transactionDetails.forEach(d => row([d.transaction_number, formatDate(d.transaction_date), d.menu_name, d.brand, d.quantity, formatCurrency(d.cost_price), formatCurrency(d.selling_price), formatCurrency(d.profit), d.payment_method]));
+    transactionDetails.forEach(d => row([d.transaction_number, formatDate(d.transaction_date), `${d.menu_name} (${salesChannelLabel(d.sales_channel)})`, d.brand, d.quantity, formatCurrency(d.cost_price), formatCurrency(d.selling_price), formatCurrency(d.profit), d.payment_method]));
     return pdf;
   };
   const pdfName = () => `Laporan-Penjualan-${selectedBrand === 'all' ? 'Semua' : selectedBrand}-${startDate}_${endDate}.pdf`;
@@ -517,6 +546,7 @@ export const TransactionDetails = () => {
                     </div>
                   </div>
                 )}
+                <div><label className="text-sm font-medium mb-2 block">Channel penjualan</label><Select value={selectedChannel} onValueChange={setSelectedChannel}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Semua Channel</SelectItem>{SALES_CHANNELS.map(c => <SelectItem key={c.id} value={c.id}>{c.label}</SelectItem>)}</SelectContent></Select></div>
                 {canPickBranch && (
                   <div>
                     <label className="text-sm font-medium text-gray-700 mb-2 block">Cabang</label>
@@ -590,7 +620,7 @@ export const TransactionDetails = () => {
                   {transactionDetails.map((item) => (
                     <TableRow key={item.id}>
                       <TableCell className="font-medium">
-                        {item.transaction_number}
+                        {item.transaction_number}<div className="mt-1"><Badge variant="secondary">{salesChannelLabel(item.sales_channel)}</Badge></div>
                       </TableCell>
                       <TableCell>{formatDate(item.transaction_date)}</TableCell>
                       <TableCell>{item.menu_name}</TableCell>

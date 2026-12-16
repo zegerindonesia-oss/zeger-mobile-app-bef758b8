@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { getCallerId } from "../_shared/auth.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -19,13 +20,16 @@ serve(async (req) => {
   }
 
   try {
-    const { order_id, amount, payment_method }: CreateInvoiceRequest = await req.json();
+    const { order_id, payment_method }: CreateInvoiceRequest = await req.json();
 
-    console.log('📝 Creating Xendit invoice:', {
-      order_id,
-      amount,
-      payment_method,
-    });
+    const callerId = await getCallerId(req);
+    if (!callerId) {
+      return new Response(JSON.stringify({ success: false, error: 'Unauthorized' }), { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    }
+    const ALLOWED_METHODS = ['OVO', 'DANA', 'LINKAJA', 'SHOPEEPAY', 'QRIS', 'GOPAY'];
+    if (typeof order_id !== 'string' || !/^[0-9a-f-]{36}$/i.test(order_id) || !ALLOWED_METHODS.includes(String(payment_method).toUpperCase())) {
+      return new Response(JSON.stringify({ success: false, error: 'Invalid request' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    }
 
     // Initialize Supabase client
     const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
@@ -35,12 +39,18 @@ serve(async (req) => {
     // Get order details
     const { data: order, error: orderError } = await supabase
       .from('customer_orders')
-      .select('*, customer_users!inner(name, phone)')
+      .select('*, customer_users!inner(name, phone, user_id)')
       .eq('id', order_id)
       .single();
 
-    if (orderError || !order) {
-      throw new Error('Order not found');
+    // Only the customer who owns the order may create its invoice
+    if (orderError || !order || (order as any).customer_users?.user_id !== callerId) {
+      return new Response(JSON.stringify({ success: false, error: 'Order not found' }), { status: 404, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    }
+    // Amount always comes from the stored order, never from the request
+    const amount = Math.round(Number(order.total_price) || 0);
+    if (amount <= 0) {
+      return new Response(JSON.stringify({ success: false, error: 'Invalid order amount' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }
 
     // Get rider or outlet info for source_id
@@ -74,7 +84,7 @@ serve(async (req) => {
         payer_email: 'customer@zegercoffee.com', // Can be dynamic if available
         description: `Pembayaran pesanan #${order.id.substring(0, 8)}`,
         invoice_duration: 86400, // 24 hours
-        payment_methods: [payment_method],
+        payment_methods: [String(payment_method).toUpperCase()],
         success_redirect_url: `${supabaseUrl}/customer/order-success?order_id=${order_id}`,
         failure_redirect_url: `${supabaseUrl}/customer/payment-failed?order_id=${order_id}`,
       }),
@@ -88,10 +98,6 @@ serve(async (req) => {
 
     const xenditData = await xenditResponse.json();
 
-    console.log('✅ Xendit invoice created:', {
-      invoice_id: xenditData.id,
-      invoice_url: xenditData.invoice_url,
-    });
 
     // Create transaction record in database
     const { data: transaction, error: transactionError } = await supabase
@@ -145,7 +151,7 @@ serve(async (req) => {
     return new Response(
       JSON.stringify({
         success: false,
-        error: error.message || 'Failed to create payment invoice',
+        error: 'Failed to create payment invoice',
       }),
       {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },

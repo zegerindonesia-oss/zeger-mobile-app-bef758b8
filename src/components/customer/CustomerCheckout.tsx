@@ -1,4 +1,5 @@
-import { useState, useEffect, useMemo } from "react";
+import { fetchMemberBenefits, benefitLabel, type MemberBenefit } from '@/components/loyalty/MemberBenefits';
+import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { useCustomerAppConfig } from "@/hooks/useCustomerAppConfig";
@@ -7,6 +8,10 @@ import {
 } from "lucide-react";
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Checkbox } from '@/components/ui/checkbox';
+import { useCustomerLocation } from '@/hooks/useCustomerLocation';
+import { loadActiveAddress, reverseGeocode } from '@/lib/customer-addresses';
+import { deliveryQuoteKey, deliveryReady, validDeliveryPoint, type DeliveryPoint } from '@/lib/customer-location';
 import { validGuestIdentity, normalizeCustomerPhone } from '@/lib/customer-entry';
 import { cn } from "@/lib/utils";
 import AddressPinMap from "./AddressPinMap";
@@ -90,14 +95,19 @@ export default function CustomerCheckout({
   const [guestName, setGuestName] = useState('');
   const [guestPhone, setGuestPhone] = useState('');
   const [orderType, setOrderType] = useState<"outlet_pickup" | "outlet_delivery">(initialOrderType);
-  const [deliveryAddress, setDeliveryAddress] = useState(() => {
-    if (customerUser.address) return customerUser.address;
-    try { return JSON.parse(localStorage.getItem("cx_delivery_address_v1") || "null")?.address || ""; } catch { return ""; }
-  });
+  const [addressDetail, setAddressDetail] = useState('');
+  const [pinAddress, setPinAddress] = useState('');
+  const [addressLoading, setAddressLoading] = useState(false);
+  const [pointConfirmed, setPointConfirmed] = useState(false);
+  const deliveryAddress = [pinAddress, addressDetail.trim()].filter(Boolean).join(', ');
+  const savedAddress = useMemo(() => loadActiveAddress(), []);
   const [pickupTime, setPickupTime] = useState("now");
   const paymentMethod: string = "e_wallet";
   const [usePoints, setUsePoints] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [benefits, setBenefits] = useState<MemberBenefit[]>([]);
+  const [selectedBenefit, setSelectedBenefit] = useState<MemberBenefit | null>(null);
+  useEffect(() => { if (customerUser?.id && !guestMode) fetchMemberBenefits(customerUser.id).then(v => setBenefits(v.filter(b => b.status==='active'))).catch(() => setBenefits([])); }, [customerUser?.id,guestMode]);
   const [vouchers, setVouchers] = useState<ClaimedVoucher[]>([]);
   const [selectedVoucher, setSelectedVoucher] = useState<ClaimedVoucher | null>(null);
   const [showVouchers, setShowVouchers] = useState(false);
@@ -128,22 +138,45 @@ export default function CustomerCheckout({
   type Rate = { courier_code: string; service_code: string; name: string; price: number; eta?: string };
   const [rates, setRates] = useState<Rate[]>([]);
   const [rateMsg, setRateMsg] = useState<string>("");
-  const [courier, setCourier] = useState<Rate | null>(null);
-  const [pin, setPin] = useState<{ lat: number; lng: number } | null>(
-    customerUser.latitude && customerUser.longitude ? { lat: customerUser.latitude, lng: customerUser.longitude } : null,
-  );
-  const useMyLocation = () => {
-    navigator.geolocation?.getCurrentPosition(
-      (p) => setPin({ lat: p.coords.latitude, lng: p.coords.longitude }),
-      () => toast({ title: "Lokasi tidak aktif", description: "Geser pin di peta ke rumahmu." }),
-      { enableHighAccuracy: true, timeout: 10000 },
-    );
-  };
+  const [selectedCourier, setSelectedCourier] = useState<Rate | null>(null);
+  const [quotedKey, setQuotedKey] = useState('');
+  const [pin, setPin] = useState<DeliveryPoint | null>(null);
+  const { status: locationStatus, message: locationMessage, requestLocation } = useCustomerLocation();
+  const pointVersion = useRef(0);
+  const selectPoint = useCallback((point: DeliveryPoint) => {
+    if (!validDeliveryPoint(point)) return;
+    pointVersion.current += 1;
+    setPointConfirmed(false); setPinAddress(''); setAddressLoading(true);
+    setRates([]); setSelectedCourier(null); setQuotedKey(''); setPin(point);
+  }, []);
+  const useMyLocation = useCallback(async () => {
+    const version = pointVersion.current;
+    const point = await requestLocation();
+    // A late GPS result must not overwrite a manually selected destination.
+    if (point && version === pointVersion.current) { setAddressDetail(''); selectPoint(point); }
+  }, [requestLocation, selectPoint]);
+  useEffect(() => {
+    if (orderType === 'outlet_delivery' && !pin) void useMyLocation();
+  }, [orderType, useMyLocation]);
+  useEffect(() => {
+    if (!pin) return;
+    let alive = true;
+    const timer = setTimeout(() => {
+      reverseGeocode(pin.lat, pin.lng).then(address => {
+        if (!alive) return;
+        const coordsOnly = `${pin.lat.toFixed(5)}, ${pin.lng.toFixed(5)}`;
+        setPinAddress(address === coordsOnly ? '' : address); setAddressLoading(false);
+      });
+    }, 500);
+    return () => { alive = false; clearTimeout(timer); };
+  }, [pin]);
+  const currentQuoteKey = deliveryQuoteKey(outletId, pin, subtotal);
+  const courier = quotedKey === currentQuoteKey ? selectedCourier : null;
   useEffect(() => {
     if (orderType !== "outlet_delivery") return;
-    if (!pin) { setRateMsg("Tentukan titik lokasi di peta untuk cek ongkir."); setRates([]); setCourier(null); return; }
+    if (!pin) { setRateMsg("Tentukan titik lokasi di peta untuk cek ongkir."); setRates([]); setSelectedCourier(null); setQuotedKey(''); return; }
     let alive = true;
-    setRates([]); setCourier(null);
+    setRates([]); setSelectedCourier(null); setQuotedKey('');
     setRateMsg("Mengecek ongkir GoSend & GrabExpress...");
     const t = setTimeout(() => {
       supabase.functions.invoke("biteship-rates", {
@@ -152,12 +185,13 @@ export default function CustomerCheckout({
         if (!alive) return;
         const list: Rate[] = (data as any)?.rates || [];
         setRates(list);
-        setCourier(list[0] || null);
+        setQuotedKey(currentQuoteKey);
+        setSelectedCourier(list[0] || null);
         setRateMsg(error || !list.length ? ((data as any)?.error || "Kurir belum tersedia untuk lokasi ini.") : "");
       });
     }, 500);
     return () => { alive = false; clearTimeout(t); };
-  }, [orderType, outletId, pin?.lat, pin?.lng, subtotal]);
+  }, [orderType, outletId, pin?.lat, pin?.lng, subtotal, currentQuoteKey]);
 
   const deliveryFee = orderType === "outlet_delivery" ? (courier?.price ?? 0) : 0;
   const takeAwayCharge = dineInTable ? 0 : orderType === "outlet_pickup" ? cfg.order.takeaway_charge : 0;
@@ -171,10 +205,17 @@ export default function CustomerCheckout({
     [selectedVoucher, subtotal, shippingDue],
   );
 
+  const benefitDiscount = useMemo(() => {
+    const b=selectedBenefit; if (!b || subtotal < b.min_transaction) return 0;
+    let discount=b.discount_type==='percentage' ? subtotal*b.discount_value/100 : b.discount_value;
+    if (b.product_id) discount=Math.min(discount,cart.filter(i => i.id===b.product_id).reduce((n,i) => n+unitPrice(i as any)*i.quantity,0));
+    if (b.max_discount) discount=Math.min(discount,b.max_discount);
+    return Math.max(0,Math.min(Math.round(discount),subtotal));
+  }, [selectedBenefit,cart,subtotal]);
   const payableBeforePoints = Math.max(0, subtotal + takeAwayCharge + shippingDue - voucherDiscount);
   const maxPointsCanUse = Math.max(0, Math.min(customerUser.points || 0, Math.floor(payableBeforePoints / 500)));
   const pointsDiscount = usePoints ? maxPointsCanUse * 500 : 0;
-  const total = Math.max(0, subtotal + deliveryFee + takeAwayCharge - deliveryDiscount - voucherDiscount - pointsDiscount);
+  const total = Math.max(0, subtotal + deliveryFee + takeAwayCharge - deliveryDiscount - voucherDiscount - pointsDiscount - benefitDiscount);
   const earnedPoints = pointsFor(total);
 
   useEffect(() => {
@@ -187,8 +228,8 @@ export default function CustomerCheckout({
       toast({ title: "Alamat belum diisi", description: "Masukkan alamat pengiriman dulu ya.", variant: "destructive" });
       return;
     }
-    if (orderType === "outlet_delivery" && (!pin || !courier)) {
-      toast({ title: "Pilih kurir dulu", description: "Tentukan titik lokasi lalu pilih GoSend atau GrabExpress.", variant: "destructive" });
+    if (orderType === "outlet_delivery" && (!courier || addressLoading || !deliveryReady(pin, pointConfirmed, quotedKey, currentQuoteKey, deliveryAddress))) {
+      toast({ title: "Konfirmasi lokasi pengiriman", description: "Pastikan alamat dan titik peta benar, lalu pilih kurir dengan ongkir terbaru.", variant: "destructive" });
       return;
     }
     setLoading(true);
@@ -208,6 +249,8 @@ export default function CustomerCheckout({
       courier: orderType === "outlet_delivery" && courier ? courier : undefined,
       takeAwayCharge,
       discount: deliveryDiscount + pointsDiscount + voucherDiscount,
+      benefitCode: benefitDiscount > 0 ? selectedBenefit?.code : undefined,
+      benefitDiscount,
       voucherDiscount,
       userVoucherId: voucherDiscount > 0 ? selectedVoucher?.id : undefined,
       voucherCode: voucherDiscount > 0 ? selectedVoucher?.voucher?.code : undefined,
@@ -235,14 +278,14 @@ export default function CustomerCheckout({
     return [...pool.filter(isSnack), ...pool.filter((p) => !isSnack(p))].slice(0, 8);
   }, [suggestions, cart]);
 
-  const disabled = loading || submitting || (orderType === 'outlet_delivery' && (!deliveryAddress.trim() || !courier));
+  const disabled = loading || submitting || (orderType === 'outlet_delivery' && (!courier || addressLoading || !deliveryReady(pin, pointConfirmed, quotedKey, currentQuoteKey, deliveryAddress)));
 
   return (
     <div className="cx-app min-h-screen pb-48">
       <header className="cx-bar sticky top-0 z-20 px-4 py-3 flex items-center gap-3">
-        <button onClick={onBack} className="cx-icon-btn h-10 w-10" aria-label="Kembali">
+        <Button variant="ghost" size="icon" onClick={onBack} className="cx-icon-btn h-12 w-12 shrink-0 [&_svg]:size-5" aria-label="Kembali">
           <ChevronLeft className="h-5 w-5" />
-        </button>
+        </Button>
         <h1 className="text-lg font-bold">Pembayaran</h1>
       </header>
 
@@ -298,21 +341,26 @@ export default function CustomerCheckout({
             <div className="mt-4">
               <div className="flex items-center justify-between mb-2">
                 <p className="text-xs font-semibold text-muted-foreground">Titik Lokasi Pengiriman</p>
-                <button type="button" onClick={useMyLocation} className="cx-btn cx-btn-ghost px-3 py-1.5 text-[11px]">Pakai lokasi saya</button>
+                <Button type="button" variant="outline" size="sm" disabled={locationStatus === 'locating'} onClick={() => void useMyLocation()} className="text-xs">{locationStatus === 'locating' ? 'Mencari lokasi…' : 'Pakai lokasi saya'}</Button>
               </div>
-              <AddressPinMap value={pin} fallback={{ lat: -7.2575, lng: 112.7521 }} onChange={setPin} />
-              <p className="mt-1.5 text-[11px] text-muted-foreground">Ketuk peta atau geser pin merah ke lokasi rumahmu.</p>
+              {!pin && <p role="alert" className="mb-3 rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive">{locationStatus === 'locating' ? 'Mencari lokasi perangkat…' : locationMessage || 'Titik pengiriman belum dipilih. Ongkir belum dihitung.'}</p>}
+              {savedAddress && validDeliveryPoint({ lat: savedAddress.lat as number, lng: savedAddress.lng as number }) && <Button type="button" variant="outline" className="mb-3 h-auto w-full whitespace-normal text-left" onClick={() => { selectPoint({ lat: Number(savedAddress.lat), lng: Number(savedAddress.lng) }); setAddressDetail(savedAddress.note || savedAddress.address); }}>Pakai alamat tersimpan · {savedAddress.label}</Button>}
+              <AddressPinMap value={pin} fallback={{ lat: -7.2575, lng: 112.7521 }} onChange={selectPoint} />
+              <p className="mt-3 text-xs font-semibold">Alamat titik pengiriman</p>
+              <p className="mt-1 text-xs text-muted-foreground">{addressLoading ? 'Mencari alamat titik…' : pinAddress || (pin ? 'Alamat belum terdeteksi. Isi alamat lengkap di bawah.' : 'Belum ada titik pengiriman.')}</p>
               <label className="mt-3 block text-xs font-semibold text-muted-foreground" htmlFor="cx-address">Detail Alamat</label>
               <textarea
                 id="cx-address"
-                value={deliveryAddress}
-                onChange={(e) => setDeliveryAddress(e.target.value)}
+                value={addressDetail}
+                onChange={(e) => { setAddressDetail(e.target.value); setPointConfirmed(false); }}
                 rows={2}
                 placeholder="Nama jalan, nomor rumah, patokan..."
-                className="mt-1.5 w-full rounded-2xl border border-[hsl(var(--cx-line))] bg-white px-4 py-3 text-sm outline-none focus:border-zeger/50 focus:ring-4 focus:ring-zeger/10 resize-none"
+                className="mt-1.5 w-full rounded-2xl border border-border bg-background px-4 py-3 text-sm outline-none focus:border-primary focus:ring-4 focus:ring-primary/10 resize-none"
               />
+              <label className="mt-3 flex items-start gap-3 text-xs font-medium"><Checkbox aria-label="Alamat dan titik pengiriman sudah benar" checked={pointConfirmed} disabled={!pin || addressLoading || !deliveryAddress.trim()} onCheckedChange={checked => setPointConfirmed(checked === true)} /><span>Alamat dan titik pengiriman sudah benar</span></label>
+              {courier && <p className="mt-3 text-xs font-semibold">Ongkir ke titik ini: {formatRupiah(courier.price)}</p>}
               <p className="mt-4 text-xs font-semibold text-muted-foreground mb-2">Kurir Instan</p>
-              {rates.length > 0 ? (
+              {quotedKey === currentQuoteKey && rates.length > 0 ? (
                 <div className="space-y-2">
                   {rates.map((r) => {
                     const active = courier?.courier_code === r.courier_code && courier?.service_code === r.service_code;
@@ -320,7 +368,7 @@ export default function CustomerCheckout({
                       <button
                         key={r.courier_code + r.service_code}
                         type="button"
-                        onClick={() => setCourier(r)}
+                        onClick={() => setSelectedCourier(r)}
                         className={`w-full flex items-center justify-between rounded-2xl border px-4 py-3 text-left transition-all active:scale-[0.98] ${active ? 'border-zeger bg-zeger-soft/60 ring-4 ring-zeger/10' : 'border-[hsl(var(--cx-line))] bg-card'}`}
                       >
                         <div>
@@ -441,6 +489,7 @@ export default function CustomerCheckout({
           </button>
         )}
 
+        {!guestMode && benefits.length > 0 && <section className="space-y-2"><p className="text-sm font-bold">Benefit & Voucher Member</p>{benefits.map(b => {const eligible=subtotal>=b.min_transaction && (!b.product_id || cart.some(i => i.id===b.product_id));return <Button key={b.id} variant={selectedBenefit?.id===b.id ? 'default' : 'outline'} disabled={!eligible} className="h-auto min-h-14 w-full justify-between whitespace-normal p-3 text-left" onClick={() => {setSelectedBenefit(selectedBenefit?.id===b.id ? null : b);setSelectedVoucher(null);setUsePoints(false);}}><span>{b.reward_name}<span className="block text-xs">{benefitLabel(b)}{!eligible && ' · Tambahkan menu / penuhi minimum belanja'}</span></span>{selectedBenefit?.id===b.id && <Check className="shrink-0" />}</Button>;})}</section>}
         {/* Best voucher */}
         {bestVoucher && selectedVoucher?.id !== bestVoucher.uv.id && (
           <div className="flex items-center gap-3 rounded-3xl border-2 border-zeger/40 bg-zeger-soft/50 p-4">
@@ -449,7 +498,7 @@ export default function CustomerCheckout({
               <p className="text-sm font-bold">1 voucher terbaik untukmu</p>
               <p className="text-[11px] font-semibold text-zeger">Dapat diskon {formatRupiah(bestVoucher.value)}</p>
             </div>
-            <button type="button" onClick={() => setSelectedVoucher(bestVoucher.uv)} className="cx-btn cx-btn-ghost px-4 py-2 text-xs">Pakai</button>
+            <button type="button" onClick={() => {setSelectedVoucher(bestVoucher.uv);setSelectedBenefit(null);}} className="cx-btn cx-btn-ghost px-4 py-2 text-xs">Pakai</button>
           </div>
         )}
 
@@ -490,7 +539,7 @@ export default function CustomerCheckout({
                   key={uv.id}
                   type="button"
                   disabled={!!blocked}
-                  onClick={() => setSelectedVoucher(active ? null : uv)}
+                  onClick={() => {setSelectedVoucher(active ? null : uv);setSelectedBenefit(null);}}
                   data-active={active}
                   className={cn('cx-opt w-full px-4 py-3 flex items-center gap-3 text-left', blocked && 'opacity-50')}
                 >
@@ -528,7 +577,7 @@ export default function CustomerCheckout({
             role="switch"
             aria-checked={usePoints}
             disabled={maxPointsCanUse === 0}
-            onClick={() => setUsePoints((v) => !v)}
+            onClick={() => {setUsePoints((v) => !v);setSelectedBenefit(null);}}
             className={cn(
               'relative h-7 w-12 rounded-full transition-all shrink-0 disabled:opacity-40',
               usePoints ? 'bg-zeger shadow-[inset_0_1px_3px_hsl(355_70%_30%/0.5)]' : 'bg-[hsl(var(--cx-rail))]'
@@ -583,6 +632,7 @@ export default function CustomerCheckout({
               {takeAwayCharge > 0 && <Row label="Biaya kemasan" value={formatRupiah(takeAwayCharge)} />}
               {deliveryFee > 0 && <Row label="Ongkos kirim" value={formatRupiah(deliveryFee)} />}
               {deliveryDiscount > 0 && <Row label={`Diskon ongkir ${cfg.order.delivery_discount_percent}%`} value={`-${formatRupiah(deliveryDiscount)}`} accent />}
+              {benefitDiscount > 0 && <Row label={selectedBenefit?.reward_name || 'Benefit'} value={`-${formatRupiah(benefitDiscount)}`} accent />}
               {voucherDiscount > 0 && <Row label={`Voucher ${selectedVoucher?.voucher?.code}`} value={`-${formatRupiah(voucherDiscount)}`} accent />}
               {pointsDiscount > 0 && <Row label={`Zeger Point (${maxPointsCanUse})`} value={`-${formatRupiah(pointsDiscount)}`} accent />}
             </div>

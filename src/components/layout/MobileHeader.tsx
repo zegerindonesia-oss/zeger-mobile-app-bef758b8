@@ -30,7 +30,7 @@ export const MobileHeader = ({ profile, branch, pendingOrdersCount = 0 }: Mobile
   };
 
   return (
-    <header className="fixed top-0 left-0 right-0 bg-white border-b border-gray-200 px-4 py-3 z-40">
+    <header className="fixed top-0 left-0 right-0 z-40 rounded-b-3xl border-b border-border/60 bg-background/90 px-4 py-3 shadow-sm backdrop-blur-xl">
       <div className="flex items-center justify-between">
         {/* Left side */}
         <div className="flex items-center gap-3">

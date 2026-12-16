@@ -1,12 +1,14 @@
 import React, { useEffect, useState, useRef, useMemo } from 'react';
 import { Sheet, SheetContent } from "@/components/ui/sheet";
-import { ArrowLeft, MapPin, Navigation, Loader2, AlertCircle, RefreshCw, Heart, MessageCircle, Bike } from 'lucide-react';
+import { ArrowLeft, MapPin, Navigation, Loader2, AlertCircle, RefreshCw, Heart, MessageCircle, Bike, Plus, Minus } from 'lucide-react';
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { buildMapsScriptUrl, getGoogleMapsKey } from '@/config/maps';
 import { artworkFor, cxArt, formatRupiah, onArtError } from '@/lib/customer-art';
 import { describeMenu } from '@/lib/menu-descriptions';
 import LiveRiderMap, { VESPA_SVG } from './LiveRiderMap';
+import { AddressBook } from './AddressBook';
+import { useAddresses } from '@/lib/customer-addresses';
 
 interface StockItem {
   product_id: string;
@@ -256,6 +258,17 @@ const CustomerMap = ({ customerUser, onCallRider }: CustomerMapProps = {}) => {
     return () => window.clearInterval(t);
   }, [userLocation]);
 
+  // Saved address picklist: re-centre the search on the chosen address.
+  const { active: activeAddr } = useAddresses();
+  const [bookOpen, setBookOpen] = useState(false);
+  useEffect(() => {
+    if (!activeAddr?.lat || !activeAddr?.lng) return;
+    const loc = { lat: activeAddr.lat, lng: activeAddr.lng };
+    setUserLocation(loc);
+    fetchNearbyRiders(loc.lat, loc.lng);
+    if (map.current?.setCenter) map.current.setCenter(loc);
+  }, [activeAddr?.id, activeAddr?.lat, activeAddr?.lng]);
+
   const filteredRiders = useMemo(
     () => nearbyRiders.filter(r => r.lat === null || r.lng === null || radiusKm === Infinity || r.distance_km <= radiusKm),
     [nearbyRiders, radiusKm]
@@ -341,6 +354,39 @@ const CustomerMap = ({ customerUser, onCallRider }: CustomerMapProps = {}) => {
             <p className="truncate text-[11px] text-muted-foreground">Pilih rider terdekat untuk pesananmu</p>
           </div>
         </div>
+        <button onClick={() => setBookOpen(true)} className="cx-card mt-3 flex w-full items-center gap-3 rounded-[24px] p-4 text-left">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-zeger-soft text-zeger"><MapPin className="h-5 w-5" /></span>
+          <div className="min-w-0 flex-1">
+            <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Antar ke · {activeAddr?.label || 'Lokasi saat ini'}</p>
+            <p className="truncate text-sm font-extrabold">{activeAddr?.address || 'Pilih alamat tersimpan (Rumah, Kantor…)'}</p>
+          </div>
+          <span className="text-xs font-bold text-zeger">Ubah</span>
+        </button>
+        {(() => {
+          const near = [...filteredRiders].filter((r) => r.lat && r.lng).sort((a, b) => a.distance_km - b.distance_km)[0];
+          if (!near) return null;
+          return (
+            <div className="cx-card mt-3 rounded-[24px] p-4">
+              <div className="flex items-center gap-3 text-sm">
+                <Bike className="h-5 w-5 shrink-0 text-zeger" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-extrabold">{near.full_name}</p>
+                  <p className="text-[11px] text-muted-foreground">Rider terdekat</p>
+                </div>
+              </div>
+              <div className="my-2 ml-2.5 h-4 border-l-2 border-dashed border-border" />
+              <div className="flex items-center gap-3 text-sm">
+                <MapPin className="h-5 w-5 shrink-0 text-zeger" />
+                <p className="min-w-0 flex-1 truncate font-bold">{activeAddr?.label || 'Lokasi kamu'}</p>
+              </div>
+              <div className="mt-3 grid grid-cols-2 gap-2 text-center">
+                <div className="rounded-2xl bg-muted/60 py-2"><p className="text-[11px] text-muted-foreground">Jarak</p><p className="font-extrabold tabular-nums">{near.distance_km.toFixed(1).replace('.', ',')} km</p></div>
+                <div className="rounded-2xl bg-muted/60 py-2"><p className="text-[11px] text-muted-foreground">Estimasi tiba</p><p className="font-extrabold tabular-nums">± {Math.max(1, Math.round(near.eta_minutes))} mnt</p></div>
+              </div>
+            </div>
+          );
+        })()}
+        <AddressBook open={bookOpen} onClose={() => setBookOpen(false)} />
       </div>
 
       {/* Distance filter */}
@@ -386,9 +432,6 @@ const CustomerMap = ({ customerUser, onCallRider }: CustomerMapProps = {}) => {
               }}
             />
           ) : null}
-          <span className="pointer-events-none absolute left-3 top-3 z-[500] inline-flex items-center gap-1.5 rounded-full bg-card/90 px-2.5 py-1 text-[10px] font-bold shadow">
-            <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" /> LIVE · {filteredRiders.length} rider
-          </span>
         </div>
       </div>
 
@@ -490,8 +533,10 @@ const CustomerMap = ({ customerUser, onCallRider }: CustomerMapProps = {}) => {
 
       {/* Rider detail bottom sheet */}
       <Sheet open={!!selectedRider} onOpenChange={(o) => !o && setSelectedRider(null)}>
-        <SheetContent side="bottom" className="cx-app h-[92vh] overflow-hidden rounded-t-[30px] p-0">
+        <SheetContent side="bottom" className="cx-app h-[92vh] overflow-hidden rounded-t-[30px] p-0 [&>button:last-child]:hidden">
           {selectedRider && <RiderDetailSheet
+            userLocation={userLocation}
+            onOrdered={(orderId) => { const r = selectedRider; setSelectedRider(null); onCallRider?.(orderId, r); }}
             rider={selectedRider}
             isFav={favorites.has(selectedRider.id)}
             onToggleFav={() => toggleFav(selectedRider.id)}
@@ -506,8 +551,10 @@ const CustomerMap = ({ customerUser, onCallRider }: CustomerMapProps = {}) => {
 };
 
 function RiderDetailSheet({
-  rider, isFav, onToggleFav, onClose, onWhatsApp, onDirection,
+  rider, isFav, onToggleFav, onClose, onWhatsApp, onDirection, userLocation, onOrdered,
 }: {
+  userLocation: { lat: number; lng: number } | null;
+  onOrdered: (orderId: string) => void;
   rider: Rider;
   isFav: boolean;
   onToggleFav: () => void;
@@ -522,9 +569,50 @@ function RiderDetailSheet({
       : 'Siap menerima order • Lokasi belum tersedia';
   const stock = rider.stock_items || [];
   const [selectedProduct, setSelectedProduct] = useState<StockItem | null>(null);
+  const [qtyMap, setQty] = useState<Record<string, number>>({});
+  const qty = qtyMap;
+  const [checkout, setCheckout] = useState(false);
+  const [note, setNote] = useState('');
+  const [when, setWhen] = useState<'now' | 'later'>('now');
+  const [schedAt, setSchedAt] = useState('');
+  const minSched = (() => { const d = new Date(Date.now() + 30 * 60000); const p = (n: number) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; })();
+  const [sending, setSending] = useState(false);
+  const setItemQty = (item: StockItem, next: number) =>
+    setQty(prev => ({ ...prev, [item.product_id]: Math.max(0, Math.min(item.stock_quantity, next)) }));
+  const picked = stock.filter(i => (qty[i.product_id] || 0) > 0);
+  const cartCount = picked.reduce((n, i) => n + qty[i.product_id], 0);
+  const cartTotal = picked.reduce((n, i) => n + qty[i.product_id] * i.price, 0);
+  const [orderLoc, setOrderLoc] = useState<{ lat: number; lng: number } | null>(null);
+  const [locating, setLocating] = useState(false);
+  const useCurrentLocation = () => {
+    if (!navigator.geolocation) { toast.error('Perangkat tidak mendukung lokasi'); return; }
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => { setOrderLoc({ lat: pos.coords.latitude, lng: pos.coords.longitude }); setLocating(false); },
+      () => { setLocating(false); toast.error('Izinkan akses lokasi agar rider bisa menemukanmu'); },
+      { enableHighAccuracy: true, timeout: 12000 },
+    );
+  };
+  const submitOrder = async () => {
+    const loc = orderLoc;
+    if (!loc) { toast.error('Tekan "Gunakan lokasi saat ini" dulu'); return; }
+    
+    if (when === 'later' && !schedAt) { toast.error('Pilih tanggal & jam pesanan terjadwal'); return; }
+    setSending(true);
+    const { data, error } = await (supabase as any).rpc('customer_create_wheels_order', {
+      _scheduled_at: when === 'later' ? new Date(schedAt).toISOString() : null,
+      _rider_profile_id: rider.id,
+      _items: picked.map(i => ({ product_id: i.product_id, quantity: qty[i.product_id] })),
+      _lat: loc.lat, _lng: loc.lng, _address: '', _note: note.trim(),
+    });
+    setSending(false);
+    if (error) { toast.error(error.message || 'Gagal memanggil rider'); return; }
+    toast.success(when === 'later' ? 'Pesanan terjadwal dibooking! Bayar saat rider tiba.' : 'Rider dipanggil! Bayar saat rider tiba.');
+    onOrdered(data as string);
+  };
 
   return (
-    <div className="flex h-full flex-col bg-[hsl(var(--cx-canvas))]">
+    <div className="relative flex h-full flex-col bg-[hsl(var(--cx-canvas))]">
       {/* Header */}
       <div className="cx-stage relative h-32 flex-shrink-0 overflow-hidden bg-gradient-to-br from-zeger-dark to-zeger">
         <button
@@ -569,7 +657,7 @@ function RiderDetailSheet({
           <div className="mt-4 flex gap-2.5">
             <button
               onClick={onWhatsApp}
-              className="cx-btn cx-btn-ghost h-12 w-12 flex-shrink-0 rounded-full p-0 text-emerald-600"
+              className="cx-btn cx-btn-ghost flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full p-0 text-emerald-600"
               aria-label="WhatsApp"
             >
               <MessageCircle className="h-5 w-5" />
@@ -577,7 +665,7 @@ function RiderDetailSheet({
             <button
               onClick={onDirection}
               disabled={rider.lat === null || rider.lng === null}
-              className="cx-btn cx-btn-primary h-12 flex-1 text-xs"
+              className="cx-btn cx-btn-primary flex h-12 flex-1 items-center justify-center gap-2 text-sm"
             >
               <Navigation className="h-4 w-4" /> Lihat rute
             </button>
@@ -586,8 +674,9 @@ function RiderDetailSheet({
       </div>
 
       {/* Stock list */}
-      <div className="flex-1 overflow-y-auto px-4 pb-8 pt-5">
-        <h3 className="mb-3 text-base font-extrabold">Stok rider</h3>
+      <div className={`flex-1 overflow-y-auto px-4 pt-5 ${cartCount > 0 ? 'pb-28' : 'pb-8'}`}>
+        <h3 className="mb-1 text-base font-extrabold">Pesan dari stok rider</h3>
+        <p className="mb-3 text-[11px] text-muted-foreground">Pilih menu, panggil rider, bayar QRIS/tunai saat rider tiba.</p>
         {stock.length === 0 ? (
           <div className="rounded-[22px] bg-[hsl(var(--cx-rail))] py-8 text-center text-xs font-semibold text-muted-foreground">
             Belum ada data stok dari rider ini.
@@ -595,15 +684,17 @@ function RiderDetailSheet({
         ) : (
           <div className="space-y-3">
             {stock.map(item => {
+              const inCart = qtyMap[item.product_id] || 0;
               const qty = item.stock_quantity;
               const outOfStock = qty <= 0;
               const low = qty > 0 && qty < 5;
               const art = artworkFor({ name: item.name, category: item.category });
               return (
-                <button
+                <div
                   key={item.product_id}
+                  role="button"
                   onClick={() => setSelectedProduct(item)}
-                  className={`cx-card flex w-full gap-3 rounded-[24px] p-3 text-left transition active:scale-[0.98] ${outOfStock ? 'opacity-65' : ''}`}
+                  className={`cx-card flex w-full cursor-pointer gap-3 rounded-[24px] p-3 text-left transition active:scale-[0.99] ${outOfStock ? 'opacity-65' : ''}`}
                 >
                   <div className="h-20 w-20 flex-shrink-0 overflow-hidden rounded-[18px] bg-[hsl(var(--cx-rail))]">
                     <img
@@ -615,9 +706,7 @@ function RiderDetailSheet({
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-extrabold leading-tight">{item.name}</p>
-                    {(
-                      <p className="mt-0.5 line-clamp-2 text-[11px] text-muted-foreground">{describeMenu(item.name, item.description)}</p>
-                    )}
+                    <p className="mt-0.5 line-clamp-2 text-[11px] text-muted-foreground">{describeMenu(item.name, item.description)}</p>
                     <div className="mt-2 flex items-center justify-between gap-2">
                       <p className="cx-num text-sm font-bold text-zeger">{formatRupiah(item.price)}</p>
                       {outOfStock ? (
@@ -628,13 +717,86 @@ function RiderDetailSheet({
                         <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">Stok {qty}</span>
                       )}
                     </div>
+                    {!outOfStock && (
+                      <div className="mt-2 flex justify-end" onClick={e => e.stopPropagation()}>
+                        {inCart === 0 ? (
+                          <button onClick={() => setItemQty(item, 1)} className="cx-btn cx-btn-primary flex h-8 items-center justify-center gap-1 px-4 text-[11px]">
+                            <Plus className="h-3.5 w-3.5" /> Pesan
+                          </button>
+                        ) : (
+                          <div className="flex items-center gap-3">
+                            <button aria-label="Kurangi" onClick={() => setItemQty(item, inCart - 1)} className="flex h-8 w-8 items-center justify-center rounded-full border border-zeger/40 bg-card text-zeger"><Minus className="h-4 w-4" /></button>
+                            <span className="cx-num w-5 text-center text-sm font-extrabold">{inCart}</span>
+                            <button aria-label="Tambah" disabled={inCart >= qty} onClick={() => setItemQty(item, inCart + 1)} className="flex h-8 w-8 items-center justify-center rounded-full bg-zeger text-primary-foreground disabled:opacity-40"><Plus className="h-4 w-4" /></button>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
-                </button>
+                </div>
               );
             })}
           </div>
         )}
       </div>
+
+      {cartCount > 0 && (
+        <div className="absolute inset-x-0 bottom-0 z-20 border-t bg-card p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <button onClick={() => setCheckout(true)} className="cx-btn cx-btn-primary flex h-13 w-full items-center justify-between px-5 py-3.5 text-sm">
+            <span className="flex items-center gap-2"><Bike className="h-5 w-5" /> Lanjut Pesan - {cartCount} item</span>
+            <span className="cx-num">{formatRupiah(cartTotal)}</span>
+          </button>
+        </div>
+      )}
+
+      <Sheet open={checkout} onOpenChange={setCheckout}>
+        <SheetContent side="bottom" className="cx-app max-h-[85vh] overflow-y-auto rounded-t-[30px] p-5">
+          <h3 className="text-lg font-extrabold">Pesan ke rider</h3>
+          <p className="text-xs text-muted-foreground">Rider: {rider.full_name}</p>
+          <div className="mt-4 space-y-2">
+            {picked.map(i => (
+              <div key={i.product_id} className="flex justify-between text-sm">
+                <span>{qty[i.product_id]} x {i.name}</span>
+                <span className="cx-num font-bold">{formatRupiah(qty[i.product_id] * i.price)}</span>
+              </div>
+            ))}
+            <div className="flex justify-between border-t pt-2 text-base font-extrabold">
+              <span>Total</span><span className="cx-num text-zeger">{formatRupiah(cartTotal)}</span>
+            </div>
+          </div>
+          <div className="cx-seg mt-4 grid grid-cols-2 gap-1">
+            <button type="button" className="cx-seg-item py-2 text-xs" data-active={when === 'now'} onClick={() => setWhen('now')}>Pesan sekarang</button>
+            <button type="button" className="cx-seg-item py-2 text-xs" data-active={when === 'later'} onClick={() => setWhen('later')}>Pesanan terjadwal</button>
+          </div>
+          {when === 'later' && (
+            <div className="mt-2">
+              <label className="block text-xs font-bold">Tanggal & jam rider datang</label>
+              <input type="datetime-local" min={minSched} value={schedAt} onChange={e => setSchedAt(e.target.value)}
+                className="mt-1 w-full rounded-2xl border bg-background p-3 text-base" />
+              <p className="mt-1 text-[11px] text-muted-foreground">Stok rider dicek saat booking. Maks 7 hari ke depan.</p>
+            </div>
+          )}
+          <p className="mt-4 text-xs font-bold">1. Lokasi {when === 'later' ? 'pengantaran' : 'kamu'}</p>
+          <button type="button" onClick={useCurrentLocation} disabled={locating}
+            className={`mt-1 flex w-full items-center gap-3 rounded-2xl border p-3 text-left text-sm font-bold transition ${orderLoc ? 'border-emerald-300 bg-emerald-50 text-emerald-800' : 'border-zeger/40 bg-card text-zeger'}`}>
+            {locating ? <Loader2 className="h-5 w-5 animate-spin" /> : <MapPin className="h-5 w-5" />}
+            <span className="flex-1">{orderLoc ? 'Lokasi saat ini terkunci' : 'Gunakan lokasi saat ini'}</span>
+            {orderLoc && <span className="text-[11px] font-semibold">Ubah</span>}
+          </button>
+          <label className="mt-4 block text-xs font-bold">2. Patokan lokasi (opsional)</label>
+          <textarea value={note} onChange={e => setNote(e.target.value)} maxLength={200} rows={2}
+            placeholder="Contoh: pagar hitam depan pos satpam"
+            className="mt-1 w-full rounded-2xl border bg-background p-3 text-base" />
+          <div className="mt-3 rounded-2xl bg-emerald-50 p-3 text-xs text-emerald-800">
+            <b>Bayar saat rider tiba</b> - QRIS rider atau tunai. Tidak ada pembayaran sekarang, jadi aman jika rider batal.
+          </div>
+          <button onClick={submitOrder} disabled={sending || !orderLoc || (when === 'later' && !schedAt)} className="cx-btn cx-btn-primary mt-4 flex w-full items-center justify-center gap-2 py-3.5 text-sm">
+            {sending && <Loader2 className="h-4 w-4 animate-spin" />}
+            {!sending && <Bike className="h-4 w-4" />}
+            <span>{when === 'later' ? '3. Booking Pesanan Terjadwal' : '3. Panggil Rider Sekarang'}</span>
+          </button>
+        </SheetContent>
+      </Sheet>
 
       {/* Product Detail Sheet */}
       <Sheet open={!!selectedProduct} onOpenChange={(o) => !o && setSelectedProduct(null)}>
@@ -749,7 +911,7 @@ function ProductDetailView({ product, onClose }: { product: StockItem; onClose: 
         </div>
 
         <p className="mt-6 text-center text-[11px] leading-relaxed text-muted-foreground">
-          Pesan langsung ke rider lewat WhatsApp, atau temui rider di titik lokasinya.
+          Kembali ke daftar stok lalu tekan Pesan untuk memesan, atau temui rider di titik lokasinya.
         </p>
       </div>
     </div>

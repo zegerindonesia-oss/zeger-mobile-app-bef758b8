@@ -2,10 +2,12 @@ import cupIced from '@/assets/customer/cup-iced-3d.png';
 import cupHot from '@/assets/customer/cup-hot-3d.png';
 import bottle3d from '@/assets/customer/bottle-3d.png';
 import bag3d from '@/assets/customer/bag-3d.png';
-import coin3d from '@/assets/customer/coin-3d.png';
+import coin3d from '@/assets/customer/zeger-coin.png';
 import scooter3d from '@/assets/customer/scooter-3d.png';
 import gift3d from '@/assets/customer/gift-3d.png';
-import crown3d from '@/assets/customer/crown-3d.png';
+import crown3d from '@/assets/customer/zeger-plan.png';
+import shareSip from '@/assets/customer/share-sip.png';
+import emblem from '@/assets/customer/zeger-emblem.png';
 
 export const cxArt = {
   cupIced,
@@ -16,6 +18,8 @@ export const cxArt = {
   scooter: scooter3d,
   gift: gift3d,
   crown: crown3d,
+  emblem,
+  share: shareSip,
 };
 
 /**

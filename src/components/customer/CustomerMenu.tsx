@@ -12,6 +12,7 @@ import { artworkFor, formatRupiah, onArtError } from '@/lib/customer-art';
 import { cartItemCount as countItems, cartSubtotal } from '@/lib/customer-pricing';
 import { useCustomerAppConfig } from '@/hooks/useCustomerAppConfig';
 import { customerCategory, orderCustomerCategories } from '@/lib/customer-category-order';
+import { Button } from '@/components/ui/button';
 
 interface Product {
   id: string;
@@ -23,10 +24,14 @@ interface Product {
   brand?: string | null;
   sub_category?: string | null;
   custom_options: any;
+  sold_out?: boolean;
 }
 
 interface CustomerMenuProps {
   products: Product[];
+  loading?: boolean;
+  loadError?: boolean;
+  onRetry?: () => void;
   onAddToCart: (product: Product) => void;
   outletId?: string;
   outletName?: string;
@@ -47,6 +52,9 @@ const catOf = customerCategory;
 
 export function CustomerMenu({
   products,
+  loading = false,
+  loadError = false,
+  onRetry,
   onAddToCart,
   outletName,
   outletAddress,
@@ -149,7 +157,7 @@ export function CustomerMenu({
       >
         <div className="flex items-center gap-1">
           {onBack && (
-            <button onClick={onBack} aria-label="Kembali" className="flex h-9 w-9 shrink-0 items-center justify-center">
+            <button onClick={onBack} aria-label="Kembali" className="cx-icon-btn h-12 w-12 shrink-0">
               <ChevronLeft className="h-5 w-5" />
             </button>
           )}
@@ -176,18 +184,11 @@ export function CustomerMenu({
           className="pointer-events-none absolute -bottom-20 -left-16 h-48 w-48 rounded-full bg-[hsl(45_100%_70%/0.25)] blur-3xl"
           style={{ transform: `translateY(${scrollY * 0.2}px)` }}
         />
-        <div
-          className="relative px-4"
-          style={{ transform: `translateY(${scrollY * 0.35}px)`, opacity: Math.max(0, 1 - scrollY / 140) }}
-        >
-          <div className="relative flex items-center justify-center">
-            {onBack && (
-              <button onClick={onBack} aria-label="Kembali" className="absolute left-0 flex h-9 w-9 items-center justify-center">
-                <ChevronLeft className="h-5 w-5" />
-              </button>
-            )}
-            <h1 className="text-base font-semibold">Zeger Coffee</h1>
-          </div>
+        <div className="relative flex min-h-12 items-center justify-center px-4">
+          {onBack && <Button variant="ghost" size="icon" onClick={onBack} aria-label="Kembali" className="absolute left-4 h-12 w-12 [&_svg]:size-5"><ChevronLeft className="h-5 w-5" /></Button>}
+          <h1 className="text-base font-semibold">Zeger Coffee</h1>
+        </div>
+        <div className="relative px-4" style={{ transform: `translateY(${scrollY * 0.35}px)`, opacity: Math.max(0, 1 - scrollY / 140) }}>
           {!dineInTable && <div className="mt-3 flex justify-center">
             <div className="flex rounded-full bg-card p-1">
               {(['pickup', 'delivery'] as const).map((m) => (
@@ -267,12 +268,17 @@ export function CustomerMenu({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               onBlur={() => { if (!search) setSearchOpen(false); }}
-              placeholder="Cari menu favoritmu"
-              className="h-10 w-full rounded-full border border-[hsl(var(--cx-line))] bg-card pl-10 pr-4 text-sm outline-none focus:border-zeger"
+              placeholder="Cari nama menu, mis. caramel"
+              className="h-11 w-full rounded-full border border-[hsl(var(--cx-line))] bg-card pl-10 pr-11 text-base outline-none focus:border-zeger"
             />
+            <button type="button" aria-label="Tutup pencarian" onMouseDown={(e) => e.preventDefault()} onClick={() => { setSearch(''); setSearchOpen(false); }}
+              className="absolute right-6 top-1/2 -translate-y-1/2 rounded-full px-2 text-lg font-bold text-zeger">×</button>
           </div>
         ) : (
           <div className="flex gap-2 overflow-x-auto px-4 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <button onClick={() => setSearchOpen(true)} aria-label="Cari menu" className="cx-chip shrink-0 px-3.5 py-1.5">
+              <Search className="h-4 w-4" />
+            </button>
             <button
               onClick={() => setCategory(category === 'fav' ? 'all' : 'fav')}
               data-active={category === 'fav'}
@@ -286,9 +292,6 @@ export function CustomerMenu({
                 {c === 'all' ? 'Semua' : c}
               </button>
             ))}
-            <button onClick={() => setSearchOpen(true)} aria-label="Cari menu" className="cx-chip shrink-0 px-3.5 py-1.5">
-              <Search className="h-4 w-4" />
-            </button>
           </div>
         )}
       </div>
@@ -329,7 +332,16 @@ export function CustomerMenu({
       )}
 
       {/* Menu grouped by category */}
-      {visible.length === 0 ? (
+      {loading ? (
+        <div role="status" className="flex items-center justify-center gap-2 px-4 py-12 text-sm text-muted-foreground">
+          <Loader2 className="h-5 w-5 animate-spin" /> Memuat menu…
+        </div>
+      ) : loadError ? (
+        <div role="alert" className="flex flex-col items-center gap-3 px-4 py-12 text-center">
+          <p className="text-sm text-muted-foreground">Menu belum berhasil dimuat.</p>
+          <Button variant="outline" onClick={onRetry}>Coba lagi</Button>
+        </div>
+      ) : visible.length === 0 ? (
         <div className="cx-card mx-4 mt-5 flex flex-col items-center rounded-[26px] px-6 py-12 text-center">
           {category === 'fav' ? <Heart className="h-10 w-10 text-muted-foreground" /> : <Search className="h-10 w-10 text-muted-foreground" />}
           <p className="mt-3 text-sm font-bold">{category === 'fav' ? 'Belum ada favorit' : 'Menu tidak ditemukan'}</p>
@@ -344,7 +356,7 @@ export function CustomerMenu({
             </div>
             <div className="divide-y divide-dashed divide-[hsl(var(--cx-line))]">
               {items.map((p) => (
-                <article key={p.id} className="flex gap-3 py-3.5">
+                <article key={p.id} className={cn('flex gap-3 py-3.5', p.sold_out && 'opacity-50 grayscale')}>
                   <button onClick={() => onAddToCart(p)} className="h-[88px] w-[88px] shrink-0 overflow-hidden rounded-2xl bg-white shadow-sm">
                     <img src={normalizeImageUrl(p.image_url) || artworkFor(p)} onError={onArtError(artworkFor(p))} alt={p.name} loading="lazy" className="h-full w-full object-contain" />
                   </button>
@@ -358,9 +370,13 @@ export function CustomerMenu({
                     <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-muted-foreground">{describeMenu(p.name, p.description)}</p>
                     <div className="mt-auto flex items-center justify-between pt-2">
                       <span className="cx-num text-sm font-semibold">{formatRupiah(p.price)}</span>
+                      {p.sold_out ? (
+                        <span className="rounded-full bg-muted px-2.5 py-1 text-[11px] font-semibold text-muted-foreground">Habis</span>
+                      ) : (
                       <button onClick={() => onAddToCart(p)} aria-label={`Tambah ${p.name}`} className="cx-btn cx-btn-primary flex h-8 w-8 items-center justify-center">
                         <Plus className="h-4 w-4" strokeWidth={2.5} />
                       </button>
+                      )}
                     </div>
                   </div>
                 </article>

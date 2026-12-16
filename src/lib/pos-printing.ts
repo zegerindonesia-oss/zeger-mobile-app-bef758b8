@@ -3,6 +3,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { QRCodeSVG } from 'qrcode.react';
 import { EscPos, btReady, btSend, tsplLabels, tsplBitmapLabels, type TsplLabel } from './bt-printer';
+import { mergePrintSettings, type PrintSettingsScope } from './print-settings-merge';
 
 export type PrinterRole = 'receipt' | 'kitchen' | 'sticker';
 export type PaperWidth = '58' | '80' | 'label';
@@ -60,6 +61,8 @@ export interface PrintSettings {
   printers: PrinterConfig[];
   receiptHeader: string;
   receiptFooter: string;
+  /** WhatsApp receipt message template (see wa-receipt.ts tags). */
+  waTemplate?: string;
   layout?: Partial<ReceiptLayout>;
 }
 
@@ -81,6 +84,7 @@ export const DEFAULT_SETTINGS: PrintSettings = {
 };
 
 const cacheKey = (branchId: string) => `zeger_print_settings_${branchId}`;
+export const PRINT_SETTINGS_CHANGED = 'zeger:print-settings-changed';
 
 export const loadPrintSettings = async (branchId: string | null): Promise<PrintSettings> => {
   if (!branchId) return DEFAULT_SETTINGS;
@@ -97,17 +101,26 @@ export const loadPrintSettings = async (branchId: string | null): Promise<PrintS
   return cached ? { ...DEFAULT_SETTINGS, ...JSON.parse(cached) } : DEFAULT_SETTINGS;
 };
 
-export const savePrintSettings = async (branchId: string, settings: PrintSettings, userId?: string) => {
-  localStorage.setItem(cacheKey(branchId), JSON.stringify(settings));
-  const { error } = await (supabase as any).from('pos_printer_settings').upsert(
-    { branch_id: branchId, config: settings, updated_by: userId || null },
+export const savePrintSettings = async (branchId: string, settings: PrintSettings, userId?: string, scope: PrintSettingsScope = 'all') => {
+  const db = supabase as any;
+  const { data: existing, error: readError } = await db.from('pos_printer_settings').select('config').eq('branch_id', branchId).maybeSingle();
+  if (readError) throw readError;
+  const merged = mergePrintSettings({ ...DEFAULT_SETTINGS, ...existing?.config }, settings, scope);
+  const { data, error } = await db.from('pos_printer_settings').upsert(
+    { branch_id: branchId, config: merged, updated_by: userId || null },
     { onConflict: 'branch_id' },
-  );
+  ).select('config').single();
   if (error) throw error;
+  if (!data?.config) throw new Error('Pengaturan belum tersimpan. Coba lagi.');
+  localStorage.setItem(cacheKey(branchId), JSON.stringify(data.config));
+  window.dispatchEvent(new CustomEvent(PRINT_SETTINGS_CHANGED, { detail: { branchId, settings: data.config } }));
+  return { ...DEFAULT_SETTINGS, ...data.config } as PrintSettings;
 };
 
 // ---------- Routing ----------
 export interface PrintItem {
+  /** Open/custom item typed at the cashier: bypasses category/brand routing. */
+  is_custom?: boolean;
   product_id?: string | null;
   product_name: string;
   category?: string | null;
@@ -139,6 +152,8 @@ export const routeItems = (printer: PrinterConfig, items: PrintItem[]) => {
   const noFilter = printer.categories.length === 0 && printer.productIds.length === 0 && brands.length === 0;
   if (noFilter) return items;
   return items.filter((i) => {
+    // Custom/open items have no product, category or brand: always print them so they are never lost.
+    if (i.is_custom) return true;
     const brand = i.brand ?? (i.product_id ? productBrands.get(i.product_id) : undefined);
     return (i.product_id && printer.productIds.includes(i.product_id)) ||
       (i.category && printer.categories.includes(i.category)) ||
@@ -364,7 +379,9 @@ export const renderShiftReport = (r: ShiftReportPrint, paper: PaperWidth, s?: Pr
 <div class="row"><span>Diskon</span><span>-${rp(r.discount)}</span></div>
 <div class="row"><span>Service</span><span>${rp(r.service)}</span></div>
 <div class="row"><span>Pajak</span><span>${rp(r.tax)}</span></div>
-<div class="row b"><span>Penjualan Bersih</span><span>${rp(r.net)}</span></div>
+<div class="row b"><span>Total Penjualan</span><span>${rp(r.net)}</span></div>
+<div class="row"><span>&nbsp;- Tunai</span><span>${rp(shiftCashSales(r))}</span></div>
+<div class="row"><span>&nbsp;- Non Tunai</span><span>${rp(r.net - shiftCashSales(r))}</span></div>
 <div class="row"><span>Jumlah Transaksi</span><span>${r.tx_count}</span></div>
 <div class="row"><span>Rata-rata</span><span>${rp(r.tx_count ? r.net / r.tx_count : 0)}</span></div>
 <div class="row"><span>Void</span><span>${r.void_count}</span></div>
@@ -553,9 +570,73 @@ export const printBytesToSticker = async (branchId: string | null, build: (wMm: 
   return sendBt({ ...p, copies: 1 }, await build(p.labelW || 33, p.labelH || 15));
 };
 
+export const shiftCashSales = (r: ShiftReportPrint) => r.payments.find((p) => p.method === 'cash')?.amount || 0;
+
+/** ESC/POS shift report for Bluetooth thermal printers (system print is unavailable in native shells). */
+export const escShiftReport = (r: ShiftReportPrint, p: PrinterConfig) => {
+  const e = new EscPos(colsOf(p));
+  const cash = shiftCashSales(r);
+  e.align('c').bold(true).size(2, 2).line(`${r.kind}-REPORT`).size(1, 1).line(r.branch_name).bold(false);
+  e.line(r.kind === 'X' ? 'Laporan Sementara' : 'Laporan Tutup Shift').align('l').hr();
+  e.line(`Kasir: ${r.kasir_name}`).line(`Buka : ${jkt(r.opened_at)}`);
+  if (r.closed_at) e.line(`Tutup: ${jkt(r.closed_at)}`);
+  e.hr().bold(true).line('PENJUALAN').bold(false);
+  e.row('Penjualan Kotor', rp(r.gross)).row('Diskon', `-${rp(r.discount)}`).row('Service+Pajak', rp(r.service + r.tax));
+  e.bold(true).row('Total Penjualan', rp(r.net)).bold(false);
+  e.row('- Tunai', rp(cash)).row('- Non Tunai', rp(r.net - cash));
+  e.row('Transaksi / Void', `${r.tx_count} / ${r.void_count}`);
+  e.hr().bold(true).line('METODE BAYAR').bold(false);
+  r.payments.forEach((m) => e.row(`${m.method.toUpperCase()} (${m.count})`, rp(m.amount)));
+  e.hr().bold(true).line('PER KATEGORI').bold(false);
+  r.categories.forEach((c) => e.row(`${c.category} (${c.qty})`, rp(c.amount)));
+  e.hr().bold(true).line('KAS LACI').bold(false);
+  e.row('Modal Awal', rp(r.opening_cash)).row('Penjualan Tunai', rp(cash)).row('Kas Masuk', rp(r.cash_in)).row('Kas Keluar', `-${rp(r.cash_out)}`);
+  e.bold(true).row('Uang Seharusnya', rp(r.expected_cash)).bold(false);
+  if (r.kind === 'Z') {
+    e.row('Fisik Dihitung', rp(r.closing_cash || 0)).bold(true).row('Selisih', `${(r.difference || 0) >= 0 ? '+' : ''}${rp(r.difference || 0)}`).bold(false);
+    if (r.notes) e.line(`Catatan: ${r.notes}`);
+    e.feed(3).row('Kasir', 'Supervisor').feed(2).row('(________)', '(________)');
+  }
+  return e.feed(4).cut().bytes();
+};
+
 export const printShiftReport = async (s: PrintSettings, r: ShiftReportPrint) => {
-  const p = enabled(s, 'receipt')[0];
-  await printHtml(renderShiftReport(r, p?.paper || '80', s));
+  const ps = enabled(s, 'receipt');
+  for (const p of ps) if (await sendBt({ ...p, copies: 1 }, escShiftReport(r, p))) return;
+  await printHtml(renderShiftReport(r, ps[0]?.paper || '80', s));
+};
+
+/** Plain-text shift report for WhatsApp / email. */
+export const shiftReportText = (r: ShiftReportPrint) => {
+  const cash = shiftCashSales(r);
+  return [
+    `*${r.kind}-Report ${r.branch_name}*`, `Kasir: ${r.kasir_name}`, `Buka ${jkt(r.opened_at)}${r.closed_at ? ` · Tutup ${jkt(r.closed_at)}` : ''}`, '',
+    `Penjualan Kotor: ${rp(r.gross)}`, `Diskon: -${rp(r.discount)}`, `Service + Pajak: ${rp(r.service + r.tax)}`,
+    `*Total Penjualan: ${rp(r.net)}*`, `  • Tunai: ${rp(cash)}`, `  • Non Tunai: ${rp(r.net - cash)}`,
+    `Transaksi / Void: ${r.tx_count} / ${r.void_count}`, '', '*Metode Bayar:*', ...r.payments.map((p) => `- ${p.method.toUpperCase()} (${p.count}): ${rp(p.amount)}`), '',
+    '*Per Kategori:*', ...r.categories.map((c) => `- ${c.category} (${c.qty}): ${rp(c.amount)}`), '',
+    '*Kas Laci:*', `Modal Awal: ${rp(r.opening_cash)}`, `Penjualan Tunai: ${rp(cash)}`, `Kas Masuk: ${rp(r.cash_in)}`, `Kas Keluar: -${rp(r.cash_out)}`,
+    `*Uang Seharusnya: ${rp(r.expected_cash)}*`,
+    ...(r.closing_cash != null ? [`Fisik Dihitung: ${rp(r.closing_cash)}`, `*Selisih: ${(r.difference || 0) >= 0 ? '+' : ''}${rp(r.difference || 0)}*`] : []),
+    ...(r.notes ? [`Catatan: ${r.notes}`] : []),
+  ].join('\n');
+};
+
+export const OWNER_WA_KEY = 'pos_owner_report_wa';
+/** Opens WhatsApp with the report text (number optional: without it the user picks the chat). */
+export const sendShiftReportWa = (r: ShiftReportPrint, phone?: string) => {
+  const n = (phone || '').replace(/\D/g, '').replace(/^0/, '62');
+  const text = encodeURIComponent(shiftReportText(r));
+  window.open(n.length >= 9 ? `https://wa.me/${n}?text=${text}` : `https://wa.me/?text=${text}`, '_blank');
+};
+
+/** Opens the printable report in a new window so the user can save it as PDF. */
+export const saveShiftReportPdf = (r: ShiftReportPrint, s?: PrintSettings) => {
+  const w = window.open('', '_blank');
+  if (!w) return false;
+  w.document.write(renderShiftReport(r, '80', s)); w.document.close();
+  setTimeout(() => { w.focus(); w.print(); }, 300);
+  return true;
 };
 
 // ---------- Shift report data ----------

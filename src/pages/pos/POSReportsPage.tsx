@@ -1,15 +1,10 @@
 import { POSPageShell } from '@/components/pos/POSPageShell';
-import { POSReportsDialog } from '@/components/pos/POSReportsDialog';
-import { usePOSShift } from '@/hooks/usePOSShift';
+import POSBackOfficeReports from '@/pages/reports/POSBackOfficeReports';
 
-const POSReportsPage = () => {
-  const { activeShift } = usePOSShift();
-  return (
-    <POSPageShell title="Laporan Penjualan">
-      {({ branchId, branchName }) => (
-        <POSReportsDialog inline open onOpenChange={() => {}} branchId={branchId} shiftId={activeShift?.id || null} branchName={branchName} />
-      )}
-    </POSPageShell>
-  );
-};
+/** Cashier sales reports reuse the Back Office report set (branch locked to the cashier's own branch). */
+const POSReportsPage = () => (
+  <POSPageShell title="Laporan Penjualan">
+    {({ branchId }) => branchId ? <div className="p-1"><POSBackOfficeReports key={branchId} embedded branchOverride={branchId} /></div> : <p className="text-sm text-muted-foreground">Pilih cabang untuk melihat laporan.</p>}
+  </POSPageShell>
+);
 export default POSReportsPage;

@@ -31,7 +31,7 @@ serve(async (req) => {
 
     const { data: currentProfile } = await supabase
       .from('profiles')
-      .select('role')
+      .select('role, branch_id')
       .eq('user_id', currentUser.id)
       .single();
 
@@ -46,8 +46,18 @@ serve(async (req) => {
 
     const { userId, newEmail } = await req.json();
 
-    if (!userId || !newEmail) {
+    if (typeof userId !== 'string' || typeof newEmail !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail) || newEmail.length > 255) {
       throw new Error('Missing required fields');
+    }
+
+    // Branch managers may only change staff in their own branch, never HO or other managers
+    const hoRoles = ['ho_admin', '1_HO_Admin', '1_HO_Owner'];
+    if (!hoRoles.includes(currentProfile.role)) {
+      const { data: target } = await supabase.from('profiles').select('role, branch_id').eq('user_id', userId).maybeSingle();
+      const protectedRoles = [...hoRoles, 'ho_owner', 'ho_staff', '1_HO_Staff', 'branch_manager', '2_Hub_Branch_Manager', 'sb_branch_manager', '3_SB_Branch_Manager', 'finance'];
+      if (!target || !currentProfile.branch_id || target.branch_id !== currentProfile.branch_id || protectedRoles.includes(target.role)) {
+        throw new Error('Insufficient permissions');
+      }
     }
 
     const { error: updateError } = await supabase.auth.admin.updateUserById(
@@ -59,7 +69,6 @@ serve(async (req) => {
       throw updateError;
     }
 
-    console.log(`Email updated for user ${userId} to ${newEmail}`);
 
     return new Response(
       JSON.stringify({ success: true, message: 'Email updated successfully' }),
