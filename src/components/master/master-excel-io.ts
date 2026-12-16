@@ -16,7 +16,7 @@ export interface ExcelKind {
 }
 
 /** Reads every row of a table, past the 1,000-row page limit. */
-const fetchAll = async (table: string, select: string, filter?: (q: any) => any) => {
+export const readMasterRows = async (table: string, select: string, filter?: (q: any) => any) => {
   const out: any[] = [];
   for (let from = 0; ; from += 1000) {
     let q = db.from(table).select(select).order('id').range(from, from + 999);
@@ -28,8 +28,8 @@ const fetchAll = async (table: string, select: string, filter?: (q: any) => any)
   }
 };
 
-const loadProducts = (): Promise<ProductRef[]> => fetchAll('products', 'id,code,name,brand,category,sub_category,is_active');
-const loadMaterials = (): Promise<(MaterialRef & { cost_per_unit: number })[]> => fetchAll('raw_materials', 'id,code,name,unit,material_type,yield_quantity,cost_per_unit', (q) => q.eq('is_active', true));
+const loadProducts = (): Promise<ProductRef[]> => readMasterRows('products', 'id,code,name,brand,category,sub_category,is_active');
+const loadMaterials = (): Promise<(MaterialRef & { cost_per_unit: number })[]> => readMasterRows('raw_materials', 'id,code,name,unit,material_type,yield_quantity,cost_per_unit', (q) => q.eq('is_active', true));
 const byText = (a: unknown, b: unknown) => String(a || '').localeCompare(String(b || ''));
 
 const addSheet = (wb: XLSX.WorkBook, name: string, rows: any[][], width = 24) => {
@@ -69,13 +69,13 @@ const VARIANT_GUIDE = [
 ];
 
 export const variantRowsForExport = async (products: ProductRef[]) => {
-  const groups = await fetchAll('menu_modifier_groups', '*');
+  const groups = await readMasterRows('menu_modifier_groups', '*');
   groups.sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || byText(a.name, b.name));
   return groups.map((g) => variantToRow(g as VariantPayload, products));
 };
 
 export const variantPlanFromRows = async (rows: any[][], products: ProductRef[]): Promise<ExcelPlan> => {
-  const groups = await fetchAll('menu_modifier_groups', 'id,name');
+  const groups = await readMasterRows('menu_modifier_groups', 'id,name');
   const idByName: Record<string, string> = Object.fromEntries(groups.map((g) => [String(g.name).trim().toLowerCase(), g.id]));
   const items = planVariantRows(rows, products, groups.map((g) => g.name));
   return {
@@ -128,7 +128,7 @@ const RECIPE_GUIDE = [
 ];
 
 export const recipePlanFromRows = async (rows: any[][], products: ProductRef[], materials: MaterialRef[]): Promise<ExcelPlan> => {
-  const existing = await fetchAll('product_recipes', 'id,product_id,material_id');
+  const existing = await readMasterRows('product_recipes', 'id,product_id,material_id');
   const items = planRecipeRows(rows, products, materials, existing);
   return {
     items,
@@ -157,7 +157,7 @@ export const recipeExcel: ExcelKind = {
     XLSX.writeFile(wb, 'Template_Resep_Menu.xlsx');
   },
   exportData: async () => {
-    const [products, materials, recipes] = await Promise.all([loadProducts(), loadMaterials(), fetchAll('product_recipes', 'id,product_id,material_id,quantity')]);
+    const [products, materials, recipes] = await Promise.all([loadProducts(), loadMaterials(), readMasterRows('product_recipes', 'id,product_id,material_id,quantity')]);
     const pm = Object.fromEntries(products.map((p) => [p.id, p]));
     const mm = Object.fromEntries(materials.map((m) => [m.id, m]));
     const rows = recipes.filter((r) => pm[r.product_id] && mm[r.material_id])
@@ -197,7 +197,7 @@ export const wipExcel: ExcelKind = {
     XLSX.writeFile(wb, 'Template_Bahan_WIP.xlsx');
   },
   exportData: async () => {
-    const [materials, comps] = await Promise.all([loadMaterials(), fetchAll('wip_components', 'id,wip_id,material_id,quantity')]);
+    const [materials, comps] = await Promise.all([loadMaterials(), readMasterRows('wip_components', 'id,wip_id,material_id,quantity')]);
     const mm = Object.fromEntries(materials.map((m) => [m.id, m]));
     const rows: any[][] = [];
     materials.filter((m) => m.material_type === 'wip').sort((a, b) => byText(a.name, b.name)).forEach((w) => {
@@ -213,7 +213,7 @@ export const wipExcel: ExcelKind = {
     XLSX.writeFile(wb, 'Export_Bahan_WIP.xlsx');
   },
   parse: async (file) => {
-    const [materials, existing] = await Promise.all([loadMaterials(), fetchAll('wip_components', 'id,wip_id,material_id')]);
+    const [materials, existing] = await Promise.all([loadMaterials(), readMasterRows('wip_components', 'id,wip_id,material_id')]);
     const { items, wips } = planWipRows(sheetRows(await readFile(file), WIP_SHEET), materials, existing);
     return {
       items,
@@ -245,7 +245,7 @@ export const wipExcel: ExcelKind = {
         // HPP per satuan WIP = biaya komposisi / hasil per batch
         const touched = Object.values(ids);
         if (touched.length) {
-          const [fresh, comps] = await Promise.all([loadMaterials(), fetchAll('wip_components', 'id,wip_id,material_id,quantity', (q) => q.in('wip_id', touched))]);
+          const [fresh, comps] = await Promise.all([loadMaterials(), readMasterRows('wip_components', 'id,wip_id,material_id,quantity', (q) => q.in('wip_id', touched))]);
           const mm = Object.fromEntries(fresh.map((m) => [m.id, m]));
           for (const id of touched) {
             const cost = comps.filter((c) => c.wip_id === id).reduce((s, c) => s + Number(c.quantity) * Number(mm[c.material_id]?.cost_per_unit || 0), 0) / (Number(mm[id]?.yield_quantity) || 1);

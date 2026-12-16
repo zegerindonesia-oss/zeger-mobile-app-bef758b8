@@ -7,7 +7,7 @@ import { toast } from 'sonner';
 import { Download, Upload, FileSpreadsheet } from 'lucide-react';
 import { normalizeImageUrl } from '@/lib/image-url';
 import { VARIANT_HEADERS } from '@/lib/master-excel';
-import { VARIANT_SHEET, variantRowsForExport, variantPlanFromRows, masterExcelLoaders } from './master-excel-io';
+import { VARIANT_SHEET, variantRowsForExport, variantPlanFromRows, masterExcelLoaders, readMasterRows } from './master-excel-io';
 
 const db = supabase as any;
 const S = { prod: 'Produk', mat: 'Bahan Baku', wip: 'Komposisi WIP', rec: 'Resep Menu' };
@@ -46,19 +46,21 @@ export const MasterExcelTab = ({ materials, reload }: { materials: any[]; reload
   };
 
   const exportAll = async () => {
-    const [p, w, r] = await Promise.all([
-      db.from('products').select('*').order('name'),
-      db.from('wip_components').select('*'),
-      db.from('product_recipes').select('*'),
+    const [products, wips, recipes, allMaterials] = await Promise.all([
+      readMasterRows('products', '*'),
+      readMasterRows('wip_components', '*'),
+      readMasterRows('product_recipes', '*'),
+      readMasterRows('raw_materials', '*', (q) => q.eq('is_active', true)),
     ]);
-    const mm = Object.fromEntries(materials.map((m) => [m.id, m]));
-    const pm = Object.fromEntries((p.data || []).map((x: any) => [x.id, x]));
+    products.sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    const mm = Object.fromEntries(allMaterials.map((m) => [m.id, m]));
+    const pm = Object.fromEntries(products.map((x: any) => [x.id, x]));
     const wb = XLSX.utils.book_new();
-    sheet(wb, S.prod, H.prod, (p.data || []).map((x: any) => [x.brand || '', x.category || '', x.sub_category || '', x.code, x.name, x.price, x.description || '', x.is_active ? 'TRUE' : 'FALSE', x.image_url || '']));
-    sheet(wb, S.mat, H.mat, materials.map((m) => [m.code || '', m.name, m.material_type === 'wip' ? 'WIP' : 'MENTAH', m.category, m.unit, m.cost_per_unit, m.min_stock, m.material_type === 'wip' ? m.yield_quantity : '']));
-    sheet(wb, S.wip, H.wip, (w.data || []).filter((c: any) => mm[c.wip_id] && mm[c.material_id]).map((c: any) => [mm[c.wip_id].name, mm[c.material_id].name, c.quantity]));
-    sheet(wb, S.rec, H.rec, (r.data || []).filter((c: any) => pm[c.product_id] && mm[c.material_id]).map((c: any) => [pm[c.product_id].code, pm[c.product_id].name, mm[c.material_id].name, c.quantity]));
-    sheet(wb, VARIANT_SHEET, VARIANT_HEADERS, await variantRowsForExport((p.data || []) as any));
+    sheet(wb, S.prod, H.prod, products.map((x: any) => [x.brand || '', x.category || '', x.sub_category || '', x.code, x.name, x.price, x.description || '', x.is_active ? 'TRUE' : 'FALSE', x.image_url || '']));
+    sheet(wb, S.mat, H.mat, allMaterials.map((m) => [m.code || '', m.name, m.material_type === 'wip' ? 'WIP' : 'MENTAH', m.category, m.unit, m.cost_per_unit, m.min_stock, m.material_type === 'wip' ? m.yield_quantity : '']));
+    sheet(wb, S.wip, H.wip, wips.filter((c: any) => mm[c.wip_id] && mm[c.material_id]).map((c: any) => [mm[c.wip_id].name, mm[c.material_id].name, c.quantity]));
+    sheet(wb, S.rec, H.rec, recipes.filter((c: any) => pm[c.product_id] && mm[c.material_id]).map((c: any) => [pm[c.product_id].code, pm[c.product_id].name, mm[c.material_id].name, c.quantity]));
+    sheet(wb, VARIANT_SHEET, VARIANT_HEADERS, await variantRowsForExport(products));
     XLSX.writeFile(wb, 'Export_Master_Menu_BOM.xlsx');
   };
 
@@ -70,7 +72,7 @@ export const MasterExcelTab = ({ materials, reload }: { materials: any[]; reload
       const rows = (name: string) => wb.Sheets[name] ? (XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: '' }) as any[][]).slice(1).filter((r) => r.some((c) => String(c).trim())) : [];
 
       // 1. Bahan baku
-      const { data: mats0 } = await db.from('raw_materials').select('*');
+      const mats0 = await readMasterRows('raw_materials', '*');
       const mByName: Record<string, any> = Object.fromEntries((mats0 || []).map((m: any) => [key(m.name), m]));
       let mOk = 0;
       for (const r of rows(S.mat)) {
@@ -81,7 +83,7 @@ export const MasterExcelTab = ({ materials, reload }: { materials: any[]; reload
         if (res.error) out.push(`Bahan "${name}": ${res.error.message}`); else { mByName[key(name)] = res.data; mOk++; }
       }
       // 2. Produk
-      const { data: prods0 } = await db.from('products').select('id,code,name');
+      const prods0 = await readMasterRows('products', 'id,code,name');
       const pByCode: Record<string, any> = Object.fromEntries((prods0 || []).map((p: any) => [key(p.code), p]));
       const pByName: Record<string, any> = Object.fromEntries((prods0 || []).map((p: any) => [key(p.name), p]));
       let pOk = 0;
@@ -104,7 +106,7 @@ export const MasterExcelTab = ({ materials, reload }: { materials: any[]; reload
       }
       // HPP WIP otomatis
       for (const wid of touchedWip) {
-        const { data: cs } = await db.from('wip_components').select('*').eq('wip_id', wid);
+        const cs = await readMasterRows('wip_components', '*', (q) => q.eq('wip_id', wid));
         const byId = Object.fromEntries(Object.values(mByName).map((m: any) => [m.id, m]));
         const cost = (cs || []).reduce((s: number, c: any) => s + Number(c.quantity) * Number(byId[c.material_id]?.cost_per_unit || 0), 0) / (Number(byId[wid]?.yield_quantity) || 1);
         await db.from('raw_materials').update({ cost_per_unit: cost }).eq('id', wid);
@@ -145,7 +147,7 @@ export const MasterExcelTab = ({ materials, reload }: { materials: any[]; reload
         <p className="text-sm text-muted-foreground">Satu file Excel berisi 5 sheet: <b>Produk</b> (Brand → Kategori Besar → Sub Kategori → Menu), <b>Varian Menu</b> (grup, pilihan & harga), <b>Bahan Baku</b> (Mentah / WIP), <b>Komposisi WIP</b>, dan <b>Resep Menu</b>. Kolom Link Foto bisa diisi link Google Drive (file di-share "Siapa saja yang memiliki link") atau link gambar lain. Data yang sudah ada dicocokkan lewat Kode Menu dan Nama Bahan, lalu diperbarui.</p>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={template}><Download className="h-4 w-4 mr-1" />Download Template</Button>
-          <Button variant="outline" onClick={exportAll}><Download className="h-4 w-4 mr-1" />Export Data Saat Ini</Button>
+          <Button variant="outline" onClick={() => exportAll().catch((e) => toast.error(e.message || 'Gagal mengekspor data'))} disabled={busy}><Download className="h-4 w-4 mr-1" />Export Data Saat Ini</Button>
           <Button onClick={() => fileRef.current?.click()} disabled={busy}><Upload className="h-4 w-4 mr-1" />{busy ? 'Mengimpor…' : 'Import Excel'}</Button>
           <input ref={fileRef} type="file" accept=".xlsx,.xls" className="hidden" onChange={(e) => e.target.files?.[0] && importFile(e.target.files[0])} />
         </div>
