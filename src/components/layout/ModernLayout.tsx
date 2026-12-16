@@ -1,8 +1,10 @@
 import { useState, useEffect, ReactNode } from "react";
-import { Outlet } from "react-router-dom";
+import { Link, Outlet } from "react-router-dom";
+import { Clock } from "lucide-react";
 import { ModernSidebar } from "./ModernSidebar";
 import { ModernHeader } from "./ModernHeader";
 import { useAuth } from "@/hooks/useAuth";
+import { useTenantModules } from "@/hooks/useTenantModules";
 import { supabase } from "@/integrations/supabase/client";
 import { Profile, Branch } from "@/lib/types";
 
@@ -15,6 +17,12 @@ export const ModernLayout = ({ children }: ModernLayoutProps) => {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [branch, setBranch] = useState<Branch | null>(null);
   const { user } = useAuth();
+  const { isPlatformOwner, tenantName, subscriptionStatus, trialEndsAt } = useTenantModules();
+
+  const trialDaysLeft = trialEndsAt
+    ? Math.max(0, Math.ceil((new Date(trialEndsAt).getTime() - Date.now()) / 86400000))
+    : 0;
+  const showTrialBanner = !isPlatformOwner && subscriptionStatus === 'trial' && trialDaysLeft > 0;
 
   useEffect(() => {
     if (user) {
@@ -83,6 +91,24 @@ export const ModernLayout = ({ children }: ModernLayoutProps) => {
         />
         
         <main className="bo-main flex-1 p-3 sm:p-4 lg:p-6 overflow-auto">
+          {showTrialBanner && (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-primary/20 bg-primary/5 px-4 py-2.5 text-sm">
+              <div className="flex items-center gap-2.5 text-foreground">
+                <Clock className="h-4 w-4 text-primary flex-shrink-0" />
+                <span>
+                  {tenantName ? <strong>{tenantName}</strong> : null}
+                  {tenantName ? ' · ' : ''}
+                  Trial full fitur aktif — <strong>sisa {trialDaysLeft} hari</strong>
+                </span>
+              </div>
+              <Link
+                to="/harga"
+                className="inline-flex items-center rounded-full bg-primary px-3.5 py-1 text-xs font-semibold text-primary-foreground hover:bg-primary/90 transition"
+              >
+                Upgrade Paket
+              </Link>
+            </div>
+          )}
           {children || <Outlet />}
         </main>
       </div>

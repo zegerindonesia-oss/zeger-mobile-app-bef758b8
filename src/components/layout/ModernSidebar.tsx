@@ -254,7 +254,7 @@ const getMenuItems = (userRole: string): MenuItem[] => [
 export const ModernSidebar = ({ userRole, isOpen, onToggle }: ModernSidebarProps) => {
   const [expandedMenus, setExpandedMenus] = useState<string[]>(["dashboard"]);
   const navigate = useNavigate();
-  const { hasModule } = useTenantModules();
+  const { hasModule, isPlatformOwner } = useTenantModules();
 
   const handleSignOut = async () => {
     try {
@@ -283,7 +283,9 @@ export const ModernSidebar = ({ userRole, isOpen, onToggle }: ModernSidebarProps
   const renderMenuItem = (item: MenuItem, isChild = false) => {
     const Icon = item.icon;
     const filteredChildren = item.children?.filter(child => 
-      (!child.roles || child.roles.includes(userRole)) && hasModule(child.module)
+      (!child.roles || child.roles.includes(userRole)) &&
+      hasModule(child.module) &&
+      (child.id !== 'saas-tenants' || isPlatformOwner)
     );
     const hasChildren = filteredChildren && filteredChildren.length > 0;
     const isExpanded = expandedMenus.includes(item.id);
