@@ -5921,6 +5921,10 @@ export type Database = {
         }
         Returns: number
       }
+      branch_belongs_to_current_tenant: {
+        Args: { _branch_id: string }
+        Returns: boolean
+      }
       branch_in_my_tenant: { Args: { _branch: string }; Returns: boolean }
       can_access_rider_request: { Args: { _req: string }; Returns: boolean }
       can_access_rider_row: {
