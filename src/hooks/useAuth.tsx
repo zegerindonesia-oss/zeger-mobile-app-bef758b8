@@ -60,15 +60,24 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           .select('*')
           .eq('user_id', userId)
           .maybeSingle();
+        if (created) {
+          try { localStorage.setItem(`pos_profile_cache_${userId}`, JSON.stringify(created)); } catch { /* ignore */ }
+        }
         setUserProfile(created as Profile);
         setLoading(false); // ✅ SET LOADING FALSE AFTER PROFILE SET
         return;
       }
 
+      try { localStorage.setItem(`pos_profile_cache_${userId}`, JSON.stringify(existing)); } catch { /* ignore */ }
       setUserProfile(existing as Profile);
       setLoading(false); // ✅ SET LOADING FALSE AFTER PROFILE SET
     } catch (error) {
       console.error('Error fetching user profile:', error);
+      // Offline fallback: restore cached profile so POS remains usable without internet
+      try {
+        const cached = localStorage.getItem(`pos_profile_cache_${userId}`);
+        if (cached) setUserProfile(JSON.parse(cached) as Profile);
+      } catch { /* ignore */ }
       setLoading(false); // ✅ SET LOADING FALSE EVEN ON ERROR
     }
   };
@@ -77,7 +86,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     try {
       // Clean up auth state
       Object.keys(localStorage).forEach((key) => {
-        if (key.startsWith('supabase.auth.') || key.includes('sb-')) {
+        if (key.startsWith('supabase.auth.') || key.includes('sb-') || key.startsWith('pos_profile_cache_')) {
           localStorage.removeItem(key);
         }
       });

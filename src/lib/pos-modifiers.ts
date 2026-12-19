@@ -31,12 +31,28 @@ export interface MasterModifierGroup {
   scope_type: 'all' | 'brand' | 'category' | 'sub_category' | 'product';
   scope_values: string[]; sort_order: number; is_active: boolean;
 }
-let MASTER: MasterModifierGroup[] | null = null;
-export const setMasterModifierGroups = (rows: MasterModifierGroup[] | null) => { MASTER = rows; };
+const MASTER_CACHE_KEY = 'pos_cache_modifier_groups_v1';
+let MASTER: MasterModifierGroup[] | null = (() => {
+  try {
+    const raw = localStorage.getItem(MASTER_CACHE_KEY);
+    return raw ? (JSON.parse(raw) as MasterModifierGroup[]) : null;
+  } catch { return null; }
+})();
+export const setMasterModifierGroups = (rows: MasterModifierGroup[] | null) => {
+  MASTER = rows;
+  try {
+    if (rows) localStorage.setItem(MASTER_CACHE_KEY, JSON.stringify(rows));
+  } catch { /* ignore */ }
+};
 export const loadMasterModifierGroups = async (client: any) => {
-  const { data } = await client.from('menu_modifier_groups').select('*').eq('is_active', true).order('sort_order');
-  setMasterModifierGroups((data || []) as MasterModifierGroup[]);
-  return MASTER!;
+  try {
+    const { data, error } = await client.from('menu_modifier_groups').select('*').eq('is_active', true).order('sort_order');
+    if (error) throw error;
+    setMasterModifierGroups((data || []) as MasterModifierGroup[]);
+    return MASTER!;
+  } catch {
+    return MASTER || [];
+  }
 };
 
 type ProductLike = { id?: string; code?: string; brand?: string | null; category?: string | null; sub_category?: string | null; custom_options?: any; modifier_group_ids?: string[] | null };

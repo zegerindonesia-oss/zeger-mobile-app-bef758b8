@@ -1,4 +1,5 @@
 import { mergeAppHistory, appHistoryItems } from '@/lib/pos-app-history';
+import { getOfflineSales, DATA_SYNCED_EVT } from '@/lib/pos-offline';
 import { CourierDeliveryPanel } from '@/components/pos/CourierDeliveryPanel';
 import { renderWaReceipt } from '@/lib/wa-receipt';
 import { useEffect, useMemo, useState } from 'react';
@@ -123,15 +124,51 @@ function TxHistory({ branchId, branchName }: { branchId: string | null; branchNa
 
       // List counts are optional; receipt items use the branch-authorized RPC when opened.
       setCounts(c);
-      } catch (error: any) { if (!cancelled) setLoadError(error?.message || 'Riwayat belum dapat dimuat'); }
+      } catch (error: any) {
+        if (!cancelled) {
+          if (!navigator.onLine) setLoadError('Sedang offline — menampilkan transaksi lokal yang belum disinkronkan.');
+          else setLoadError(error?.message || 'Riwayat belum dapat dimuat');
+        }
+      }
       finally { if (!cancelled) setLoading(false); }
     })();
     return () => { cancelled = true; };
   }, [branchId, range, from, to, reload]);
   useEffect(() => { const t = setInterval(() => setReload((r) => r + 1), 15000); return () => clearInterval(t); }, []);
 
-  const methods = useMemo(() => Array.from(new Set(txs.flatMap((t) => [t.payment_method_1, t.payment_method_2]).filter(Boolean))), [txs]);
-  const list = txs.filter((t) =>
+  useEffect(() => {
+    const onQueue = () => setReload((r) => r + 1);
+    window.addEventListener('pos-offline-queue-changed', onQueue);
+    window.addEventListener(DATA_SYNCED_EVT, onQueue);
+    return () => {
+      window.removeEventListener('pos-offline-queue-changed', onQueue);
+      window.removeEventListener(DATA_SYNCED_EVT, onQueue);
+    };
+  }, []);
+
+  const offlineRows = useMemo(() => {
+    if (!branchId) return [];
+    return getOfflineSales()
+      .filter((s) => s.branch_id === branchId)
+      .map((s) => ({
+        ...s.tx,
+        id: s.id,
+        created_at: s.created_at,
+        status: 'paid',
+        _offline: true,
+        _offline_items: s.items,
+        _offline_error: s.last_error,
+      }));
+  }, [branchId, reload, txs]);
+
+  const combinedTxs = useMemo(() => {
+    const ids = new Set(txs.map((t) => t.id));
+    const uniqueOffline = offlineRows.filter((o) => !ids.has(o.id));
+    return [...uniqueOffline, ...txs];
+  }, [offlineRows, txs]);
+
+  const methods = useMemo(() => Array.from(new Set(combinedTxs.flatMap((t) => [t.payment_method_1, t.payment_method_2]).filter(Boolean))), [combinedTxs]);
+  const list = combinedTxs.filter((t) =>
     (pay === 'all' || t.payment_method_1 === pay || t.payment_method_2 === pay) &&
     (kind === 'all' || (kind === 'app' ? t.order_type === 'zeger_app' : typeKind(t.order_type, t.notes) === kind)) &&
     (!q || `${t.transaction_number} ${t.customer_name || ''} ${t.cashier_name || ''}`.toLowerCase().includes(q.toLowerCase())));
@@ -200,9 +237,10 @@ function TxHistory({ branchId, branchName }: { branchId: string | null; branchNa
                     <K className="h-5 w-5" />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
                       <span className={cn('font-bold text-base tabular-nums', v && 'line-through')}>{rp(t.total)}</span>
                       <ChannelBadge t={t.order_type} />
+                      {t._offline && <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300">Offline · Belum Sinkron</span>}
                       {v && <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-destructive/10 text-destructive">Dibatalkan</span>}
                     </div>
                     <div className="text-sm text-foreground/80 truncate">{payLabel(t.payment_method_1)}{t.payment_method_2 ? ` + ${payLabel(t.payment_method_2)}` : ''} · {t.customer_name || 'Pelanggan umum'}</div>
@@ -243,7 +281,8 @@ function TxDetail({ tx, branchId, branchName, onClose, onVoided, onReorder }: {
   const v = isVoid(tx.status);
 
   useEffect(() => {
-    if (tx._app) setItems(appHistoryItems(tx._items || []));
+    if (tx._offline) setItems(tx._offline_items || []);
+    else if (tx._app) setItems(appHistoryItems(tx._items || []));
     else supabase.rpc('pos_history_items', { _tx: tx.id }).then(({ data, error }) => { if (error) toast.error('Detail transaksi belum dapat dimuat'); else setItems(data || []); });
     setPhone(tx.customer_phone || '');
     loadPrintSettings(branchId).then(setSettings);
@@ -276,7 +315,7 @@ function TxDetail({ tx, branchId, branchName, onClose, onVoided, onReorder }: {
     window.open(`https://wa.me/${n}?text=${encodeURIComponent(text)}`, '_blank');
   };
   const doVoid = async () => {
-    if (tx._app) return;
+    if (tx._offline || tx._app) return;
     setBusy('void');
     if (voidMode === 'item') {
       const lines = Object.entries(voidQty).filter(([, q]) => q > 0).map(([id, qty]) => ({ id, qty }));
@@ -310,6 +349,7 @@ function TxDetail({ tx, branchId, branchName, onClose, onVoided, onReorder }: {
               <span className="text-[11px] font-mono px-2 py-1 rounded-lg bg-card border">{tx.transaction_number}</span>
               <span className="text-[11px] font-semibold px-2 py-1 rounded-lg bg-primary/10 text-primary capitalize">{tx.order_type?.replace(/_/g, ' ')}</span>
               {tx.table_number && <span className="text-[11px] font-semibold px-2 py-1 rounded-lg bg-muted">Meja {tx.table_number}</span>}
+              {tx._offline && <span className="text-[11px] font-bold px-2 py-1 rounded-lg bg-amber-100 text-amber-800 border border-amber-300">OFFLINE · BELUM SINKRON</span>}
               {v && <span className="text-[11px] font-bold px-2 py-1 rounded-lg bg-destructive/10 text-destructive">DIBATALKAN</span>}
             </div>
             <div className={cn('text-3xl font-bold tabular-nums', v && 'line-through text-muted-foreground')}>{rp(tx.total)}</div>
@@ -321,6 +361,11 @@ function TxDetail({ tx, branchId, branchName, onClose, onVoided, onReorder }: {
           </div>
           <button onClick={onClose} className="pos-raised-control h-9 w-9 rounded-xl grid place-items-center shrink-0"><X className="h-4 w-4" /></button>
         </div>
+        {tx._offline && (
+          <div className="mt-3 text-xs rounded-xl bg-amber-50 border border-amber-300 text-amber-800 px-3 py-2">
+            Transaksi ini tersimpan lokal di perangkat. Saat online, tekan tombol <strong>Sinkron</strong> di atas untuk mengirim ke server.
+          </div>
+        )}
         {v && tx.void_reason && <div className="mt-3 text-xs rounded-xl bg-destructive/10 text-destructive px-3 py-2">Alasan: {tx.void_reason}</div>}
       </div>
 
@@ -329,8 +374,8 @@ function TxDetail({ tx, branchId, branchName, onClose, onVoided, onReorder }: {
         <section>
           <h3 className="text-xs font-bold uppercase tracking-wide text-muted-foreground mb-2">Item ({items.reduce((s, i) => s + Number(i.qty), 0)})</h3>
           <div className="space-y-2">
-            {items.map((i) => (
-              <div key={i.id} className="flex gap-3 items-start">
+            {items.map((i, idx) => (
+              <div key={i.id || `${i.product_id || i.product_name}-${idx}`} className="flex gap-3 items-start">
                 <span className={cn('h-9 min-w-9 px-2 rounded-lg font-bold text-sm grid place-items-center', Number(i.qty) > 0 ? 'bg-primary/10 text-primary' : 'bg-destructive/10 text-destructive line-through')}>{Number(i.qty) > 0 ? i.qty : i.void_qty}×</span>
                 <div className="flex-1 min-w-0">
                   <div className="font-semibold text-sm leading-tight">{i.product_name}</div>
@@ -374,7 +419,7 @@ function TxDetail({ tx, branchId, branchName, onClose, onVoided, onReorder }: {
               {busy === k ? <Loader2 className="h-5 w-5 animate-spin text-primary" /> : <I className="h-5 w-5 text-primary" />}{l}
             </button>
           ))}
-          <button onClick={() => setVoidOpen(true)} disabled={tx._app || v || !!busy}
+          <button onClick={() => setVoidOpen(true)} disabled={tx._offline || tx._app || v || !!busy}
             className="h-[72px] rounded-2xl border border-destructive/30 bg-destructive/5 text-destructive flex flex-col items-center justify-center gap-1 text-xs font-semibold hover:bg-destructive/10 active:scale-95 transition-all disabled:opacity-40">
             <Undo2 className="h-5 w-5" />Void / Refund
           </button>

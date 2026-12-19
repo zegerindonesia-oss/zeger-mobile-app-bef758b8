@@ -14,6 +14,7 @@ import type { AddItemOptions } from '@/hooks/usePOSCart';
 import { Star3D } from './Star3D';
 import { normalizeImageUrl, thumbImageUrl } from '@/lib/image-url';
 import { normalizeCategoryOrder, orderCustomerCategories } from '@/lib/customer-category-order';
+import { loadOfflineCache, saveOfflineCache, DATA_SYNCED_EVT } from '@/lib/pos-offline';
 
 import { applyModePrice, type ModePricingRule } from '@/lib/pos-mode-pricing';
 
@@ -71,50 +72,72 @@ export const POSProductGrid = ({ branchId, onAdd, onAddBundle, onAddCustom, tool
   const [modProduct, setModProduct] = useState<Product | null>(null);
 
   useEffect(() => {
+    const prodKey = `products_${branchId || 'all'}`;
+    const bundleKey = `bundles_${branchId || 'all'}`;
+    const invKey = `inventory_${branchId || 'all'}`;
+
+    // Paint cached data immediately so offline POS opens cleanly with zero blank screen
+    const cachedProds = loadOfflineCache<Product[]>(prodKey);
+    const cachedBundles = loadOfflineCache<BundleData[]>(bundleKey);
+    const cachedInv = loadOfflineCache<Record<string, number>>(invKey);
+    if (cachedProds?.length) {
+      setProducts(cachedProds);
+      setBundles(cachedBundles || []);
+      if (cachedInv) setInventory(cachedInv);
+      setLoading(false);
+    }
+
     const load = async () => {
-      setLoading(true);
-      await loadMasterModifierGroups(supabase).catch(() => null);
-      const [prodRes, bundleRes] = await Promise.all([
-        supabase
-          .from('products')
-          .select('id, code, name, category, brand, sub_category, price, image_url, is_active, custom_options, track_stock, is_pos_favorite, modifier_group_ids' as any)
-          .eq('is_active', true)
-          .order('name'),
-        supabase
-          .from('pos_bundles')
-          .select('id, name, description, price, components, image_url, applicable_branch_ids')
-          .eq('is_active', true),
-      ]);
+      if (!cachedProds?.length) setLoading(true);
+      try {
+        if (!navigator.onLine) {
+          setLoading(false);
+          return;
+        }
+        await loadMasterModifierGroups(supabase).catch(() => null);
+        const [prodRes, bundleRes] = await Promise.all([
+          supabase
+            .from('products')
+            .select('id, code, name, category, brand, sub_category, price, image_url, is_active, custom_options, track_stock, is_pos_favorite, modifier_group_ids' as any)
+            .eq('is_active', true)
+            .order('name'),
+          supabase
+            .from('pos_bundles')
+            .select('id, name, description, price, components, image_url, applicable_branch_ids')
+            .eq('is_active', true),
+        ]);
 
-      setProducts((prodRes.data || []) as unknown as Product[]);
+        if (prodRes.error) throw prodRes.error;
+        const freshProds = (prodRes.data || []) as unknown as Product[];
+        setProducts(freshProds);
+        saveOfflineCache(prodKey, freshProds);
 
-      // Filter bundles for branch + enrich component names
-      const allBundles = (bundleRes.data || []) as any[];
-      const validBundles = allBundles.filter((b) => {
-        if (!branchId) return true;
-        const arr = Array.isArray(b.applicable_branch_ids) ? b.applicable_branch_ids : [];
-        return arr.length === 0 || arr.includes(branchId);
-      });
+        // Filter bundles for branch + enrich component names
+        const allBundles = (bundleRes.data || []) as any[];
+        const validBundles = allBundles.filter((b) => {
+          if (!branchId) return true;
+          const arr = Array.isArray(b.applicable_branch_ids) ? b.applicable_branch_ids : [];
+          return arr.length === 0 || arr.includes(branchId);
+        });
 
-      // Get product names for components
-      const allComponentIds = Array.from(
-        new Set(
-          validBundles.flatMap((b) =>
-            Array.isArray(b.components) ? b.components.map((c: any) => c.product_id) : []
+        // Get product names for components
+        const allComponentIds = Array.from(
+          new Set(
+            validBundles.flatMap((b) =>
+              Array.isArray(b.components) ? b.components.map((c: any) => c.product_id) : []
+            )
           )
-        )
-      );
-      let nameMap: Record<string, string> = {};
-      if (allComponentIds.length > 0) {
-        const { data: compProds } = await supabase
-          .from('products')
-          .select('id, name')
-          .in('id', allComponentIds);
-        compProds?.forEach((p) => (nameMap[p.id] = p.name));
-      }
+        );
+        let nameMap: Record<string, string> = {};
+        if (allComponentIds.length > 0) {
+          const { data: compProds } = await supabase
+            .from('products')
+            .select('id, name')
+            .in('id', allComponentIds);
+          compProds?.forEach((p) => (nameMap[p.id] = p.name));
+        }
 
-      setBundles(
-        validBundles.map((b) => ({
+        const mappedBundles: BundleData[] = validBundles.map((b) => ({
           id: b.id,
           name: b.name,
           description: b.description,
@@ -125,23 +148,41 @@ export const POSProductGrid = ({ branchId, onAdd, onAddBundle, onAddCustom, tool
             qty: c.qty,
             product_name: nameMap[c.product_id] || 'Item',
           })),
-        }))
-      );
+        }));
+        setBundles(mappedBundles);
+        saveOfflineCache(bundleKey, mappedBundles);
 
-      if (branchId) {
-        const { data: inv } = await supabase
-          .from('inventory')
-          .select('product_id, stock_quantity')
-          .eq('branch_id', branchId);
-        const map: Record<string, number> = {};
-        (inv as InventoryRow[] | null)?.forEach((r) => {
-          if (r.product_id) map[r.product_id] = r.stock_quantity || 0;
-        });
-        setInventory(map);
+        if (branchId) {
+          const { data: inv } = await supabase
+            .from('inventory')
+            .select('product_id, stock_quantity')
+            .eq('branch_id', branchId);
+          const map: Record<string, number> = {};
+          (inv as InventoryRow[] | null)?.forEach((r) => {
+            if (r.product_id) map[r.product_id] = r.stock_quantity || 0;
+          });
+          setInventory(map);
+          saveOfflineCache(invKey, map);
+        }
+      } catch (err) {
+        console.warn('POS menu load failed, using offline cache', err);
+      } finally {
+        setLoading(false);
       }
-      setLoading(false);
     };
-    load();
+    void load();
+
+    const onQueueChange = () => {
+      const latestInv = loadOfflineCache<Record<string, number>>(invKey);
+      if (latestInv) setInventory(latestInv);
+    };
+    const onSynced = () => { void load(); };
+    window.addEventListener(DATA_SYNCED_EVT, onSynced);
+    window.addEventListener('pos-offline-queue-changed', onQueueChange);
+    return () => {
+      window.removeEventListener(DATA_SYNCED_EVT, onSynced);
+      window.removeEventListener('pos-offline-queue-changed', onQueueChange);
+    };
   }, [branchId]);
 
   // Favorites: master flag from Data Master + per-branch cashier overrides (stored on this device)
@@ -180,9 +221,15 @@ export const POSProductGrid = ({ branchId, onAdd, onAddBundle, onAddCustom, tool
     brandProducts.forEach((p) => { const c = catOf(p); m[c] = (m[c] || 0) + 1; });
     return m;
   }, [brandProducts]);
-  const [catOrder, setCatOrder] = useState<string[]>([]);
+  const [catOrder, setCatOrder] = useState<string[]>(() => loadOfflineCache<string[]>('category_order') || []);
   useEffect(() => {
-    (supabase as any).rpc('get_customer_category_order').then(({ data }: any) => setCatOrder(normalizeCategoryOrder(data)));
+    if (!navigator.onLine) return;
+    (supabase as any).rpc('get_customer_category_order').then(({ data, error }: any) => {
+      if (error) return;
+      const ord = normalizeCategoryOrder(data);
+      setCatOrder(ord);
+      saveOfflineCache('category_order', ord);
+    });
   }, []);
   const categories = useMemo(() => {
     const cats = ['Semua', ...orderCustomerCategories(Object.keys(catCounts).filter((c) => c !== 'Semua'), catOrder)];

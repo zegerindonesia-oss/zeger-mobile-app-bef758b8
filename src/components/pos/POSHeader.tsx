@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Wifi, WifiOff, LogOut, Receipt, DoorClosed, Plus, Minus, Monitor } from 'lucide-react';
+import { LogOut, DoorClosed, Plus, Monitor } from 'lucide-react';
+import { StatusLamp3D } from '@/components/pos/StatusLamp3D';
 import { FlowLogo } from '@/components/flow/FlowLogo';
 import { useNavigate } from 'react-router-dom';
 
@@ -38,10 +38,7 @@ export const POSHeader = ({ branchName, kasirName, shiftType, online, onCloseShi
 
       <div className="flex items-center gap-3">
         <div className="text-sm font-mono">{now.toLocaleTimeString('id-ID')}</div>
-        <Badge variant={online ? 'default' : 'destructive'} className="gap-1">
-          {online ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
-          {online ? 'Online' : 'Offline'}
-        </Badge>
+        <StatusLamp3D compact />
         {rightExtra}
         <Button size="sm" variant="outline" onClick={() => navigate('/pos/kds')} title="Kitchen Display">
           <Monitor className="h-3 w-3" /> KDS

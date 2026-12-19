@@ -3,6 +3,7 @@ import { getActiveCashier } from '@/lib/pos-cashier';
 import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
+import { loadOfflineCache, saveOfflineCache, isNetworkError, DATA_SYNCED_EVT } from '@/lib/pos-offline';
 
 export interface POSShift {
   id: string;
@@ -33,21 +34,39 @@ export const usePOSShift = () => {
       setLoading(false);
       return;
     }
+    const cacheKey = `active_shift_${userProfile.id}`;
+    if (!navigator.onLine) {
+      setActiveShift(loadOfflineCache<POSShift>(cacheKey));
+      setLoading(false);
+      return;
+    }
     setLoading(true);
-    const { data } = await supabase
-      .from('pos_shifts')
-      .select('*')
-      .eq('kasir_id', userProfile.id)
-      .eq('status', 'open')
-      .order('opened_at', { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    setActiveShift(data as POSShift | null);
-    setLoading(false);
+    try {
+      const { data, error } = await supabase
+        .from('pos_shifts')
+        .select('*')
+        .eq('kasir_id', userProfile.id)
+        .eq('status', 'open')
+        .order('opened_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (error) throw error;
+      setActiveShift(data as POSShift | null);
+      saveOfflineCache(cacheKey, data || null);
+    } catch (err) {
+      if (isNetworkError(err)) {
+        setActiveShift(loadOfflineCache<POSShift>(cacheKey));
+      }
+    } finally {
+      setLoading(false);
+    }
   }, [userProfile?.id]);
 
   useEffect(() => {
     fetchActiveShift();
+    const onSynced = () => { void fetchActiveShift(); };
+    window.addEventListener(DATA_SYNCED_EVT, onSynced);
+    return () => window.removeEventListener(DATA_SYNCED_EVT, onSynced);
   }, [fetchActiveShift]);
 
   const openShift = async (shiftType: string, openingCash: number) => {
@@ -68,6 +87,7 @@ export const usePOSShift = () => {
       .single();
     if (error) throw error;
     setActiveShift(data as POSShift);
+    saveOfflineCache(`active_shift_${userProfile.id}`, data);
     return data;
   };
 
@@ -109,6 +129,7 @@ export const usePOSShift = () => {
       .single();
     if (error) throw error;
     setActiveShift(null);
+    if (userProfile?.id) saveOfflineCache(`active_shift_${userProfile.id}`, null);
     return data;
   };
 

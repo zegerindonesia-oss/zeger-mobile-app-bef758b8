@@ -1,7 +1,7 @@
 import { renderWaReceipt } from '@/lib/wa-receipt';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { Printer, MessageCircle, CheckCircle, Mail, UserPlus, Tag, ChefHat, FileDown, RotateCcw, Undo2 } from 'lucide-react';
+import { Printer, MessageCircle, CheckCircle, Mail, UserPlus, Tag, ChefHat, FileDown, RotateCcw, Undo2, CloudOff } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import { Input } from '@/components/ui/input';
 import { supabase } from '@/integrations/supabase/client';
@@ -32,6 +32,7 @@ export interface ReceiptData {
   cash_received: number;
   change_amount: number;
   queue_number?: number | null;
+  offline?: boolean;
 }
 
 interface Props {
@@ -71,6 +72,7 @@ export const POSReceipt = ({ open, data, onClose, onPrint, onPrintStickers, onPr
 
   // Save/update the customer in CRM so returning customers can be found by phone.
   const saveCustomer = async () => {
+    if (data.offline || !navigator.onLine) return;
     const wa = toWa(phone);
     if (!wa && !email.trim()) return;
     if (wa.length < 9) return;
@@ -184,8 +186,18 @@ export const POSReceipt = ({ open, data, onClose, onPrint, onPrintStickers, onPr
     <Dialog open={open} onOpenChange={onClose}>
       <DialogContent className="w-[94vw] md:w-[80vw] max-w-none max-h-[90dvh] overflow-y-auto rounded-3xl p-4 md:p-6">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-lg md:text-xl">
-            <CheckCircle className="h-6 w-6 text-primary" /> Pembayaran Berhasil
+          <DialogTitle className="flex items-center gap-2 text-lg md:text-xl flex-wrap">
+            {data.offline ? (
+              <CloudOff className="h-6 w-6 text-amber-600" />
+            ) : (
+              <CheckCircle className="h-6 w-6 text-primary" />
+            )}
+            {data.offline ? 'Tersimpan Offline' : 'Pembayaran Berhasil'}
+            {data.offline && (
+              <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300">
+                Belum Sinkron
+              </span>
+            )}
             <span className="ml-auto mr-6 text-base font-extrabold text-primary">{fmt(data.total)}</span>
           </DialogTitle>
           <DialogDescription className="sr-only">Kirim struk ke WhatsApp customer</DialogDescription>

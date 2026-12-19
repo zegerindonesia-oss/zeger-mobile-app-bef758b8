@@ -12,7 +12,8 @@ import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { POSSidebar } from '@/components/pos/POSSidebar';
 import { Save } from 'lucide-react';
-import { Menu, Wifi, WifiOff, Monitor, Armchair, ShoppingCart, LayoutGrid, QrCode, UserRound, Phone, BarChart3, Tag } from 'lucide-react';
+import { Menu, Monitor, Armchair, ShoppingCart, LayoutGrid, QrCode, UserRound, Phone, BarChart3, Tag } from 'lucide-react';
+import { StatusLamp3D } from '@/components/pos/StatusLamp3D';
 import { CustomLabelButton } from '@/components/stock/CupStickerPrint';
 import { MemberSearch } from '@/components/loyalty/MemberSearch';
 import { POSQuickMember } from '@/components/pos/POSQuickMember';
@@ -47,7 +48,7 @@ import { getLoyaltyEarnSettings, DEFAULT_EARN_SETTINGS, type LoyaltyEarnSettings
 import { POSPrinterSettings } from '@/components/pos/POSPrinterSettings';
 import { POSShiftReport } from '@/components/pos/POSShiftReport';
 import { loadPrintSettings, printReceipt, printKitchen, printStickersOnly, DEFAULT_SETTINGS, PRINT_SETTINGS_CHANGED, type PrintSettings } from '@/lib/pos-printing';
-import { enqueueOfflineSale } from '@/lib/pos-offline';
+import { enqueueOfflineSale, isNetworkError, reportNetworkFailure, reportNetworkSuccess, saveOfflineCache, loadOfflineCache, usePOSConnection } from '@/lib/pos-offline';
 import { POSVoiceOrder } from '@/components/pos/POSVoiceOrder';
 import type { POSCartItem } from '@/hooks/usePOSCart';
 import { MemberBenefitsDialog, fetchMemberBenefits, type MemberBenefit } from '@/components/loyalty/MemberBenefits';
@@ -91,7 +92,7 @@ const POSMain = () => {
   const [tableNumber, setTableNumber] = useState('');
   const [externalOrderId, setExternalOrderId] = useState('');
   const [customerName, setCustomerName] = useState('');
-  const [online, setOnline] = useState(navigator.onLine);
+  const { online } = usePOSConnection();
   const [collapsed, setCollapsed] = useState(true);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
@@ -151,24 +152,23 @@ const POSMain = () => {
   }, []);
 
   useEffect(() => {
-    const onUp = () => setOnline(true);
-    const onDown = () => setOnline(false);
-    window.addEventListener('online', onUp);
-    window.addEventListener('offline', onDown);
-    return () => {
-      window.removeEventListener('online', onUp);
-      window.removeEventListener('offline', onDown);
-    };
-  }, []);
-
-  useEffect(() => {
     const loadBranch = async () => {
       if (!userProfile?.branch_id) return;
-      const { data } = await supabase
+      const cacheKey = `branch_meta_${userProfile.branch_id}`;
+      const cached = loadOfflineCache<{ name?: string; pos_tax_percent?: number; pos_service_charge_percent?: number }>(cacheKey);
+      if (cached) {
+        if (cached.name) setBranchName(cached.name);
+        if (cached.pos_tax_percent != null) cart.setTaxPercent(Number(cached.pos_tax_percent));
+        if (cached.pos_service_charge_percent != null) cart.setServiceChargePercent(Number(cached.pos_service_charge_percent));
+      }
+      if (!navigator.onLine) return;
+      const { data, error } = await supabase
         .from('branches')
         .select('name, pos_tax_percent, pos_service_charge_percent')
         .eq('id', userProfile.branch_id)
         .maybeSingle();
+      if (error) return;
+      if (data) saveOfflineCache(cacheKey, data);
       if (data?.name) setBranchName(data.name);
       if (data?.pos_tax_percent != null) cart.setTaxPercent(Number(data.pos_tax_percent));
       if (data?.pos_service_charge_percent != null)
@@ -277,15 +277,24 @@ const POSMain = () => {
       }
 
       const tableTxnId: string | undefined = selectedTable?.open_bill?.txn_id;
-      if (tableTxnId && selectedTable) {
+      let savedOffline = !online || !navigator.onLine;
+      if (savedOffline && redemption) throw new Error('Pembayaran voucher memerlukan koneksi online');
+
+      if (tableTxnId && selectedTable && !savedOffline) {
         const unsent = cart.items
           .map((i) => ({ i, add: i.qty - (sentQty.current[i.line_id] || 0) }))
           .filter((x) => x.add > 0);
-        await sendToKitchen(tableTxnId, selectedTable.table_number, unsent);
+        try {
+          await sendToKitchen(tableTxnId, selectedTable.table_number, unsent);
+        } catch (err) {
+          if (isNetworkError(err)) {
+            reportNetworkFailure();
+            savedOffline = true;
+          } else {
+            throw err;
+          }
+        }
       }
-
-      const isOffline = !navigator.onLine;
-      if (isOffline && redemption) throw new Error('Pembayaran voucher memerlukan koneksi online');
       const txRow = {
           id: tableTxnId || crypto.randomUUID(),
           transaction_number: txNum,
@@ -330,39 +339,57 @@ const POSMain = () => {
       }));
 
       let queueNo: number | null = null;
-      if (isOffline) {
+      const stockPayload = cart.items.filter((i) => !i.is_custom).map((i) => ({ product_id: i.product_id, qty: i.qty }));
+
+      if (savedOffline) {
         enqueueOfflineSale({
           id: tx.id, created_at: new Date().toISOString(), tx: txRow, items: itemsPayload,
           branch_id: userProfile.branch_id,
-          stock: cart.items.filter((i) => !i.is_custom).map((i) => ({ product_id: i.product_id, qty: i.qty })),
+          stock: stockPayload,
         });
       } else {
-        if (redemption) {
-          const { data, error } = await supabase.rpc('pos_record_member_sale', { _tx: txRow, _items: itemsPayload });
-          if (error) throw error;
-          queueNo = data;
-        } else {
-          const { data: txIns, error: txErr } = await supabase.from('pos_transactions').insert(txRow as any).select('queue_number' as any).maybeSingle();
-          if (txErr) throw txErr;
-          queueNo = (txIns as any)?.queue_number ?? null;
-          const { error: itemErr } = await supabase.from('pos_transaction_items').insert(itemsPayload);
-          if (itemErr) throw itemErr;
+        try {
+          if (redemption) {
+            const { data, error } = await supabase.rpc('pos_record_member_sale', { _tx: txRow, _items: itemsPayload });
+            if (error) throw error;
+            queueNo = data;
+          } else {
+            const { data: txIns, error: txErr } = await supabase.from('pos_transactions').insert(txRow as any).select('queue_number' as any).maybeSingle();
+            if (txErr) throw txErr;
+            queueNo = (txIns as any)?.queue_number ?? null;
+            const { error: itemErr } = await supabase.from('pos_transaction_items').insert(itemsPayload);
+            if (itemErr) throw itemErr;
+          }
+          reportNetworkSuccess();
+
+          // Secondary bookkeeping runs in the background so the receipt shows immediately.
+          const stockItems = cart.items.map((i) => ({ product_id: i.product_id, qty: i.qty, is_custom: i.is_custom }));
+          void Promise.allSettled([
+            decrementInventory(userProfile.branch_id, stockItems),
+            (supabase as any).rpc('deduct_recipe_for_transaction', { _transaction_id: tx.id }),
+            voucher?.voucher_id ? markVoucherUsed(voucher.voucher_id, tx.id) : Promise.resolve(),
+          ]).then((r) => r.forEach((x) => x.status === 'rejected' && console.error('post-payment task failed', x.reason)));
+        } catch (err) {
+          // If network drops mid-checkout (even if navigator.onLine lied), save sale offline safely!
+          if (isNetworkError(err) && !redemption) {
+            reportNetworkFailure();
+            savedOffline = true;
+            enqueueOfflineSale({
+              id: tx.id, created_at: new Date().toISOString(), tx: txRow, items: itemsPayload,
+              branch_id: userProfile.branch_id,
+              stock: stockPayload,
+            });
+          } else {
+            throw err;
+          }
         }
-
-        // Secondary bookkeeping runs in the background so the receipt shows immediately.
-        const stockItems = cart.items.map((i) => ({ product_id: i.product_id, qty: i.qty, is_custom: i.is_custom }));
-        void Promise.allSettled([
-          decrementInventory(userProfile.branch_id, stockItems),
-          (supabase as any).rpc('deduct_recipe_for_transaction', { _transaction_id: tx.id }),
-          voucher?.voucher_id ? markVoucherUsed(voucher.voucher_id, tx.id) : Promise.resolve(),
-
-        ]).then((r) => r.forEach((x) => x.status === 'rejected' && console.error('post-payment task failed', x.reason)));
       }
 
       // Build receipt
       const receiptData: ReceiptData = {
         id: tx.id,
         queue_number: queueNo,
+        offline: savedOffline,
         transaction_number: txNum,
         branch_name: branchName,
         kasir_name: cashier?.name || userProfile.full_name,
@@ -411,7 +438,7 @@ const POSMain = () => {
       });
 
       // Auto-release table (and merged tables) after payment
-      if (selectedTable && !isOffline) {
+      if (selectedTable && !savedOffline) {
         const db = supabase as any;
         void db.from('pos_tables').update({
           status: 'available', guest_name: null, guest_count: null, occupied_at: null,
@@ -429,7 +456,7 @@ const POSMain = () => {
       setTableNumber(''); setOrderType(defaultModeRef.current);
       setExternalOrderId('');
       setCustomerName('');
-      if (member?.id && !isOffline) {
+      if (member?.id && !savedOffline) {
         const m = member;
         setMember(null);
         void awardLoyaltyPoints({
@@ -445,12 +472,12 @@ const POSMain = () => {
           }
         }).catch((err) => console.error('award points failed', err));
       }
-      if (activeHeldId.current) {
+      if (activeHeldId.current && !savedOffline) {
         const hid = activeHeldId.current; activeHeldId.current = null;
         void (supabase as any).from('pos_held_bills').delete().eq('id', hid).then(() => setHeldKey((k) => k + 1));
       }
       setStatsKey((k) => k + 1);
-      toast.success(isOffline ? 'Tersimpan offline — akan disinkronkan otomatis saat online' : 'Pembayaran berhasil');
+      toast.success(savedOffline ? 'Tersimpan offline — klik Sinkron saat internet kembali online' : 'Pembayaran berhasil');
     } catch (e: any) {
       toast.error(e.message || 'Gagal memproses pembayaran');
     }
@@ -704,11 +731,7 @@ const POSMain = () => {
             <h1 className="text-base md:text-lg font-bold truncate">Terminal Kasir</h1>
             <p className="text-[11px] md:text-xs text-muted-foreground truncate">{branchName}{activeShift?.shift_type ? ` · Shift ${activeShift.shift_type}` : ''}</p>
           </div>
-          <span className={`hidden lg:flex rounded-full px-3 py-2 text-xs font-semibold items-center gap-1.5 ${online ? 'bg-success/10 text-success' : 'bg-destructive/10 text-destructive'}`}>
-            <span className={`h-2 w-2 rounded-full ${online ? 'bg-success' : 'bg-destructive animate-pulse'}`} />
-            {online ? 'Online' : 'Offline — mode lokal'}
-          </span>
-          {!online && <WifiOff className="lg:hidden h-4 w-4 text-destructive shrink-0" />}
+          <StatusLamp3D />
           <CustomLabelButton trigger={<button className="pos-raised-control h-10 px-2.5 md:px-3 rounded-xl flex items-center gap-1.5 text-sm font-semibold shrink-0" title="Label Custom"><Tag className="h-4 w-4" /> <span className="hidden sm:inline">Label</span></button>} />
           <button onClick={() => setTableMapOpen(true)} className="pos-raised-control h-10 px-2.5 md:px-3 rounded-xl flex items-center gap-1.5 text-sm font-semibold shrink-0" title="Meja">
             <Armchair className="h-4 w-4" /> <span className="hidden sm:inline">Meja</span>
