@@ -47,7 +47,9 @@ export const POSSidebar = ({ collapsed, role, userName, branchName, onCashMoveme
   const doSync = async () => {
     if (!conn.online) return toast.error('Masih offline — penjualan tersimpan aman di perangkat');
     const r = await conn.sync();
-    r.failed ? toast.error(`${r.failed} transaksi gagal disinkronkan`) : toast.success('Semua penjualan tersinkronisasi');
+    if (r.offline) toast.error('Koneksi terputus — penjualan tetap aman di perangkat');
+    else if (r.failed) toast.error(`${r.failed} transaksi gagal disinkronkan`);
+    else toast.success(r.ok > 0 ? `${r.ok} transaksi berhasil disinkronkan` : 'Semua penjualan tersinkronisasi');
   };
   const items = ([
     { label: 'Dashboard Kasir', icon: BarChart3, path: '/pos/dashboard', levels: all },
@@ -80,15 +82,31 @@ export const POSSidebar = ({ collapsed, role, userName, branchName, onCashMoveme
           : <span className="rounded-full bg-background px-4 py-2 shadow-md"><FlowLogo size="sm" /></span>}
       </div>
       <div className="px-3 pt-3">
-        <button onClick={doSync} title="Sinkronkan Penjualan"
-          className={cn('w-full rounded-2xl bg-primary-foreground text-primary font-bold text-sm flex items-center gap-2 h-11 shadow-md active:translate-y-px', collapsed ? 'justify-center' : 'px-3')}>
+        <button onClick={doSync} title={conn.pending > 0 ? `Sinkronkan ${conn.pending} transaksi tertunda` : 'Sinkronkan Penjualan'}
+          className={cn(
+            'relative w-full rounded-full bg-primary-foreground text-primary font-bold text-sm flex items-center gap-2 h-11 shadow-md transition-all active:translate-y-px',
+            collapsed ? 'justify-center' : 'px-3.5'
+          )}>
           <RefreshCw className={cn('h-4 w-4 shrink-0', conn.syncing && 'animate-spin')} />
-          {!collapsed && <span className="truncate">Sinkronkan Penjualan</span>}
+          {!collapsed && <span className="truncate flex-1 text-left">Sinkronkan Penjualan</span>}
+          {conn.pending > 0 && (
+            <span
+              className={cn(
+                'pos-sync-badge rounded-full text-white font-extrabold tabular-nums grid place-items-center leading-none transition-all',
+                !conn.online && 'is-offline animate-pulse',
+                collapsed
+                  ? 'absolute -top-1.5 -right-1.5 h-5 min-w-5 px-1 text-[10px] ring-2 ring-primary'
+                  : 'h-6 min-w-6 px-2 text-[11px] shrink-0'
+              )}
+            >
+              {conn.pending > 99 ? '99+' : conn.pending}
+            </span>
+          )}
         </button>
         {(conn.pending > 0 || !conn.online) && (
-          <div className={cn('mt-2 rounded-xl px-3 py-1.5 text-[11px] font-semibold flex items-center gap-2', collapsed && 'justify-center px-0', conn.online ? 'bg-warning/90 text-warning-foreground' : 'bg-destructive text-destructive-foreground')}>
+          <div className={cn('mt-2 rounded-xl px-3 py-1.5 text-[11px] font-semibold flex items-center gap-2', collapsed && 'justify-center px-0', conn.online ? 'bg-amber-500/90 text-white shadow-sm' : 'bg-destructive text-destructive-foreground')}>
             <span className={cn('h-2 w-2 rounded-full bg-current shrink-0', !conn.online && 'animate-pulse')} />
-            {!collapsed && <span className="truncate">{!conn.online ? `Offline · ${conn.pending} tertunda` : `${conn.pending} penjualan belum sync`}</span>}
+            {!collapsed && <span className="truncate">{!conn.online ? `Offline · ${conn.pending} tertunda` : `${conn.pending} trx belum sinkron`}</span>}
           </div>
         )}
       </div>

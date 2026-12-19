@@ -916,22 +916,57 @@
 .pos-fav-pin:hover .pos-star3d, .pos-fav-tab:hover .pos-star3d { transform: scale(1.15) rotate(-8deg); }
 @keyframes pos-star-pop { 0% { transform: scale(.6) rotate(-20deg); } 70% { transform: scale(1.2) rotate(6deg); } 100% { transform: scale(1) rotate(0); } }
 
-/* POS 3D online/offline status lamp */
-.pos-lamp-halo-green {
-  background: radial-gradient(circle, rgba(34, 197, 94, 0.52) 0%, rgba(34, 197, 94, 0.16) 52%, transparent 72%);
-  animation: pos-lamp-breathe 2.6s ease-in-out infinite;
+/* POS 3D tactile online/offline toggle switch */
+.pos-toggle3d {
+  border: 1.5px solid #ffffff;
+  box-shadow:
+    0 4px 12px -4px rgba(15, 23, 42, 0.25),
+    0 1px 3px rgba(15, 23, 42, 0.14);
 }
-.pos-lamp-halo-red {
-  background: radial-gradient(circle, rgba(239, 68, 68, 0.65) 0%, rgba(239, 68, 68, 0.22) 52%, transparent 72%);
-  animation: pos-lamp-alert 1.25s ease-in-out infinite;
+.pos-toggle3d-track {
+  transition: background 0.3s ease, box-shadow 0.3s ease;
 }
-@keyframes pos-lamp-breathe {
-  0%, 100% { opacity: 0.72; transform: scale(1); }
-  50% { opacity: 1; transform: scale(1.18); }
+.pos-toggle3d.is-online .pos-toggle3d-track {
+  background: linear-gradient(180deg, #15803d 0%, #16a34a 45%, #22c55e 100%);
+  box-shadow:
+    inset 0 2.5px 5px rgba(5, 46, 22, 0.42),
+    inset 0 1px 2px rgba(5, 46, 22, 0.28),
+    inset 0 -1px 2px rgba(187, 247, 208, 0.35);
 }
-@keyframes pos-lamp-alert {
-  0%, 100% { opacity: 0.55; transform: scale(0.96); }
-  50% { opacity: 1; transform: scale(1.28); }
+.pos-toggle3d.is-offline .pos-toggle3d-track {
+  background: linear-gradient(180deg, #b91c1c 0%, #dc2626 48%, #ef4444 100%);
+  box-shadow:
+    inset 0 2.5px 5px rgba(69, 10, 10, 0.45),
+    inset 0 1px 2px rgba(69, 10, 10, 0.3),
+    inset 0 -1px 2px rgba(254, 205, 211, 0.3);
+}
+.pos-toggle3d.is-offline {
+  animation: pos-toggle-offline-pulse 1.8s ease-in-out infinite;
+}
+.pos-toggle3d-knob {
+  transition: transform 0.32s cubic-bezier(0.34, 1.36, 0.64, 1);
+  background: radial-gradient(circle at 32% 28%, #ffffff 0%, #f8fafc 58%, #e2e8f0 100%);
+  box-shadow:
+    0 3px 6px rgba(15, 23, 42, 0.3),
+    0 1px 2px rgba(15, 23, 42, 0.2),
+    inset 0 1.5px 1px rgba(255, 255, 255, 1),
+    inset 0 -1.5px 2.5px rgba(148, 163, 184, 0.42);
+}
+.pos-sync-badge {
+  background: linear-gradient(180deg, #fb923c 0%, #ea580c 100%);
+  box-shadow:
+    0 2px 8px rgba(234, 88, 12, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+.pos-sync-badge.is-offline {
+  background: linear-gradient(180deg, #f43f5e 0%, #dc2626 100%);
+  box-shadow:
+    0 2px 8px rgba(220, 38, 38, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.42);
+}
+@keyframes pos-toggle-offline-pulse {
+  0%, 100% { box-shadow: 0 4px 12px -4px rgba(220, 38, 38, 0.35), 0 0 0 0 rgba(239, 68, 68, 0.28); }
+  50% { box-shadow: 0 4px 14px -2px rgba(220, 38, 38, 0.55), 0 0 0 4px rgba(239, 68, 68, 0.14); }
 }
 
 /* Raised glossy red for all solid red buttons (rider app, stock, POS) */

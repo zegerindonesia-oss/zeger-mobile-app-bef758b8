@@ -1,4 +1,3 @@
-import { useId } from 'react';
 import { RefreshCw, CheckCircle2, CloudOff, Wifi, AlertTriangle, Clock } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Button } from '@/components/ui/button';
@@ -8,8 +7,8 @@ import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 
 /**
- * Photorealistic 3D glossy domed LED indicator lamp inside a brushed metallic bezel.
- * Green = Online, Red = Offline.
+ * Tactile 3D recessed pill toggle switch with a raised matte white disc knob.
+ * Green (knob right) = Online, Red (knob left) = Offline.
  */
 export const LampBeacon3D = ({
   online,
@@ -22,94 +21,42 @@ export const LampBeacon3D = ({
   syncing?: boolean;
   className?: string;
 }) => {
-  const id = useId().replace(/:/g, '');
-  const palette = online
-    ? {
-        core: '#DCFCE7',
-        mid: '#4ADE80',
-        body: '#16A34A',
-        deep: '#064E3B',
-        rim: '#052E16',
-        glow: '#22C55E',
-      }
-    : {
-        core: '#FFE4E6',
-        mid: '#FB7185',
-        body: '#DC2626',
-        deep: '#7F1D1D',
-        rim: '#450A0A',
-        glow: '#EF4444',
-      };
+  // Derive pill dimensions proportionally from size (height ≈ size)
+  const height = Math.max(24, Math.round(size));
+  const width = Math.round(height * 1.88);
+  const pad = Math.max(3, Math.round(height * 0.1));
+  const knob = height - pad * 2;
+  const travel = width - knob - pad * 2;
 
   return (
     <span
       className={cn(
-        'relative inline-flex items-center justify-center shrink-0 pos-lamp3d',
+        'pos-toggle3d relative inline-flex items-center rounded-full shrink-0 select-none transition-all duration-300',
         online ? 'is-online' : 'is-offline',
         syncing && 'is-syncing',
         className
       )}
-      style={{ width: size, height: size }}
+      style={{ width, height, padding: pad }}
       aria-hidden
     >
-      {/* Ambient LED halo */}
+      {/* Inner recessed track tint & depth */}
+      <span className="pos-toggle3d-track absolute inset-0 rounded-full pointer-events-none" />
+      {/* Raised 3D matte white disc knob */}
       <span
-        className={cn(
-          'absolute inset-[-2px] rounded-full pointer-events-none transition-all duration-300',
-          online ? 'pos-lamp-halo-green' : 'pos-lamp-halo-red'
+        className="pos-toggle3d-knob relative z-10 rounded-full flex items-center justify-center"
+        style={{
+          width: knob,
+          height: knob,
+          transform: `translateX(${online ? travel : 0}px)`,
+        }}
+      >
+        {syncing && (
+          <RefreshCw
+            className="animate-spin text-emerald-600"
+            style={{ width: Math.max(10, Math.round(knob * 0.48)), height: Math.max(10, Math.round(knob * 0.48)) }}
+          />
         )}
-      />
-      <svg width={size} height={size} viewBox="0 0 48 48" className="relative z-10 overflow-visible">
-        <defs>
-          {/* Brushed metallic outer bezel */}
-          <linearGradient id={`bez${id}`} x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#FFFFFF" />
-            <stop offset="22%" stopColor="#CBD5E1" />
-            <stop offset="52%" stopColor="#64748B" />
-            <stop offset="78%" stopColor="#94A3B8" />
-            <stop offset="100%" stopColor="#334155" />
-          </linearGradient>
-          {/* Inner recessed dark collar */}
-          <linearGradient id={`col${id}`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#0F172A" />
-            <stop offset="100%" stopColor="#334155" />
-          </linearGradient>
-          {/* Glossy domed glass lens */}
-          <radialGradient id={`dom${id}`} cx="38%" cy="32%" r="68%">
-            <stop offset="0%" stopColor={palette.core} />
-            <stop offset="24%" stopColor={palette.mid} />
-            <stop offset="60%" stopColor={palette.body} />
-            <stop offset="88%" stopColor={palette.deep} />
-            <stop offset="100%" stopColor={palette.rim} />
-          </radialGradient>
-          {/* Inner subsurface bounce light at bottom */}
-          <radialGradient id={`bnc${id}`} cx="52%" cy="82%" r="42%">
-            <stop offset="0%" stopColor={palette.mid} stopOpacity="0.65" />
-            <stop offset="100%" stopColor={palette.mid} stopOpacity="0" />
-          </radialGradient>
-          {/* Top crisp specular glass highlight */}
-          <linearGradient id={`spc${id}`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.95" />
-            <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0.08" />
-          </linearGradient>
-          <filter id={`shd${id}`} x="-25%" y="-25%" width="150%" height="150%">
-            <feDropShadow dx="0" dy="2" stdDeviation="2.2" floodColor="#0F172A" floodOpacity="0.38" />
-          </filter>
-        </defs>
-
-        {/* Metallic outer ring */}
-        <circle cx="24" cy="24" r="22" fill={`url(#bez${id})`} filter={`url(#shd${id})`} />
-        {/* Fine inner chrome bevel */}
-        <circle cx="24" cy="24" r="19" fill={`url(#col${id})`} />
-        {/* Glass dome */}
-        <circle cx="24" cy="24" r="16.5" fill={`url(#dom${id})`} />
-        {/* Subsurface bottom glow */}
-        <circle cx="24" cy="24" r="16" fill={`url(#bnc${id})`} />
-        {/* Outer specular curve */}
-        <ellipse cx="19.5" cy="15.5" rx="7.5" ry="4.4" transform="rotate(-24 19.5 15.5)" fill={`url(#spc${id})`} />
-        {/* Pinpoint glint */}
-        <circle cx="15" cy="18.5" r="1.7" fill="#FFFFFF" opacity="0.92" />
-      </svg>
+      </span>
     </span>
   );
 };
@@ -120,7 +67,7 @@ interface StatusLamp3DProps {
 }
 
 /**
- * Header widget combining the 3D Online/Offline lamp, pending badge,
+ * Header widget combining the 3D Online/Offline toggle switch, pending badge,
  * one-click Sync button when online, and a detailed sync popover.
  */
 export const StatusLamp3D = ({ compact = false, className }: StatusLamp3DProps) => {
@@ -173,13 +120,7 @@ export const StatusLamp3D = ({ compact = false, className }: StatusLamp3DProps) 
         <PopoverTrigger asChild>
           <button
             type="button"
-            className={cn(
-              'pos-raised-control relative h-10 rounded-full flex items-center gap-2 transition-all active:scale-95',
-              compact ? 'px-2.5' : 'px-2.5 md:px-3.5',
-              conn.online
-                ? 'border-emerald-500/35 hover:border-emerald-500/60'
-                : 'border-red-500/45 bg-red-50/70 hover:border-red-500/70 dark:bg-red-950/30'
-            )}
+            className="pos-toggle3d-trigger group relative inline-flex items-center gap-2 rounded-full h-10 px-1.5 transition-all active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             title={
               conn.online
                 ? conn.pending > 0
@@ -188,19 +129,26 @@ export const StatusLamp3D = ({ compact = false, className }: StatusLamp3DProps) 
                 : 'Offline — transaksi disimpan lokal'
             }
           >
-            <LampBeacon3D online={conn.online} size={compact ? 20 : 22} syncing={conn.syncing} />
+            <LampBeacon3D online={conn.online} size={compact ? 26 : 28} syncing={conn.syncing} />
             <span
               className={cn(
-                'text-xs font-bold tracking-tight whitespace-nowrap',
-                compact ? 'hidden sm:inline' : 'hidden md:inline',
+                'text-xs font-extrabold tracking-tight whitespace-nowrap pr-1',
+                compact ? 'hidden sm:inline' : 'hidden lg:inline',
                 conn.online ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'
               )}
             >
               {conn.syncing ? 'Sinkron…' : conn.online ? 'Online' : 'Offline'}
             </span>
             {conn.pending > 0 && (
-              <span className="h-5 min-w-5 px-1.5 rounded-full bg-amber-500 text-white text-[10px] font-extrabold grid place-items-center shadow-sm">
-                {conn.pending}
+              <span
+                className={cn(
+                  'h-5 min-w-5 px-1.5 rounded-full text-white text-[10px] font-extrabold tabular-nums grid place-items-center shadow-sm',
+                  conn.online
+                    ? 'bg-gradient-to-b from-amber-400 to-orange-500 shadow-orange-500/35'
+                    : 'bg-gradient-to-b from-rose-500 to-red-600 shadow-red-600/35 animate-pulse'
+                )}
+              >
+                {conn.pending > 99 ? '99+' : conn.pending}
               </span>
             )}
           </button>
@@ -208,15 +156,15 @@ export const StatusLamp3D = ({ compact = false, className }: StatusLamp3DProps) 
 
         <PopoverContent align="end" className="w-[330px] rounded-2xl p-4 shadow-xl border">
           <div className="flex items-center gap-3">
-            <LampBeacon3D online={conn.online} size={42} syncing={conn.syncing} />
+            <LampBeacon3D online={conn.online} size={40} syncing={conn.syncing} />
             <div className="min-w-0 flex-1">
               <div className="font-extrabold text-base flex items-center gap-1.5">
-                {conn.online ? 'Online' : 'Offline (Mode Lokal)'}
+                {conn.online ? 'Online' : 'Offline'}
               </div>
               <p className="text-xs text-muted-foreground leading-snug">
                 {conn.online
                   ? 'Terhubung ke server. Data siap disinkronkan.'
-                  : 'Transaksi tetap berjalan & disimpan aman di perangkat.'}
+                  : 'Mode lokal aktif — transaksi tersimpan di perangkat.'}
               </p>
             </div>
           </div>
@@ -321,7 +269,7 @@ export const StatusLamp3D = ({ compact = false, className }: StatusLamp3DProps) 
           type="button"
           onClick={handleSync}
           disabled={conn.syncing}
-          className="h-10 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs font-bold flex items-center gap-1.5 shadow-md shadow-emerald-600/25 transition-all disabled:opacity-60 shrink-0"
+          className="h-9 px-3 rounded-full bg-gradient-to-b from-emerald-500 to-emerald-600 hover:from-emerald-600 hover:to-emerald-700 active:scale-95 text-white text-xs font-bold flex items-center gap-1.5 shadow-[0_4px_12px_rgba(16,185,129,0.35),inset_0_1px_0_rgba(255,255,255,0.35)] transition-all disabled:opacity-60 shrink-0"
           title="Kirim transaksi offline ke server sekarang"
         >
           <RefreshCw className={cn('h-3.5 w-3.5', conn.syncing && 'animate-spin')} />
