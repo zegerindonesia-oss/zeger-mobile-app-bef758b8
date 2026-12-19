@@ -1,4 +1,5 @@
 # Roadmap
+- [ ] Pisahkan bonus member baru (5) dan lengkapi profil (4) di tab Poin Selamat Datang; bonus sekali per tahap, riwayat lama tetap, notifikasi dan pengujian. 
 - [x] Export/import Excel Varian Menu, Resep & HPP, Bahan WIP: tombol template/export/import dengan pratinjau langsung di masing-masing halaman; master gabungan memuat sheet varian. Uji simulasi desktop 1280 dan HP 390: unduhan terbaca, tambah/update dan HPP WIP benar, tidak ada perubahan stok. Login/simpan melalui akun asli belum diuji (Supabase eksternal).
 - [x] Laporan X & Tutup Shift POS pas di HP/tablet: navigasi tanpa geser, kolom selaras, riwayat shift adaptif dan tombol cetak/PDF. Semua tab, hitung selisih dan buka detail Z diuji dengan data simulasi pada lebar 360/390/768/876/1024/1280; tanpa overflow atau kesalahan halaman. Login asli dan printer fisik belum diuji karena sesi Supabase eksternal tidak tersedia.
 - [x] Tambahkan Ekspor PDF pada Laba Rugi Mitra Hub/Rider; isi mengikuti angka laporan yang sudah dimuat, tanpa mengubah perhitungan.

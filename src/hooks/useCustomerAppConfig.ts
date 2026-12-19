@@ -28,6 +28,7 @@ export interface CustomerAppConfig {
     faq_items: { q: string; a: string }[];
   };
   welcome: { enabled: boolean; points: number };
+  registration: { enabled: boolean; points: number };
   referral: {
     reward_points: number;
     code_prefix: string;
@@ -50,7 +51,8 @@ const DEFAULT: CustomerAppConfig = {
   features: { loyalty: true, subscription: true, vouchers: true, promo_reward: true, referral: true, care: true, notifications: true },
   sections: { membership: true, voucher_referral: true, order_types: true, rider_nearby: true, promo_active: true, big_order: true, zeger_care: true },
   care: { whatsapp_number: '628133180488', faq_items: [] },
-  welcome: { enabled: true, points: 10 },
+  welcome: { enabled: false, points: 0 },
+  registration: { enabled: false, points: 0 },
   referral: { reward_points: 0, code_prefix: 'ZG-' },
   order: { delivery_fee: 25400, delivery_discount_percent: 20, takeaway_charge: 0, open_time: '07:00', close_time: '22:00' },
 };
@@ -81,6 +83,7 @@ async function loadConfig(): Promise<CustomerAppConfig> {
           faq_items: Array.isArray(map['care.faq_items']) ? map['care.faq_items'] : DEFAULT.care.faq_items,
         },
         welcome: { enabled: map['welcome.points']?.enabled ?? false, points: Number(map['welcome.points']?.points ?? 0) },
+        registration: { enabled: map['registration.points']?.enabled ?? false, points: Number(map['registration.points']?.points ?? 0) },
         referral: normalizeReferralConfig(referralResult.data),
         order: { ...DEFAULT.order, ...(map['order.fees'] || {}) },
       };

@@ -40,7 +40,8 @@ export default function CustomerAppSettings() {
   const [wa, setWa] = useState('');
   const [faq, setFaq] = useState<{ q: string; a: string }[]>([]);
   const [referralPoints, setReferralPoints] = useState(50);
-  const [welcome, setWelcome] = useState({ enabled: true, points: 10 });
+  const [welcome, setWelcome] = useState({ enabled: false, points: 0 });
+  const [registration, setRegistration] = useState({ enabled: false, points: 0 });
   const [prefix, setPrefix] = useState('ZG-');
   const [fees, setFees] = useState({ delivery_fee: 25400, delivery_discount_percent: 20, takeaway_charge: 0 });
   const [saving, setSaving] = useState(false);
@@ -59,7 +60,8 @@ export default function CustomerAppSettings() {
     setWa(typeof map['care.whatsapp_number'] === 'string' ? map['care.whatsapp_number'] : '');
     setFaq(Array.isArray(map['care.faq_items']) ? map['care.faq_items'] : []);
     setReferralPoints(typeof map['referral.reward_points'] === 'number' ? map['referral.reward_points'] : 50);
-    setWelcome({ enabled: map['welcome.points']?.enabled ?? true, points: Number(map['welcome.points']?.points ?? 10) });
+    setWelcome({ enabled: map['welcome.points']?.enabled ?? false, points: Number(map['welcome.points']?.points ?? 0) });
+    setRegistration({ enabled: map['registration.points']?.enabled ?? false, points: Number(map['registration.points']?.points ?? 0) });
     setPrefix(typeof map['referral.code_prefix'] === 'string' ? map['referral.code_prefix'] : 'ZG-');
     setFees(f => ({ ...f, ...(map['order.fees'] || {}) }));
     setCategoryOrder(normalizeCategoryOrder(map['customer_menu.category_order']));
@@ -81,6 +83,7 @@ export default function CustomerAppSettings() {
       await upsert('referral.reward_points', referralPoints);
       await upsert('referral.code_prefix', prefix);
       await upsert('welcome.points', { enabled: welcome.enabled, points: Math.max(0, welcome.points) });
+      await upsert('registration.points', { enabled: registration.enabled, points: Math.max(0, registration.points) });
       await upsert('order.fees', fees);
       await upsert('customer_menu.category_order', categoryOrder);
       invalidateCustomerAppConfig();
@@ -157,10 +160,19 @@ export default function CustomerAppSettings() {
 
         <TabsContent value="welcome">
           <Card><CardHeader><CardTitle>Poin Selamat Datang</CardTitle></CardHeader><CardContent className="space-y-4">
-            <p className="text-sm text-muted-foreground">Customer baru yang melengkapi profil (nama, tanggal lahir, jenis kelamin) langsung mendapat poin ini, sekali per member.</p>
-            <div className="flex items-center gap-3"><Switch checked={welcome.enabled} onCheckedChange={v => setWelcome(w => ({ ...w, enabled: v }))} /><Label>Aktifkan poin selamat datang</Label></div>
-            <div><Label>Jumlah poin</Label><Input type="number" min={0} value={welcome.points} onChange={e => setWelcome(w => ({ ...w, points: parseInt(e.target.value) || 0 }))} /></div>
-            <p className="text-xs text-muted-foreground">Tips: samakan dengan poin reward, misalnya 10 poin = Es Krim Gratis di Katalog Reward.</p>
+            <div className="space-y-3">
+              <h3 className="font-semibold">Poin Pendaftaran Member Baru</h3>
+              <p className="text-sm text-muted-foreground">Otomatis diberikan saat customer baru mendaftar sebagai member, bukan hanya mengunduh aplikasi. Sekali per akun.</p>
+              <div className="flex items-center gap-3"><Switch id="registration-enabled" checked={registration.enabled} onCheckedChange={enabled => setRegistration(r => ({ ...r, enabled }))} /><Label htmlFor="registration-enabled">Aktifkan poin pendaftaran</Label></div>
+              <div><Label htmlFor="registration-points">Jumlah poin selamat datang</Label><Input id="registration-points" type="number" min={0} step={1} value={registration.points} onChange={e => setRegistration(r => ({ ...r, points: Math.max(0, parseInt(e.target.value) || 0) }))} /></div>
+            </div>
+            <div className="space-y-3 border-t pt-4">
+              <h3 className="font-semibold">Poin Lengkapi Profil</h3>
+              <p className="text-sm text-muted-foreground">Bonus tambahan setelah nama, tanggal lahir, dan jenis kelamin lengkap lalu disimpan. Sekali per akun.</p>
+              <div className="flex items-center gap-3"><Switch id="profile-enabled" checked={welcome.enabled} onCheckedChange={enabled => setWelcome(w => ({ ...w, enabled }))} /><Label htmlFor="profile-enabled">Aktifkan poin lengkapi profil</Label></div>
+              <div><Label htmlFor="profile-points">Jumlah poin lengkapi profil</Label><Input id="profile-points" type="number" min={0} step={1} value={welcome.points} onChange={e => setWelcome(w => ({ ...w, points: Math.max(0, parseInt(e.target.value) || 0) }))} /></div>
+            </div>
+            <p className="text-xs text-muted-foreground">Contoh: daftar 5 poin + lengkapi profil 4 poin = 9 poin. Jika transaksi Rp10.000 memberi 1 poin dan reward membutuhkan 10 poin, customer tinggal bertransaksi sekali. Bonus profil yang pernah diberikan tidak diulang; member lama tidak mendapat bonus pendaftaran baru.</p>
           </CardContent></Card>
         </TabsContent>
 

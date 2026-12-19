@@ -835,6 +835,28 @@ export type Database = {
         }
         Relationships: []
       }
+      customer_onboarding_claims: {
+        Row: {
+          created_at: string
+          points: number
+          stage: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          points?: number
+          stage: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          points?: number
+          stage?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       customer_order_items: {
         Row: {
           created_at: string
