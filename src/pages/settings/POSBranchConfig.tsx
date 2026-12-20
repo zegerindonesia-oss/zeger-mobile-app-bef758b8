@@ -119,7 +119,7 @@ const POSBranchConfig = () => {
         <Card><CardHeader><CardTitle>Kasir & PIN Login POS</CardTitle></CardHeader>
           <CardContent><CashierPinManager branchId={branchId} /></CardContent></Card>
         <Card><CardHeader><CardTitle>Printer & Cetak Otomatis</CardTitle>
-          <p className="text-sm text-muted-foreground">Nyalakan "Cetak otomatis" per printer (struk, dapur, stiker). Saat kasir menyelesaikan pembayaran, printer tersebut langsung mencetak tanpa perlu ditekan.</p></CardHeader>
+          <p className="text-sm text-muted-foreground">Nyalakan "Cetak otomatis" per printer (struk, dapur, stiker) untuk penjualan kasir, dan atur di bagian "Pesanan dari Aplikasi Customer" apa yang langsung dicetak saat pesanan aplikasi masuk.</p></CardHeader>
           <CardContent><POSPrinterSettings key={`pr-${branchId}`} inline open onOpenChange={() => undefined} branchId={branchId} userId={userProfile?.id} /></CardContent></Card>
         <Card><CardHeader><CardTitle>Desain Struk Cabang</CardTitle></CardHeader>
           <CardContent><POSPrinterSettings key={branchId} inline designer open onOpenChange={() => undefined} branchId={branchId} branchName={branches.find((b) => b.id === branchId)?.name} userId={userProfile?.id} /></CardContent></Card>
