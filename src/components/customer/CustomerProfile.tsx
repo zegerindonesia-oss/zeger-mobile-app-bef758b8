@@ -96,12 +96,13 @@ export function CustomerProfile({ customerUser, onUpdateProfile, onNavigate }: C
       setIsEditing(false);
       let bonus = 0;
       if (cfg.welcome.enabled && data?.birthday && data?.gender && !['Member', 'Customer'].includes(data?.name)) {
-        const { data: pts } = await supabase.rpc('claim_welcome_points' as any);
+        const { data: pts, error: bonusError } = await supabase.rpc('claim_welcome_points');
+        if (bonusError) throw new Error('Profil tersimpan, tetapi bonus belum dapat diproses. Silakan simpan profil lagi.');
         bonus = Number(pts) || 0;
       }
-      onUpdateProfile(data);
+      onUpdateProfile({ ...data, points: (data.points || 0) + bonus });
       toast(bonus > 0
-        ? { title: `Selamat! +${bonus} poin`, description: 'Poin selamat datang sudah masuk. Yuk tukar di menu Poin.' }
+        ? { title: `Selamat! +${bonus} poin`, description: 'Poin lengkapi profil sudah masuk. Yuk tukar di menu Poin.' }
         : { title: 'Tersimpan', description: 'Profil berhasil diperbarui.' });
     } catch (error: any) {
       toast({ title: 'Gagal menyimpan', description: error.message, variant: 'destructive' });

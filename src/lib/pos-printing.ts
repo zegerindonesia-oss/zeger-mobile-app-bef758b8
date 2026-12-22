@@ -57,8 +57,12 @@ export const DEFAULT_LAYOUT: ReceiptLayout = {
 };
 const layoutOf = (s: PrintSettings): ReceiptLayout => ({ ...DEFAULT_LAYOUT, ...(s.layout || {}) });
 
+/** Auto-print on arrival of a customer-app order, per printer role (no cashier tap). */
+export interface AppOrderAutoPrint { receipt: boolean; kitchen: boolean; sticker: boolean }
+
 export interface PrintSettings {
   printers: PrinterConfig[];
+  appOrder?: Partial<AppOrderAutoPrint>;
   receiptHeader: string;
   receiptFooter: string;
   /** WhatsApp receipt message template (see wa-receipt.ts tags). */
@@ -191,6 +195,8 @@ export interface ReceiptPrint {
   items: PrintItem[]; subtotal: number; discount: number; service_charge: number; tax: number; total: number;
   payment_method_1: string; amount_1: number; payment_method_2?: string | null; amount_2?: number; change_amount: number;
   queue_number?: number | null;
+  /** Label of the service_charge row (app orders: delivery & other fees). */
+  service_label?: string;
 }
 export const queueLabel = (d: { queue_number?: number | null; transaction_number: string }) =>
   d.queue_number ? String(d.queue_number).padStart(3, '0') : d.transaction_number.slice(-3);
@@ -230,7 +236,7 @@ ${L.showItemCount ? `<div class="c" style="margin-top:3px">Total item: ${qty}</d
 <div class="hr"></div>
 ${row('Subtotal', rp(d.subtotal))}
 ${L.showDiscount && d.discount > 0 ? row('Diskon', `-${rp(d.discount)}`) : ''}
-${L.showTaxService && d.service_charge > 0 ? row('Service', rp(d.service_charge)) : ''}
+${L.showTaxService && d.service_charge > 0 ? row(esc(d.service_label || 'Service'), rp(d.service_charge)) : ''}
 ${L.showTaxService && d.tax > 0 ? row('Pajak', rp(d.tax)) : ''}
 <div class="row" style="font-size:1.45em;font-weight:800;margin:4px 0"><span>Total</span><span>${rp(d.total)}</span></div><div class="hr"></div>
 ${L.showPayment ? `${d.payment_method_2 ? '<div style="text-align:center;font-weight:800">** SPLIT BILL **</div>' : ''}${row(esc(d.payment_method_1.toUpperCase()), rp(d.amount_1))}
@@ -480,7 +486,7 @@ export const escReceipt = async (d: ReceiptPrint, s: PrintSettings, p: PrinterCo
   });
   e.hr().row('Subtotal', rp(d.subtotal));
   if (L.showDiscount && d.discount > 0) e.row('Diskon', `-${rp(d.discount)}`);
-  if (L.showTaxService && d.service_charge > 0) e.row('Service', rp(d.service_charge));
+  if (L.showTaxService && d.service_charge > 0) e.row(d.service_label || 'Service', rp(d.service_charge));
   if (L.showTaxService && d.tax > 0) e.row('Pajak', rp(d.tax));
   e.bold(true).size(1, 2).row('TOTAL', rp(d.total)).size(1, 1).bold(false).hr();
   if (L.showPayment) {
@@ -529,8 +535,8 @@ export const printReceipt = async (s: PrintSettings, d: ReceiptPrint, auto: bool
 };
 
 /** Sends kitchen tickets + cup stickers to every matching station printer. */
-export const printKitchen = async (s: PrintSettings, k: Omit<KitchenPrint, 'station'>, auto = true) => {
-  for (const p of [...enabled(s, 'kitchen'), ...enabled(s, 'sticker')]) {
+export const printKitchen = async (s: PrintSettings, k: Omit<KitchenPrint, 'station'>, auto = true, roles: PrinterRole[] = ['kitchen', 'sticker']) => {
+  for (const p of roles.flatMap((r) => enabled(s, r))) {
     if (auto && !p.autoPrint) continue;
     const items = routeItems(p, k.items);
     if (!items.length) continue;

@@ -19,7 +19,7 @@ export function CustomerAppTour({ welcomePoints = 0, onCompleteProfile }: { welc
     return () => clearTimeout(t);
   }, []);
 
-  const all = welcomePoints > 0 ? [...STEPS, { target: 'welcome', title: `Bonus ${welcomePoints} Poin Gratis!`, desc: 'Langkah pertama: lengkapi profilmu, poin selamat datang langsung masuk dan bisa ditukar hadiah.' }] : STEPS;
+  const all = welcomePoints > 0 ? [...STEPS, { target: 'welcome', title: `Bonus ${welcomePoints} Poin Gratis!`, desc: 'Lengkapi profilmu untuk bonus poin tambahan, lalu kumpulkan poin dari transaksi dan tukarkan hadiah.' }] : STEPS;
   const steps = all.filter((s) => document.querySelector(`[data-tour="${s.target}"]`));
   const cur = step >= 0 ? steps[step] : undefined;
 

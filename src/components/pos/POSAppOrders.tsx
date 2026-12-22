@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Smartphone, Check, ChefHat, PackageCheck, X, Printer, Loader2, RefreshCw, Eye, Truck, Receipt } from 'lucide-react';
+import { Smartphone, Check, ChefHat, PackageCheck, X, Loader2, RefreshCw, Eye, Truck, Receipt, Sticker } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { supabase } from '@/integrations/supabase/client';
@@ -7,7 +7,8 @@ import { toast } from 'sonner';
 import { unlockAudio } from '@/lib/audio';
 import { playRiderJingle } from '@/hooks/useRiderRequestAlerts';
 import { describeCustomizations } from '@/lib/customer-pricing';
-import { printStickersOnly, loadPrintSettings, type PrintSettings } from '@/lib/pos-printing';
+import { printStickersOnly, printReceipt, printKitchen, loadPrintSettings, type PrintSettings } from '@/lib/pos-printing';
+import { appOrderAutoPrint, appOrderItems, appOrderReceipt, autoPrintedFlags, markAutoPrinted } from '@/lib/pos-app-order-print';
 import { unseenPendingOrders } from '@/lib/pos-app-order-alerts';
 import { PaymentProof } from '@/components/customer/PaymentProof';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -39,6 +40,7 @@ export const POSAppOrders = ({ branchId, printSettings }: { branchId: string | n
   const effectiveBranch = branchId || chosenBranch;
   const [loadError, setLoadError] = useState<string | null>(null);
   const requestVersion = useRef(0);
+  const branchesRef = useRef<{ id: string; name: string }[]>([]);
   useEffect(() => {
     let cancelled = false;
     supabase.rpc('pos_app_order_branches').then(({ data, error }) => {
@@ -46,6 +48,7 @@ export const POSAppOrders = ({ branchId, printSettings }: { branchId: string | n
       if (error) { setLoadError(error.message); return; }
       const list = data || [];
       setBranches(list);
+      branchesRef.current = list;
       if (!branchId) setChosenBranch(list.find(b => b.id === sessionStorage.getItem('pos_view_branch'))?.id || (list.length === 1 ? list[0].id : ''));
     });
     return () => { cancelled = true; };
@@ -56,6 +59,39 @@ export const POSAppOrders = ({ branchId, printSettings }: { branchId: string | n
   const [proofId, setProofId] = useState<string | null>(null);
   const seen = useRef(new Set<string>());
   const seenBranch = useRef(effectiveBranch);
+
+  const settingsFor = async (branch: string) => (branchId ? printSettings : await loadPrintSettings(branch));
+  const kitchenOf = (o: AppOrder) => ({
+    ref: o._ref || appOrderNumber(o), order_type: 'zeger_app', created_at: o.created_at, customer_name: o.customer_name,
+    items: appOrderItems(o, describeCustomizations),
+  });
+  const printJob = async (o: AppOrder, role: 'receipt' | 'kitchen' | 'sticker', settings: PrintSettings, branch: string) => {
+    if (role === 'receipt') return printReceipt(settings, appOrderReceipt(o, o._ref || appOrderNumber(o), branchesRef.current.find(b => b.id === branch)?.name || 'Zeger', describeCustomizations), false);
+    if (role === 'kitchen') return printKitchen(settings, kitchenOf(o), false, ['kitchen']);
+    return printStickersOnly(settings, kitchenOf(o));
+  };
+  const ROLE_LABEL = { receipt: 'Struk', kitchen: 'Tiket dapur', sticker: 'Stiker' } as const;
+  const printManual = async (o: AppOrder, role: 'receipt' | 'kitchen' | 'sticker') => {
+    try { await printJob(o, role, await settingsFor(effectiveBranch), effectiveBranch); toast.success(`${ROLE_LABEL[role]} dikirim ke printer`); }
+    catch (e) { console.error(e); toast.error(`${ROLE_LABEL[role]} gagal dicetak, cek printer`); }
+  };
+  // New order arrived: print whatever the branch switched on, once per order on this device.
+  const autoPrint = useCallback(async (fresh: AppOrder[], branch: string) => {
+    const settings = await loadPrintSettings(branch);
+    const cfg = appOrderAutoPrint(settings);
+    if (!cfg.receipt && !cfg.kitchen && !cfg.sticker) return;
+    for (const o of fresh) {
+      if (autoPrintedFlags(localStorage, branch, o.id) !== null) continue;
+      markAutoPrinted(localStorage, branch, o.id, cfg);
+      for (const role of ['receipt', 'kitchen', 'sticker'] as const) {
+        if (!cfg[role]) continue;
+        try { await printJob(o, role, settings, branch); }
+        catch (e) { console.error(e); toast.error(`${ROLE_LABEL[role]} pesanan ${o.customer_name || 'aplikasi'} gagal dicetak otomatis. Cetak manual dari daftar pesanan.`); }
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const stickerDone = (o: AppOrder) => !!effectiveBranch && (autoPrintedFlags(localStorage, effectiveBranch, o.id) || '').includes('s');
 
   const load = useCallback(async () => {
     if (!effectiveBranch) return;
@@ -81,9 +117,10 @@ export const POSAppOrders = ({ branchId, printSettings }: { branchId: string | n
       playRiderJingle();
       toast.success(`Pesanan Zeger App masuk: ${fresh[0].customer_name || 'Pelanggan'}`);
       setOpen(true);
+      void autoPrint(fresh, effectiveBranch);
     }
     setOrders(list);
-  }, [effectiveBranch]);
+  }, [effectiveBranch, autoPrint]);
 
   useEffect(() => {
     setOrders([]);
@@ -102,25 +139,15 @@ export const POSAppOrders = ({ branchId, printSettings }: { branchId: string | n
     return () => clearInterval(t);
   }, [waiting]);
 
-  const printFor = async (o: AppOrder) => printStickersOnly(branchId ? printSettings : await loadPrintSettings(effectiveBranch), {
-    ref: o._ref || appOrderNumber(o), order_type: 'zeger_app', created_at: o.created_at,
-    customer_name: o.customer_name,
-    items: o.items.map((i) => ({ product_name: i.name, qty: i.qty, category: i.category, notes: describeCustomizations(i.options) } as any)),
-  }).catch((e) => { console.error(e); toast.error('Stiker gagal dicetak, cek printer'); });
-
   const advance = async (o: AppOrder, status: string) => {
     if (busy || !canAdvanceAppOrder(o.status, status)) return;
     setBusy(o.id);
     const { data: changed, error } = await supabase.rpc('pos_app_order_set_status', { _order: o.id, _status: status });
     setBusy(null);
     if (error) return toast.error(error.message);
-    if (changed && status === 'preparing') {
-      const settings = branchId ? printSettings : await loadPrintSettings(effectiveBranch);
-      await printStickersOnly(settings, {
-        ref: o._ref || appOrderNumber(o), order_type: 'zeger_app', created_at: o.created_at,
-        customer_name: o.customer_name,
-        items: o.items.map(i => ({ product_name: i.name, qty: i.qty, category: i.category, notes: describeCustomizations(i.options) })),
-      }).catch(() => toast.error('Pesanan diterima, tetapi stiker gagal dicetak. Gunakan cetak ulang.'));
+    if (changed && status === 'preparing' && !stickerDone(o)) {
+      await printJob(o, 'sticker', await settingsFor(effectiveBranch), effectiveBranch)
+        .catch(() => toast.error('Pesanan diterima, tetapi stiker gagal dicetak. Gunakan cetak ulang.'));
     }
     toast.success(status === 'completed' ? 'Pesanan selesai & masuk riwayat transaksi' : status === 'ready' ? 'Pelanggan diberi tahu pesanan siap' : status === 'cancelled' ? 'Pesanan dibatalkan' : 'Status diperbarui');
     load();
@@ -163,8 +190,10 @@ export const POSAppOrders = ({ branchId, printSettings }: { branchId: string | n
                     <td className="p-2"><div className="flex flex-wrap gap-1.5">
                       {o.order_type === 'outlet_delivery' && <Button variant="outline" size="sm" onClick={() => setCourierId(o.id)}><Truck className="mr-1 h-4 w-4" />Kurir & Pelacakan</Button>}
                       {s.next && <Button size="sm" className="h-auto min-h-9 whitespace-normal" disabled={busy !== null} onClick={() => { if (s.next) advance(o, s.next); }}>
-                        {busy === o.id ? <Loader2 className="h-4 w-4 animate-spin" /> : o.status === 'preparing' ? <PackageCheck className="h-4 w-4" /> : o.status === 'ready' ? <Check className="h-4 w-4" /> : <ChefHat className="h-4 w-4" />}{s.action}</Button>}
-                      {o.status !== 'pending' && <Button variant="outline" size="icon" title="Cetak ulang stiker" onClick={() => printFor(o)}><Printer className="h-4 w-4" /></Button>}
+                        {busy === o.id ? <Loader2 className="h-4 w-4 animate-spin" /> : o.status === 'preparing' ? <PackageCheck className="h-4 w-4" /> : o.status === 'ready' ? <Check className="h-4 w-4" /> : <ChefHat className="h-4 w-4" />}{s.next === 'preparing' && stickerDone(o) ? 'Terima Pesanan' : s.action}</Button>}
+                      <Button variant="outline" size="icon" title="Cetak struk" aria-label="Cetak struk" onClick={() => printManual(o, 'receipt')}><Receipt className="h-4 w-4" /></Button>
+                      <Button variant="outline" size="icon" title="Cetak tiket dapur" aria-label="Cetak tiket dapur" onClick={() => printManual(o, 'kitchen')}><ChefHat className="h-4 w-4" /></Button>
+                      <Button variant="outline" size="icon" title="Cetak stiker" aria-label="Cetak stiker" onClick={() => printManual(o, 'sticker')}><Sticker className="h-4 w-4" /></Button>
                       {o.status === 'pending' && <Button variant="outline" size="icon" title="Tolak" onClick={() => confirm('Tolak pesanan ini?') && advance(o, 'cancelled')}><X className="h-4 w-4" /></Button>}
                     </div></td>
                   </tr>

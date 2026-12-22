@@ -9,7 +9,7 @@ import { Slider } from '@/components/ui/slider';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Bluetooth, Printer, Plus, Trash2, TestTube2, ChefHat, Receipt, Sticker } from 'lucide-react';
+import { Bluetooth, Smartphone, Printer, Plus, Trash2, TestTube2, ChefHat, Receipt, Sticker } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import {
@@ -19,6 +19,7 @@ import {
 } from '@/lib/pos-printing';
 import { btPair, btForget, btSavedName, btSupported, btSend, btCanScan, btScan, btStopScan, btConnectTo, btListPaired, type BtFound } from '@/lib/bt-printer';
 import { ReceiptDesigner } from './ReceiptDesigner';
+import { appOrderAutoPrint } from '@/lib/pos-app-order-print';
 import { StickerPreview } from './StickerPreview';
 import { CustomLabelButton } from '@/components/stock/CupStickerPrint';
 
@@ -131,6 +132,26 @@ export const POSPrinterSettings = ({ open, onOpenChange, branchId, userId, onSav
         {designer && <ReceiptDesigner settings={s} onChange={setS} branchName={branchName} />}
         {designer && <div className="mt-6 space-y-3"><div className="flex justify-end"><CustomLabelButton /></div><StickerPreview /></div>}
         {!designer && <>
+        <div className="rounded-xl border bg-card p-3 space-y-3">
+          <div>
+            <div className="font-semibold flex items-center gap-2"><Smartphone className="h-4 w-4 text-primary" /> Pesanan dari Aplikasi Customer</div>
+            <p className="text-xs text-muted-foreground">Pilih yang langsung dicetak begitu pesanan aplikasi masuk, tanpa menunggu kasir menekan Terima. Yang mati tetap bisa dicetak manual dari daftar pesanan.</p>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-3">
+            {(['receipt', 'kitchen', 'sticker'] as PrinterRole[]).map((r) => {
+              const on = appOrderAutoPrint(s)[r];
+              const ready = s.printers.some((p) => p.enabled && p.role === r);
+              return (
+                <label key={r} className="flex items-center gap-3 rounded-lg bg-muted/50 p-3 text-sm">
+                  <Switch aria-label={`Cetak otomatis ${roleMeta[r].label} untuk pesanan aplikasi`} checked={on} onCheckedChange={(v) => setS({ ...s, appOrder: { ...appOrderAutoPrint(s), [r]: v } })} />
+                  <span><span className="font-semibold block">{roleMeta[r].label}</span>
+                    <span className="text-xs text-muted-foreground">{on ? (ready ? 'Otomatis saat pesanan masuk' : 'Belum ada printer aktif untuk ini') : 'Cetak manual saja'}</span></span>
+                </label>
+              );
+            })}
+          </div>
+          <p className="text-xs text-muted-foreground">Dicetak oleh perangkat kasir yang sedang membuka POS dan tersambung ke printernya. Jangan lupa tekan Simpan.</p>
+        </div>
 
 
         <div className="space-y-3">

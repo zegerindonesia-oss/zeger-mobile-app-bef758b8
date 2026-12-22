@@ -835,6 +835,28 @@ export type Database = {
         }
         Relationships: []
       }
+      customer_onboarding_claims: {
+        Row: {
+          created_at: string
+          points: number
+          stage: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          points?: number
+          stage: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          points?: number
+          stage?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       customer_order_items: {
         Row: {
           created_at: string
@@ -5920,6 +5942,10 @@ export type Database = {
           _source: string
         }
         Returns: number
+      }
+      branch_belongs_to_current_tenant: {
+        Args: { _branch_id: string }
+        Returns: boolean
       }
       branch_in_my_tenant: { Args: { _branch: string }; Returns: boolean }
       can_access_rider_request: { Args: { _req: string }; Returns: boolean }

@@ -380,7 +380,6 @@ export function CustomerAuth({ onAuthSuccess }: CustomerAuthProps) {
           phone: formData.phone,
           address: formData.address,
           role: 'customer',
-          points: 0,
         }, { onConflict: 'user_id' });
 
       if (error) throw error;
