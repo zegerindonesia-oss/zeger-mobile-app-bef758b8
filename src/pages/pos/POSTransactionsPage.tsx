@@ -2,6 +2,7 @@ import { mergeAppHistory, appHistoryItems } from '@/lib/pos-app-history';
 import { getOfflineSales, DATA_SYNCED_EVT } from '@/lib/pos-offline';
 import { CourierDeliveryPanel } from '@/components/pos/CourierDeliveryPanel';
 import { renderWaReceipt } from '@/lib/wa-receipt';
+import { publicOrigin } from '@/lib/table-qr';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -306,7 +307,7 @@ function TxDetail({ tx, branchId, branchName, onClose, onVoided, onReorder }: {
     outlet: branchName, nomor_struk: tx.transaction_number, tanggal: timeFmt(tx.created_at), kasir: tx.cashier_name || '', pelanggan: tx.customer_name || '',
     rincian_item: items.map((i) => `${i.qty}x ${i.product_name}${i.size ? ` (${i.size})` : ''}  ${rp(i.subtotal_item)}`).join('\n'),
     subtotal: rp(receipt.subtotal), diskon: receipt.discount ? `Diskon: -${rp(receipt.discount)}` : '', total: rp(tx.total), pembayaran: payLabel(tx.payment_method_1),
-    kembalian: Number(tx.change_amount) > 0 ? `Kembalian: ${rp(Number(tx.change_amount))}` : '', link_struk: tx._app ? '' : `🧾 Struk digital: ${window.location.origin}/r/${tx.id}`,
+    kembalian: Number(tx.change_amount) > 0 ? `Kembalian: ${rp(Number(tx.change_amount))}` : '', link_struk: tx._app ? '' : `🧾 Struk digital: ${publicOrigin()}/r/${tx.id}`,
     nomor_hp: phone, jumlah_item: String(items.reduce((sum, item) => sum + Number(item.qty), 0)), mode_pesanan: tx.order_type,
     pajak: receipt.tax ? rp(receipt.tax) : '', biaya_layanan: receipt.service_charge ? rp(receipt.service_charge) : '',
   });

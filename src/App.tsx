@@ -62,6 +62,7 @@ import ProcurementInvoice from "./pages/inventory/ProcurementInvoice";
 import SalesInvoicing from "./pages/invoicing/SalesInvoicing";
 import ModuleAccess from "./pages/settings/ModuleAccess";
 import POSQueueDisplay from "./pages/pos/POSQueueDisplay";
+import POSCustomerDisplay from "./pages/pos/POSCustomerDisplay";
 import POSDashboard from "./pages/pos/POSDashboard";
 import POSSettings from "./pages/pos/POSSettings";
 import POSReportsPage from "./pages/pos/POSReportsPage";
@@ -175,6 +176,8 @@ const App = () => (
             } />
             <Route path="/tv" element={<POSQueueDisplay />} />
             <Route path="/tv/:code" element={<POSQueueDisplay />} />
+            <Route path="/display" element={<POSCustomerDisplay />} />
+            <Route path="/display/:code" element={<POSCustomerDisplay />} />
             <Route path="/kds" element={<POSKitchen kiosk />} />
             <Route path="/pos/dashboard" element={
               <RoleBasedRoute allowedRoles={['ho_admin', 'branch_manager', 'sb_branch_manager', 'bh_kasir', 'sb_kasir', '2_Hub_Kasir', '3_SB_Kasir']}>

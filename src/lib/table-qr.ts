@@ -1,6 +1,16 @@
 // Smart hybrid table QR: one URL works for app users and walk-in web orders.
-export const PUBLIC_ORIGIN = 'https://flowfnb.flowsstack.com';
+export const PUBLIC_ORIGIN = 'https://zeger-mobile-app.lovable.app';
 export const ANDROID_APP_URL = 'https://play.google.com/store/apps/details?id=com.zeger.customer';
+
+/** Safe public origin for receipts, QR codes, and shareable links (never emits dead flowsstack/localhost/capacitor URLs). */
+export const publicOrigin = () => {
+  if (typeof window === 'undefined') return PUBLIC_ORIGIN;
+  const o = window.location.origin;
+  if (!o || o.startsWith('capacitor:') || o.startsWith('file:') || o.includes('localhost') || o.includes('flowsstack.com')) {
+    return PUBLIC_ORIGIN;
+  }
+  return o;
+};
 
 export const tableQrUrl = (branchId: string, tableNumber: string) =>
   `${PUBLIC_ORIGIN}/table?b=${encodeURIComponent(branchId)}&t=${encodeURIComponent(tableNumber)}`;

@@ -53,6 +53,7 @@ import { POSVoiceOrder } from '@/components/pos/POSVoiceOrder';
 import type { POSCartItem } from '@/hooks/usePOSCart';
 import { MemberBenefitsDialog, fetchMemberBenefits, type MemberBenefit } from '@/components/loyalty/MemberBenefits';
 import { lookupRedemption as lookupRdm, previewRedemptionDiscount as previewRdm } from '@/lib/loyalty';
+import { cfdChannelName, pushCfdStateToDb, type CfdLiveState } from '@/lib/customer-display';
 
 /** Modifiers + free notes combined for receipt, KDS, and reports. */
 const lineNotes = (i: POSCartItem) =>
@@ -412,6 +413,31 @@ const POSMain = () => {
       };
       receiptPhoneRef.current = member?.phone || '';
       setReceipt(receiptData);
+      // Mirror celebratory paid state to Customer-Facing Display
+      if (userProfile?.branch_id) {
+        const paidState: CfdLiveState = {
+          status: 'paid',
+          items: [],
+          subtotal: cart.totals.subtotal,
+          discount: cart.totals.discountItem + cart.totals.discountBill + voucherDiscount + redemptionDiscount,
+          service_charge: cart.totals.serviceCharge,
+          tax: cart.totals.tax,
+          total: finalTotal,
+          order_type: orderType,
+          table_number: tableNumber || null,
+          customer_name: customerName || null,
+          member_name: member?.name || null,
+          member_points: member?.points ?? null,
+          redemption_name: redemption?.reward_name || null,
+          payment_method: payload.method1,
+          change_amount: payload.change,
+          queue_number: queueNo,
+          updated_at: new Date().toISOString(),
+        };
+        cfdSkipUntilRef.current = Date.now() + 3000;
+        cfdChannelRef.current?.send({ type: 'broadcast', event: 'cart', payload: paidState }).catch(() => undefined);
+        void pushCfdStateToDb(userProfile.branch_id, paidState);
+      }
       const printItems = cart.items.map((i) => ({
         product_id: i.is_custom ? null : i.product_id, product_name: i.product_name, category: i.category, is_custom: !!i.is_custom,
         qty: i.qty, price: i.price, subtotal: i.price * i.qty - i.discount_item * i.qty, notes: lineNotes(i),
@@ -678,6 +704,69 @@ const POSMain = () => {
   const paymentTotal = pendingSplit
     ? pendingSplit.splits[splitIndex]?.amount || 0
     : Math.max(0, cart.totals.total - totalPromoDiscount - (redemption?.discount || 0));
+
+  // Real-time Customer-Facing Display (CFD) mirroring
+  const cfdChannelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
+  const cfdSkipUntilRef = useRef<number>(0);
+  useEffect(() => {
+    const bId = userProfile?.branch_id;
+    if (!bId) return;
+    const ch = supabase.channel(cfdChannelName(bId));
+    ch.subscribe();
+    cfdChannelRef.current = ch;
+    return () => {
+      cfdChannelRef.current = null;
+      void supabase.removeChannel(ch);
+    };
+  }, [userProfile?.branch_id]);
+
+  useEffect(() => {
+    const bId = userProfile?.branch_id;
+    if (!bId) return;
+    if (cart.items.length === 0 && Date.now() < cfdSkipUntilRef.current) return;
+    const totalDisc = cart.totals.discountItem + cart.totals.discountBill + totalPromoDiscount + (redemption?.discount || 0);
+    const liveState: CfdLiveState = {
+      status: cart.items.length === 0 ? 'idle' : paymentOpen ? 'paying' : 'ordering',
+      items: cart.items.map((i) => ({
+        line_id: i.line_id,
+        product_name: i.product_name,
+        qty: i.qty,
+        price: i.price,
+        discount_item: i.discount_item,
+        subtotal: i.price * i.qty - i.discount_item * i.qty,
+        modifiers: i.modifiers,
+        notes: i.notes || undefined,
+      })),
+      subtotal: cart.totals.subtotal,
+      discount: totalDisc,
+      service_charge: cart.totals.serviceCharge,
+      tax: cart.totals.tax,
+      total: Math.max(0, cart.totals.total - totalPromoDiscount - (redemption?.discount || 0)),
+      order_type: orderType,
+      table_number: tableNumber || null,
+      customer_name: customerName || null,
+      member_name: member?.name || null,
+      member_points: member?.points ?? null,
+      redemption_name: redemption?.reward_name || null,
+      updated_at: new Date().toISOString(),
+    };
+    cfdChannelRef.current?.send({ type: 'broadcast', event: 'cart', payload: liveState }).catch(() => undefined);
+    const timer = window.setTimeout(() => {
+      void pushCfdStateToDb(bId, liveState);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [
+    userProfile?.branch_id,
+    cart.items,
+    cart.totals,
+    totalPromoDiscount,
+    redemption,
+    orderType,
+    tableNumber,
+    customerName,
+    member,
+    paymentOpen,
+  ]);
 
   if (shiftLoading) {
     return (

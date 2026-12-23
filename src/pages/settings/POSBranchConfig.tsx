@@ -15,6 +15,7 @@ import { CashierPinManager } from '@/components/pos/CashierPinManager';
 import { POSPrinterSettings } from '@/components/pos/POSPrinterSettings';
 import { ModePricingEditor } from '@/components/pos/ModePricingEditor';
 import { PaymentMethodsEditor } from '@/components/pos/PaymentMethodsEditor';
+import { CustomerDisplaySettings } from '@/components/pos/CustomerDisplaySettings';
 
 const TagEditor = ({ items, onChange }: { items: string[]; onChange: (v: string[]) => void }) => {
   const [v, setV] = useState('');
@@ -123,6 +124,9 @@ const POSBranchConfig = () => {
           <CardContent><POSPrinterSettings key={`pr-${branchId}`} inline open onOpenChange={() => undefined} branchId={branchId} userId={userProfile?.id} /></CardContent></Card>
         <Card><CardHeader><CardTitle>Desain Struk Cabang</CardTitle></CardHeader>
           <CardContent><POSPrinterSettings key={branchId} inline designer open onOpenChange={() => undefined} branchId={branchId} branchName={branches.find((b) => b.id === branchId)?.name} userId={userProfile?.id} /></CardContent></Card>
+        <Card><CardHeader><CardTitle>Display Pelanggan (Customer Display &amp; Promo Upselling)</CardTitle>
+          <p className="text-sm text-muted-foreground">Atur tampilan layar menghadap pelanggan: posisi promo (kiri/kanan/atas), gambar/video promo bergerak, teks berjalan, dan QR koneksi tablet display.</p></CardHeader>
+          <CardContent><CustomerDisplaySettings key={`cfd-${branchId}`} branchId={branchId} userId={userProfile?.id} /></CardContent></Card>
         <Card><CardHeader><CardTitle>Menu Dijual di Cabang Ini ({products.filter((p) => !s.hidden_product_ids.includes(p.id)).length}/{products.length})</CardTitle></CardHeader>
           <CardContent className="space-y-4">
             {([['Brand', groups.brands], ['Kategori', groups.cats]] as const).map(([label, list]) => (

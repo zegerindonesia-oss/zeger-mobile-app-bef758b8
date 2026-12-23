@@ -9,6 +9,7 @@ import { toast } from 'sonner';
 import { renderReceipt, loadPrintSettings, type PrintSettings, type PaperWidth } from '@/lib/pos-printing';
 import { ThankYouDialog } from '@/components/crm/ThankYouDialog';
 import { thankYouMessage, type MessageContext } from '@/lib/member-marketing';
+import { publicOrigin } from '@/lib/table-qr';
 
 export interface ReceiptData {
   id?: string;
@@ -105,7 +106,7 @@ export const POSReceipt = ({ open, data, onClose, onPrint, onPrintStickers, onPr
     const c = Array.isArray(r) ? r[0] : r;
     if (c) { if (!cName) setCName(c.name || ''); if (!email && c.email) setEmail(c.email); toast.success('Pelanggan lama ditemukan'); }
   };
-  const link = data.id ? `${window.location.origin}/r/${data.id}` : '';
+  const link = data.id ? `${publicOrigin()}/r/${data.id}` : '';
   const fmt = (n: number) => `Rp${Math.round(n).toLocaleString('id-ID')}`;
 
   const handlePrint = () => {

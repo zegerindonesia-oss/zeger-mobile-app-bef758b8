@@ -6,8 +6,10 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { ArrowLeft, Printer, Tv, Copy, ExternalLink } from 'lucide-react';
+import { ArrowLeft, Printer, Tv, Copy, ExternalLink, MonitorSmartphone } from 'lucide-react';
 import { POSPrinterSettings } from '@/components/pos/POSPrinterSettings';
+import { CustomerDisplaySettings } from '@/components/pos/CustomerDisplaySettings';
+import { publicOrigin } from '@/lib/table-qr';
 import { cn } from '@/lib/utils';
 import { TvMediaItem, TvMediaType, TV_MEDIA_LABEL, detectMediaType, isDriveFolder } from '@/lib/tv-media';
 import { Plus, Trash2, ArrowUp, RefreshCw } from 'lucide-react';
@@ -15,7 +17,7 @@ import { POSDataSync } from '@/components/pos/POSDataSync';
 import { POSQuickSettings } from '@/components/pos/POSQuickSettings';
 import { UtensilsCrossed, FileText, Wallet, SlidersHorizontal, Globe, ScrollText } from 'lucide-react';
 
-type Tab = 'printer' | 'tv' | 'sync' | 'menu' | 'cetakan' | 'kas' | 'shift' | 'lainnya' | 'bahasa' | 'log';
+type Tab = 'printer' | 'tv' | 'cfd' | 'sync' | 'menu' | 'cetakan' | 'kas' | 'shift' | 'lainnya' | 'bahasa' | 'log';
 import { POSCashPage } from '@/components/pos/POSCashPage';
 import { POSShiftPage } from '@/components/pos/POSShiftPage';
 import { FileBarChart } from 'lucide-react';
@@ -44,8 +46,9 @@ const POSSettings = () => {
     if (rotate) toast.success('Kode TV baru dibuat. TV lama tetap tersambung sampai di-reset.');
   };
   useEffect(() => { loadTvCode(); /* eslint-disable-next-line */ }, [branchId]);
-  const tvShort = `${window.location.host}/tv`;
-  const tvUrl = tvCode ? `${window.location.origin}/tv/${tvCode}` : '';
+  const origin = publicOrigin();
+  const tvShort = `${origin.replace(/^https?:\/\//, '')}/tv`;
+  const tvUrl = tvCode ? `${origin}/tv/${tvCode}` : '';
   const qr = tvUrl ? `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(tvUrl)}` : '';
 
   useEffect(() => {
@@ -82,6 +85,7 @@ const POSSettings = () => {
     { id: 'cetakan', label: 'Pengaturan Cetakan', icon: FileText },
     { id: 'sync', label: 'Sinkronkan Data', icon: RefreshCw },
     { id: 'tv', label: 'Layar TV Antrean', icon: Tv },
+    { id: 'cfd', label: 'Display Pelanggan', icon: MonitorSmartphone },
     { id: 'kas', label: 'Kas Masuk / Keluar', icon: Wallet },
     { id: 'shift', label: 'Laporan & Tutup Shift', icon: FileBarChart },
     { id: 'lainnya', label: 'Pengaturan Lainnya', icon: SlidersHorizontal },
@@ -164,6 +168,9 @@ const POSSettings = () => {
               ))}
               {!logs.length && <p className="text-sm text-muted-foreground">Belum ada aktivitas.</p>}
             </div>
+          )}
+          {tab === 'cfd' && (
+            <CustomerDisplaySettings branchId={branchId} userId={userProfile?.id} />
           )}
           {tab === 'tv' && (
             <div className="space-y-6">
