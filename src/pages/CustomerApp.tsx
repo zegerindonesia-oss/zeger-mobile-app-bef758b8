@@ -752,18 +752,17 @@ function CustomerAppInner() {
 
       // Courier booking is performed by the verified payment server, not browser state.
 
-      // Update user points if used
+      // Update user points if used (via server-side SECURITY DEFINER RPC since direct client UPDATE on points is blocked)
       if (pendingOrderData.pointsUsed > 0) {
-        const newPointsBalance = (customerUser.points || 0) - pendingOrderData.pointsUsed;
-        const { error: pointsError } = await supabase
-          .from('customer_users')
-          .update({ points: newPointsBalance })
-          .eq('id', customerUser.id);
-
-        if (pointsError) throw pointsError;
-        
-        setCustomerUser(prev => prev ? {...prev, points: newPointsBalance} : null);
-        console.log('✅ Points updated:', newPointsBalance);
+        const { data: newPointsBalance, error: pointsError } = await (supabase as any).rpc('consume_order_points', {
+          _order_id: pendingOrderData.orderId,
+          _points: pendingOrderData.pointsUsed,
+        });
+        if (pointsError) {
+          console.error('Points deduction warning (order already paid):', pointsError);
+        } else if (typeof newPointsBalance === 'number') {
+          setCustomerUser(prev => prev ? { ...prev, points: newPointsBalance } : null);
+        }
       }
 
       // Burn the voucher that was applied at checkout
