@@ -13,6 +13,7 @@ import { modeLabel } from '@/lib/pos-order-modes';
 import { youtubeId } from '@/lib/tv-media';
 import {
   CheckCircle2,
+  ChevronRight,
   Coffee,
   Gift,
   Maximize,
@@ -88,11 +89,11 @@ function PromoSlideMedia({ item, active, single, onEnded }: { item: CfdPromoItem
       />
     );
   }
-  return <div className="h-full w-full bg-gradient-to-br from-primary/90 to-rose-700" />;
+  return <div className="h-full w-full bg-gradient-to-br from-[#8F112D] to-[#4A0818]" />;
 }
 
 /**
- * Standby Mode: Apple 3D CoverFlow / Spatial Studio Promo Slider on clean light canvas.
+ * Standby Mode: Apple 3D CoverFlow Auto-Slider on Liquid Glass Pearl-Burgundy Stage.
  */
 function Apple3DPromoSlider({
   items,
@@ -127,32 +128,24 @@ function Apple3DPromoSlider({
   if (total === 0) {
     return (
       <div className="relative h-full w-full flex items-center justify-center p-6 md:p-10 overflow-hidden">
-        {/* Soft Apple studio ambient glow */}
-        <div className="pointer-events-none absolute -top-24 left-1/4 h-96 w-96 rounded-full bg-primary/10 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-24 right-1/4 h-96 w-96 rounded-full bg-rose-300/20 blur-3xl" />
-
         <div
-          className="relative w-full max-w-3xl rounded-[2.5rem] bg-white border border-white/80 p-10 md:p-14 text-center space-y-6"
-          style={{
-            boxShadow:
-              '0 32px 80px -20px rgba(15, 23, 42, 0.14), 0 10px 28px -10px rgba(217, 30, 42, 0.12), inset 0 1px 0 rgba(255,255,255,0.9)',
-          }}
+          className="cfd-liquid-card relative w-full max-w-3xl rounded-[2.5rem] p-10 md:p-14 text-center space-y-6"
         >
-          <div className="inline-flex items-center gap-2 rounded-full bg-primary/10 text-primary px-4 py-1.5 text-xs font-extrabold tracking-widest uppercase">
-            <Sparkles className="h-3.5 w-3.5" /> {branchName || 'Selamat Datang'}
+          <div className="inline-flex items-center gap-2 rounded-full bg-[#6E0D25]/10 text-[#6E0D25] px-4 py-1.5 text-xs font-bold tracking-widest uppercase">
+            <Sparkles className="h-3.5 w-3.5 text-primary" /> {branchName || 'Selamat Datang'}
           </div>
-          <h1 className="text-4xl md:text-6xl font-black tracking-tight text-slate-900 leading-[1.05]">
+          <h1 className="text-4xl md:text-6xl font-bold tracking-tight text-[#2B0A12] leading-[1.08]">
             {welcomeTitle || tenantName}
           </h1>
-          <p className="text-base md:text-xl text-slate-500 max-w-xl mx-auto font-medium">
-            {welcomeSubtitle || 'Silakan pesan menu favorit Anda — tampilan pesanan & total akan muncul otomatis di layar ini.'}
+          <p className="text-base md:text-lg text-[#6E4B53] max-w-xl mx-auto font-medium">
+            {welcomeSubtitle || 'Silakan pesan menu favorit Anda — rincian pesanan & total tampil otomatis di layar ini.'}
           </p>
           <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
-            <span className="inline-flex items-center gap-2 rounded-2xl bg-slate-50 border border-slate-100 px-4 py-2.5 text-xs font-bold text-slate-700 shadow-sm">
+            <span className="inline-flex items-center gap-2 rounded-full bg-white/80 backdrop-blur-md border border-white px-4 py-2 text-xs font-semibold text-[#4A0818] shadow-sm">
               <Coffee className="h-4 w-4 text-primary" /> Freshly Made to Order
             </span>
-            <span className="inline-flex items-center gap-2 rounded-2xl bg-primary/5 border border-primary/15 px-4 py-2.5 text-xs font-bold text-primary shadow-sm">
-              <Star className="h-4 w-4 fill-primary text-primary" /> Kumpulkan Poin Member
+            <span className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#8F112D] to-[#5A081E] px-4 py-2 text-xs font-semibold text-white shadow-md shadow-[#5A081E]/25">
+              <Star className="h-3.5 w-3.5 fill-amber-300 text-amber-300" /> Kumpulkan Poin Member
             </span>
           </div>
         </div>
@@ -165,88 +158,77 @@ function Apple3DPromoSlider({
 
   return (
     <div className="relative h-full w-full flex flex-col items-center justify-center px-4 py-5 md:px-10 md:py-7 overflow-hidden">
-      {/* Studio light ambient glow */}
-      <div className="pointer-events-none absolute -top-28 left-1/3 h-96 w-96 rounded-full bg-primary/10 blur-3xl" />
-      <div className="pointer-events-none absolute -bottom-24 right-1/4 h-80 w-80 rounded-full bg-rose-200/30 blur-3xl" />
-
-      {/* 3D Perspective Stage */}
       <div
         className="relative w-full max-w-6xl flex-1 min-h-0 flex items-center justify-center"
         style={{ perspective: '1600px' }}
       >
-        {/* Left peeking 3D card */}
         {total > 1 && (
           <div
             onClick={() => setIdx(prevIdx)}
-            className="hidden md:block absolute left-2 lg:left-6 w-[38%] h-[76%] rounded-[2rem] overflow-hidden border-[5px] border-white bg-white cursor-pointer transition-all duration-700 ease-out opacity-70 hover:opacity-85"
+            className="hidden md:block absolute left-2 lg:left-6 w-[38%] h-[76%] rounded-[2rem] overflow-hidden border-[5px] border-white/90 bg-white cursor-pointer transition-all duration-700 ease-out opacity-75 hover:opacity-90"
             style={{
               transform: 'translateX(-6%) rotateY(22deg) scale(0.86)',
-              boxShadow: '0 26px 60px -18px rgba(15, 23, 42, 0.18)',
+              boxShadow: '0 26px 60px -18px rgba(74, 8, 24, 0.22)',
               zIndex: 5,
             }}
           >
             <PromoSlideMedia item={items[prevIdx]} active={false} single={false} />
-            <div className="absolute inset-0 bg-white/15 backdrop-blur-[1px]" />
+            <div className="absolute inset-0 bg-[#FDF5F5]/20 backdrop-blur-[1px]" />
           </div>
         )}
 
-        {/* Right peeking 3D card */}
         {total > 2 && (
           <div
             onClick={() => setIdx(nextIdx)}
-            className="hidden md:block absolute right-2 lg:right-6 w-[38%] h-[76%] rounded-[2rem] overflow-hidden border-[5px] border-white bg-white cursor-pointer transition-all duration-700 ease-out opacity-70 hover:opacity-85"
+            className="hidden md:block absolute right-2 lg:right-6 w-[38%] h-[76%] rounded-[2rem] overflow-hidden border-[5px] border-white/90 bg-white cursor-pointer transition-all duration-700 ease-out opacity-75 hover:opacity-90"
             style={{
               transform: 'translateX(6%) rotateY(-22deg) scale(0.86)',
-              boxShadow: '0 26px 60px -18px rgba(15, 23, 42, 0.18)',
+              boxShadow: '0 26px 60px -18px rgba(74, 8, 24, 0.22)',
               zIndex: 5,
             }}
           >
             <PromoSlideMedia item={items[nextIdx]} active={false} single={false} />
-            <div className="absolute inset-0 bg-white/15 backdrop-blur-[1px]" />
+            <div className="absolute inset-0 bg-[#FDF5F5]/20 backdrop-blur-[1px]" />
           </div>
         )}
 
-        {/* Center Hero 3D Card */}
         <div
           key={`${idx}-${cur.url}`}
-          className="relative w-full md:w-[70%] lg:w-[66%] h-[92%] rounded-[2.25rem] overflow-hidden border-[6px] border-white bg-white transition-all duration-700 ease-out animate-[cfdCardEnter_520ms_cubic-bezier(0.22,1,0.36,1)]"
+          className="relative w-full md:w-[70%] lg:w-[66%] h-[92%] rounded-[2.25rem] overflow-hidden border-[6px] border-white/95 bg-white transition-all duration-700 ease-out animate-[cfdCardEnter_520ms_cubic-bezier(0.22,1,0.36,1)]"
           style={{
             boxShadow:
-              '0 38px 90px -20px rgba(15, 23, 42, 0.25), 0 12px 32px -12px rgba(217, 30, 42, 0.18)',
+              '0 38px 90px -20px rgba(74, 8, 24, 0.28), 0 12px 32px -12px rgba(217, 30, 42, 0.18)',
             zIndex: 20,
           }}
         >
           <PromoSlideMedia item={cur} active single={total < 2} onEnded={next} />
 
-          {/* Subtle bottom cinema gradient only when caption exists */}
           {(cur.title || cur.subtitle || cur.price_label) && (
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/75 via-black/25 to-transparent" />
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-[#2A040E]/85 via-[#4A0818]/30 to-transparent" />
           )}
 
-          {/* Top Floating Badge */}
           {cur.badge && (
-            <div className="absolute top-5 left-5 z-10 inline-flex items-center gap-1.5 rounded-full bg-primary text-primary-foreground px-4 py-1.5 text-xs font-extrabold tracking-wider uppercase shadow-lg shadow-primary/30">
+            <div className="absolute top-5 left-5 z-10 inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-primary to-[#6E0D25] text-white px-4 py-1.5 text-xs font-bold tracking-wider uppercase shadow-lg">
               <Sparkles className="h-3.5 w-3.5" /> {cur.badge}
             </div>
           )}
 
-          {/* Bottom Floating Caption + Price Pill */}
           {(cur.title || cur.subtitle || cur.price_label) && (
             <div className="absolute inset-x-6 bottom-6 z-10 flex items-end justify-between gap-4">
               <div className="min-w-0">
                 {cur.title && (
-                  <h2 className="text-2xl md:text-4xl font-black text-white drop-shadow-md leading-tight">
+                  <h2 className="text-2xl md:text-4xl font-bold text-white drop-shadow-md leading-tight">
                     {cur.title}
                   </h2>
                 )}
                 {cur.subtitle && (
-                  <p className="text-sm md:text-lg text-white/90 mt-1 drop-shadow">
+                  <p className="text-sm md:text-base text-white/90 mt-1 drop-shadow">
                     {cur.subtitle}
                   </p>
                 )}
               </div>
               {cur.price_label && (
-                <div className="shrink-0 rounded-2xl bg-white text-slate-950 font-black px-5 py-2.5 text-lg md:text-2xl shadow-2xl">
+                <div className="shrink-0 rounded-full bg-white/95 backdrop-blur-md text-[#4A0818] font-bold pos-number px-5 py-2.5 text-lg md:text-2xl shadow-2xl">
                   {cur.price_label}
                 </div>
               )}
@@ -255,9 +237,8 @@ function Apple3DPromoSlider({
         </div>
       </div>
 
-      {/* Apple-style Floating Pill Pagination */}
       {total > 1 && (
-        <div className="shrink-0 mt-4 flex items-center gap-2 rounded-full bg-white/90 backdrop-blur-md border border-slate-200/80 px-3.5 py-2 shadow-md">
+        <div className="shrink-0 mt-4 flex items-center gap-2 rounded-full bg-white/75 backdrop-blur-xl border border-white px-3.5 py-2 shadow-md">
           {items.map((_, i) => (
             <button
               key={i}
@@ -266,7 +247,7 @@ function Apple3DPromoSlider({
               aria-label={`Slide ${i + 1}`}
               className={cn(
                 'h-2 rounded-full transition-all duration-300',
-                i === idx % total ? 'w-7 bg-primary' : 'w-2 bg-slate-300 hover:bg-slate-400'
+                i === idx % total ? 'w-7 bg-[#6E0D25]' : 'w-2 bg-[#6E0D25]/25 hover:bg-[#6E0D25]/45'
               )}
             />
           ))}
@@ -278,8 +259,7 @@ function Apple3DPromoSlider({
 
 /**
  * Left Panel during Ordering:
- * Fanned / Stacked 3D Menu Photo Cards (Polaroid-style rounded white borders + deep shadow)
- * matching the user's reference image #1, plus a compact rotating upsell strip at the bottom.
+ * Fanned / Stacked 3D Menu Photo Cards inside a Liquid Glass blush-pearl container.
  */
 function StackedMenuCards({
   items,
@@ -288,13 +268,7 @@ function StackedMenuCards({
   items: CfdCartItem[];
   promos: CfdPromoItem[];
 }) {
-  // Show up to 4 cards in the fanned stack; newest ordered item sits on top in front
-  const visible = useMemo(() => {
-    const slice = items.slice(-4);
-    return slice;
-  }, [items]);
-
-  const featured = visible[visible.length - 1];
+  const visible = useMemo(() => items.slice(-4), [items]);
   const [promoIdx, setPromoIdx] = useState(0);
   useEffect(() => {
     if (promos.length < 2) return;
@@ -303,47 +277,24 @@ function StackedMenuCards({
   }, [promos.length]);
   const activePromo = promos[promoIdx % Math.max(promos.length, 1)];
 
-  // Fan geometry: back cards peek out left & right just like reference image #1
   const getCardStyle = (indexInVisible: number, count: number): React.CSSProperties => {
     if (count === 1) {
-      return {
-        transform: 'translate(0px, 0px) rotate(0deg) scale(1)',
-        zIndex: 30,
-      };
+      return { transform: 'translate(0px, 0px) rotate(0deg) scale(1)', zIndex: 30 };
     }
-    const fromFront = count - 1 - indexInVisible; // 0 = front hero, 1 = left back, 2 = right back, 3 = far left
-    if (fromFront === 0) {
-      return {
-        transform: 'translate(0px, 14px) rotate(0deg) scale(1)',
-        zIndex: 30,
-      };
-    }
-    if (fromFront === 1) {
-      return {
-        transform: 'translate(-56px, -14px) rotate(-10deg) scale(0.92)',
-        zIndex: 20,
-      };
-    }
-    if (fromFront === 2) {
-      return {
-        transform: 'translate(58px, -8px) rotate(9deg) scale(0.90)',
-        zIndex: 15,
-      };
-    }
-    return {
-      transform: 'translate(-22px, -28px) rotate(-4deg) scale(0.84)',
-      zIndex: 10,
-    };
+    const fromFront = count - 1 - indexInVisible;
+    if (fromFront === 0) return { transform: 'translate(0px, 14px) rotate(0deg) scale(1)', zIndex: 30 };
+    if (fromFront === 1) return { transform: 'translate(-64px, -14px) rotate(-10deg) scale(0.92)', zIndex: 20 };
+    if (fromFront === 2) return { transform: 'translate(66px, -8px) rotate(9deg) scale(0.90)', zIndex: 15 };
+    return { transform: 'translate(-24px, -28px) rotate(-4deg) scale(0.84)', zIndex: 10 };
   };
 
   return (
-    <div className="h-full min-h-0 flex flex-col justify-between gap-4 p-4 md:p-6">
-      {/* Stacked 3D Cards Stage */}
+    <div className="h-full min-h-0 flex flex-col justify-between gap-4 p-5 md:p-7">
       <div className="flex-1 min-h-0 flex flex-col items-center justify-center relative">
-        {/* Soft crimson studio aura behind stack */}
-        <div className="pointer-events-none absolute h-64 w-64 rounded-full bg-primary/10 blur-3xl" />
+        {/* Soft crimson + burgundy liquid aura */}
+        <div className="pointer-events-none absolute h-72 w-72 rounded-full bg-gradient-to-tr from-[#8F112D]/20 via-primary/15 to-rose-200/30 blur-3xl" />
 
-        <div className="relative w-[240px] h-[300px] sm:w-[270px] sm:h-[340px] lg:w-[310px] lg:h-[380px] flex items-center justify-center">
+        <div className="relative w-[270px] h-[335px] sm:w-[300px] sm:h-[375px] lg:w-[340px] lg:h-[420px] flex items-center justify-center">
           {visible.map((it, idx) => {
             const isFront = idx === visible.length - 1;
             return (
@@ -352,11 +303,11 @@ function StackedMenuCards({
                 style={{
                   ...getCardStyle(idx, visible.length),
                   boxShadow: isFront
-                    ? '0 28px 60px -15px rgba(15, 23, 42, 0.24), 0 8px 24px -8px rgba(217, 30, 42, 0.16)'
-                    : '0 18px 40px -14px rgba(15, 23, 42, 0.18)',
+                    ? '0 30px 64px -16px rgba(74, 8, 24, 0.28), 0 10px 26px -10px rgba(217, 30, 42, 0.2)'
+                    : '0 18px 40px -14px rgba(74, 8, 24, 0.20)',
                 }}
                 className={cn(
-                  'absolute inset-0 rounded-[30px] border-[6px] border-white bg-white overflow-hidden transition-all duration-500 ease-out',
+                  'absolute inset-0 rounded-[32px] border-[6px] border-white bg-white overflow-hidden transition-all duration-500 ease-out',
                   isFront && 'animate-[cfdStackPop_420ms_cubic-bezier(0.22,1,0.36,1)]'
                 )}
               >
@@ -367,33 +318,32 @@ function StackedMenuCards({
                     className="h-full w-full object-cover"
                   />
                 ) : (
-                  <div className="h-full w-full bg-gradient-to-br from-rose-50 via-white to-red-50 flex flex-col items-center justify-center p-6 text-center">
-                    <div className="h-20 w-20 rounded-3xl bg-primary/10 text-primary flex items-center justify-center mb-3 shadow-inner">
+                  <div className="h-full w-full bg-gradient-to-br from-[#FFF4F3] via-white to-[#FDE8EA] flex flex-col items-center justify-center p-6 text-center">
+                    <div className="h-20 w-20 rounded-3xl bg-[#6E0D25]/10 text-[#6E0D25] flex items-center justify-center mb-3 shadow-inner">
                       <Coffee className="h-10 w-10" />
                     </div>
-                    <p className="font-extrabold text-slate-800 text-lg leading-snug line-clamp-3">
+                    <p className="font-bold text-[#3D0614] text-lg leading-snug line-clamp-3">
                       {it.product_name}
                     </p>
                   </div>
                 )}
 
-                {/* Subtle glass bottom caption on the front card */}
                 {isFront && (
                   <>
-                    <div className="pointer-events-none absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-black/75 via-black/30 to-transparent" />
-                    <div className="absolute top-3.5 right-3.5 rounded-full bg-primary text-primary-foreground px-3 py-1 text-xs font-black shadow-lg tabular-nums">
+                    <div className="pointer-events-none absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-[#2B040E]/85 via-[#4A0818]/35 to-transparent" />
+                    <div className="absolute top-3.5 right-3.5 rounded-full bg-gradient-to-r from-primary to-[#6E0D25] text-white px-3.5 py-1 text-xs font-bold pos-number shadow-lg">
                       {it.qty}×
                     </div>
                     <div className="absolute inset-x-4 bottom-4 text-white">
-                      <p className="font-black text-lg md:text-xl leading-tight drop-shadow line-clamp-2">
+                      <h3 className="font-bold text-lg md:text-xl leading-tight drop-shadow line-clamp-2">
                         {it.product_name}
-                      </p>
+                      </h3>
                       {it.modifiers && it.modifiers.length > 0 && (
-                        <p className="text-xs text-white/85 mt-0.5 truncate">
+                        <p className="text-xs text-rose-100/90 mt-0.5 truncate">
                           {it.modifiers.join(' · ')}
                         </p>
                       )}
-                      <p className="text-sm font-extrabold text-white mt-1 tabular-nums">
+                      <p className="text-sm font-bold pos-number text-white mt-1">
                         {fmtRp(it.subtotal)}
                       </p>
                     </div>
@@ -404,45 +354,38 @@ function StackedMenuCards({
           })}
         </div>
 
-        {/* Item counter pill under stack */}
-        {items.length > 1 && (
-          <div className="mt-7 inline-flex items-center gap-2 rounded-full bg-white border border-slate-200/80 px-4 py-1.5 text-xs font-bold text-slate-600 shadow-sm">
-            <span className="h-2 w-2 rounded-full bg-primary" />
-            {items.length} menu dipilih · total {items.reduce((s, i) => s + i.qty, 0)} item
-          </div>
-        )}
+        {/* Liquid glass item counter pill */}
+        <div className="mt-8 inline-flex items-center gap-2 rounded-full bg-white/80 backdrop-blur-xl border border-white px-4 py-1.5 text-xs font-semibold text-[#5A081E] shadow-sm">
+          <span className="h-2 w-2 rounded-full bg-primary" />
+          {items.length} menu dipilih · <span className="pos-number font-bold">{items.reduce((s, i) => s + i.qty, 0)} item</span>
+        </div>
       </div>
 
-      {/* Compact Upsell Promo Strip at Bottom-Left */}
+      {/* Liquid Glass Upsell Strip */}
       {activePromo && (
-        <div
-          className="shrink-0 rounded-2xl bg-white border border-slate-100 p-2.5 flex items-center gap-3 transition-all"
-          style={{ boxShadow: '0 12px 32px -12px rgba(15, 23, 42, 0.1)' }}
-        >
-          <div className="h-14 w-14 rounded-xl overflow-hidden bg-slate-100 shrink-0">
+        <div className="shrink-0 rounded-2xl bg-white/80 backdrop-blur-xl border border-white p-2.5 flex items-center gap-3 shadow-sm">
+          <div className="h-14 w-14 rounded-xl overflow-hidden bg-rose-50 shrink-0">
             {activePromo.type === 'image' ? (
               <img src={activePromo.url} alt={activePromo.title || 'Promo'} className="h-full w-full object-cover" />
             ) : (
-              <div className="h-full w-full bg-primary/10 text-primary flex items-center justify-center">
+              <div className="h-full w-full bg-[#6E0D25]/10 text-[#6E0D25] flex items-center justify-center">
                 <Sparkles className="h-6 w-6" />
               </div>
             )}
           </div>
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5">
-              <span className="rounded-full bg-primary/10 text-primary px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider">
-                {activePromo.badge || 'REKOMENDASI'}
-              </span>
-            </div>
-            <p className="font-bold text-sm text-slate-900 truncate mt-0.5">
+            <span className="inline-block rounded-full bg-[#6E0D25]/10 text-[#6E0D25] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider">
+              {activePromo.badge || 'REKOMENDASI'}
+            </span>
+            <p className="font-semibold text-sm text-[#2B0A12] truncate mt-0.5">
               {activePromo.title || 'Tambah menu promo spesial hari ini!'}
             </p>
             {activePromo.subtitle && (
-              <p className="text-xs text-slate-500 truncate">{activePromo.subtitle}</p>
+              <p className="text-xs text-[#7D5861] truncate">{activePromo.subtitle}</p>
             )}
           </div>
           {activePromo.price_label && (
-            <span className="shrink-0 rounded-xl bg-primary text-primary-foreground px-3 py-1.5 text-xs font-black shadow-sm">
+            <span className="shrink-0 rounded-full bg-gradient-to-r from-primary to-[#6E0D25] text-white px-3.5 py-1.5 text-xs font-bold pos-number shadow-sm">
               {activePromo.price_label}
             </span>
           )}
@@ -454,8 +397,8 @@ function StackedMenuCards({
 
 /**
  * Customer-Facing Display (CFD / Display Pelanggan)
- * - Standby: Apple 3D CoverFlow Auto-Slider
- * - Ordering: Left 3D Stacked Menu Photo Cards + Right Clean White Receipt & Floating Invoice Card (Flow F&B crimson accent)
+ * - Uses exact POS Kasir typography (`pos-canvas` → Manrope body + Sora headings & `pos-number`)
+ * - Liquid Glass surfaces with rich Burgundy & Crimson Red accents
  */
 export default function POSCustomerDisplay() {
   const { userProfile } = useAuth();
@@ -589,17 +532,17 @@ export default function POSCustomerDisplay() {
   if (!branchId) {
     const press = (d: string) => setCodeInput((v) => (d === '⌫' ? v.slice(0, -1) : (v + d).slice(0, 6)));
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F6F7FA] p-6">
+      <div className="pos-canvas min-h-screen flex items-center justify-center p-6" style={{ background: 'radial-gradient(60% 50% at 15% 10%, rgba(143,17,45,0.12), transparent 70%), radial-gradient(50% 50% at 85% 90%, rgba(217,30,42,0.10), transparent 70%), #FBF5F6' }}>
         <div
-          className="w-full max-w-md rounded-[2rem] bg-white border border-slate-100 p-8 text-center space-y-5"
-          style={{ boxShadow: '0 24px 60px -18px rgba(15, 23, 42, 0.14)' }}
+          className="w-full max-w-md rounded-[2rem] bg-white/80 backdrop-blur-2xl border border-white p-8 text-center space-y-5"
+          style={{ boxShadow: '0 24px 60px -18px rgba(74, 8, 24, 0.16), inset 0 1px 0 rgba(255,255,255,0.95)' }}
         >
-          <div className="mx-auto h-14 w-14 rounded-2xl bg-primary/10 text-primary flex items-center justify-center">
+          <div className="mx-auto h-14 w-14 rounded-2xl bg-gradient-to-br from-primary to-[#6E0D25] text-white flex items-center justify-center shadow-lg shadow-[#6E0D25]/25">
             <ShoppingBag className="h-7 w-7" />
           </div>
           <div>
-            <p className="text-2xl font-black text-slate-900">Hubungkan Display Pelanggan</p>
-            <p className="text-slate-500 text-sm mt-1">
+            <h1 className="text-2xl font-bold text-[#2B0A12]">Hubungkan Display Pelanggan</h1>
+            <p className="text-[#6E4B53] text-sm mt-1">
               Scan QR di POS Kasir → tombol <b>Display</b>, atau masukkan 6 digit kode cabang.
             </p>
           </div>
@@ -609,7 +552,7 @@ export default function POSCustomerDisplay() {
             value={codeInput}
             onChange={(e) => setCodeInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
             onKeyDown={(e) => e.key === 'Enter' && codeInput.length === 6 && pairWith(codeInput)}
-            className="w-full text-center text-5xl font-black tracking-[0.4em] rounded-2xl border-2 border-slate-200 bg-slate-50 py-4 text-slate-900 focus:outline-none focus:border-primary focus:ring-4 focus:ring-primary/15"
+            className="w-full text-center text-4xl font-bold pos-number tracking-[0.4em] rounded-2xl border-2 border-[#6E0D25]/20 bg-white/90 py-4 text-[#2B0A12] focus:outline-none focus:border-[#6E0D25] focus:ring-4 focus:ring-[#6E0D25]/15"
             placeholder="••••••"
           />
           <div className="grid grid-cols-3 gap-3">
@@ -618,10 +561,10 @@ export default function POSCustomerDisplay() {
                 key={d}
                 onClick={() => (d === 'OK' ? codeInput.length === 6 && pairWith(codeInput) : press(d))}
                 className={cn(
-                  'h-16 rounded-2xl text-2xl font-bold transition active:scale-[0.97]',
+                  'h-15 py-3.5 rounded-2xl text-xl font-bold pos-number transition active:scale-[0.97]',
                   d === 'OK'
-                    ? 'bg-primary text-primary-foreground shadow-lg shadow-primary/25'
-                    : 'bg-slate-100 text-slate-800 hover:bg-slate-200/80'
+                    ? 'bg-gradient-to-r from-primary to-[#6E0D25] text-white shadow-lg shadow-[#6E0D25]/25'
+                    : 'bg-white/90 border border-[#6E0D25]/10 text-[#3D0614] hover:bg-rose-50'
                 )}
               >
                 {d}
@@ -651,8 +594,35 @@ export default function POSCustomerDisplay() {
   });
 
   return (
-    <div className="h-[100dvh] w-screen overflow-hidden bg-[#F6F7FA] text-slate-900 flex flex-col select-none">
+    <div
+      className="pos-canvas relative isolate h-[100dvh] w-screen overflow-hidden flex flex-col select-none"
+      style={{
+        background:
+          'radial-gradient(48% 46% at 8% 12%, rgba(217, 30, 42, 0.12), transparent 72%), radial-gradient(46% 50% at 92% 88%, rgba(106, 11, 36, 0.16), transparent 72%), linear-gradient(155deg, #FDF8F8 0%, #F7EFF1 55%, #F4E9EC 100%)',
+      }}
+    >
       <style>{`
+        .cfd-liquid-card {
+          background: linear-gradient(145deg, rgba(255, 255, 255, 0.76) 0%, rgba(255, 248, 249, 0.56) 100%);
+          backdrop-filter: blur(28px) saturate(175%);
+          -webkit-backdrop-filter: blur(28px) saturate(175%);
+          border: 1.5px solid rgba(255, 255, 255, 0.88);
+          box-shadow: 0 26px 60px -22px rgba(74, 8, 24, 0.16), inset 0 1.5px 0 rgba(255, 255, 255, 0.95);
+        }
+        .cfd-burgundy-glass {
+          background: linear-gradient(158deg, rgba(138, 16, 46, 0.94) 0%, rgba(92, 9, 31, 0.96) 52%, rgba(62, 5, 21, 0.98) 100%);
+          backdrop-filter: blur(30px) saturate(165%);
+          -webkit-backdrop-filter: blur(30px) saturate(165%);
+          border: 1.5px solid rgba(255, 255, 255, 0.22);
+          box-shadow: 0 30px 70px -20px rgba(62, 5, 21, 0.48), inset 0 1.5px 0 rgba(255, 255, 255, 0.28);
+        }
+        .cfd-blush-summary {
+          background: linear-gradient(145deg, rgba(255, 246, 245, 0.96) 0%, rgba(255, 232, 229, 0.92) 100%);
+          backdrop-filter: blur(20px);
+          -webkit-backdrop-filter: blur(20px);
+          border: 1px solid rgba(255, 255, 255, 0.95);
+          box-shadow: 0 14px 34px -14px rgba(42, 3, 14, 0.35), inset 0 1px 0 rgba(255, 255, 255, 1);
+        }
         @keyframes cfdCardEnter {
           0% { opacity: 0.4; transform: scale(0.95) translateY(8px); }
           100% { opacity: 1; transform: scale(1) translateY(0); }
@@ -663,25 +633,31 @@ export default function POSCustomerDisplay() {
         }
       `}</style>
 
-      {/* Clean White Modern Top Header (inspired by Hiddenfolk / Apple tablet UI) */}
-      <header className="shrink-0 h-14 px-5 md:px-7 bg-white/85 backdrop-blur-xl border-b border-slate-200/70 flex items-center justify-between gap-4">
+      {/* Ambient decorative liquid blobs */}
+      <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
+        <div className="absolute -top-24 -left-20 h-96 w-96 rounded-full bg-primary/10 blur-3xl" />
+        <div className="absolute -bottom-24 right-1/3 h-80 w-80 rounded-full bg-[#6E0D25]/12 blur-3xl" />
+      </div>
+
+      {/* Liquid Glass Top Header */}
+      <header className="shrink-0 mx-3 md:mx-5 mt-3 h-14 px-4 md:px-6 rounded-2xl cfd-liquid-card flex items-center justify-between gap-4">
         <div className="flex items-center gap-3 min-w-0">
-          <span className="h-8 w-8 rounded-xl bg-primary text-primary-foreground font-black text-sm flex items-center justify-center shadow-sm shadow-primary/30 shrink-0">
+          <span className="h-9 w-9 rounded-xl bg-gradient-to-br from-primary to-[#6E0D25] text-white font-bold pos-number text-sm flex items-center justify-center shadow-md shadow-[#6E0D25]/25 shrink-0">
             {tenantName.charAt(0).toUpperCase()}
           </span>
           <div className="min-w-0 leading-tight">
             <div className="flex items-center gap-2">
-              <span className="text-base md:text-lg font-black tracking-tight text-slate-900 truncate">
+              <h2 className="text-base md:text-lg font-bold tracking-tight text-[#2B0A12] truncate">
                 {tenantName}
-              </span>
+              </h2>
               {branchName && (
-                <span className="hidden sm:inline text-xs font-medium text-slate-400 truncate">
+                <span className="hidden sm:inline text-xs font-medium text-[#7D5861] truncate">
                   · {branchName}
                 </span>
               )}
             </div>
             {(live?.member_name || live?.customer_name) && isOrdering && (
-              <p className="text-[11px] font-semibold text-primary truncate">
+              <p className="text-[11px] font-semibold text-[#8F112D] truncate">
                 Halo, {live.member_name || live.customer_name} — selamat menikmati!
               </p>
             )}
@@ -689,18 +665,18 @@ export default function POSCustomerDisplay() {
         </div>
 
         <div className="flex items-center gap-3 shrink-0">
-          <span className="hidden md:inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-[11px] font-semibold text-slate-600">
+          <span className="hidden md:inline-flex items-center gap-1.5 rounded-full bg-white/75 border border-white px-3 py-1 text-[11px] font-semibold text-[#5A081E] shadow-sm">
             <span className={cn('h-2 w-2 rounded-full', connected ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500')} />
             <Wifi className="h-3 w-3" />
             {connected ? 'Live' : 'Sync'}
           </span>
           <div className="text-right leading-tight">
-            <p className="text-sm md:text-base font-black tabular-nums text-slate-900">{timeStr}</p>
-            <p className="text-[10px] font-medium text-slate-400 hidden sm:block">{dateStr}</p>
+            <p className="text-sm md:text-base font-bold pos-number text-[#2B0A12]">{timeStr}</p>
+            <p className="text-[10px] font-medium text-[#7D5861] hidden sm:block">{dateStr}</p>
           </div>
           <button
             onClick={toggleFullscreen}
-            className="h-9 w-9 rounded-xl bg-slate-100 hover:bg-slate-200/80 text-slate-700 flex items-center justify-center transition"
+            className="h-9 w-9 rounded-xl bg-white/80 hover:bg-white border border-white text-[#5A081E] flex items-center justify-center shadow-sm transition"
             title={isFullscreen ? 'Keluar layar penuh' : 'Layar penuh'}
           >
             {isFullscreen ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
@@ -708,42 +684,39 @@ export default function POSCustomerDisplay() {
         </div>
       </header>
 
-      {/* Main Canvas */}
+      {/* Main Stage */}
       <main className="flex-1 min-h-0 relative overflow-hidden">
         {isPaid ? (
-          /* Clean White & Emerald/Crimson Celebratory Thank-You Screen */
+          /* Celebratory Burgundy & Liquid Glass Thank-You Card */
           <div className="h-full w-full flex items-center justify-center p-6">
-            <div
-              className="max-w-lg w-full rounded-[2.25rem] bg-white border border-slate-100 p-8 md:p-10 text-center space-y-5 animate-[cfdCardEnter_420ms_ease-out]"
-              style={{ boxShadow: '0 28px 70px -18px rgba(15, 23, 42, 0.14)' }}
-            >
-              <div className="mx-auto h-20 w-20 rounded-full bg-emerald-50 border-2 border-emerald-500/30 flex items-center justify-center">
+            <div className="cfd-liquid-card max-w-lg w-full rounded-[2.5rem] p-8 md:p-10 text-center space-y-5 animate-[cfdCardEnter_420ms_ease-out]">
+              <div className="mx-auto h-20 w-20 rounded-full bg-emerald-500/15 border-2 border-emerald-500/40 flex items-center justify-center">
                 <CheckCircle2 className="h-11 w-11 text-emerald-600" />
               </div>
               <div>
-                <h1 className="text-3xl md:text-4xl font-black tracking-tight text-slate-900">Terima Kasih!</h1>
-                <p className="text-slate-500 mt-1 text-sm md:text-base">Pembayaran berhasil diproses</p>
+                <h1 className="text-3xl md:text-4xl font-bold tracking-tight text-[#2B0A12]">Terima Kasih!</h1>
+                <p className="text-[#7D5861] mt-1 text-sm md:text-base">Pembayaran berhasil diproses</p>
               </div>
-              <div className="rounded-2xl bg-slate-50 border border-slate-100 p-5 space-y-2.5 text-left">
-                <div className="flex justify-between text-sm text-slate-500">
+              <div className="rounded-2xl bg-white/80 border border-white p-5 space-y-2.5 text-left shadow-sm">
+                <div className="flex justify-between text-sm text-[#7D5861]">
                   <span>Total Dibayar</span>
-                  <span className="font-black text-slate-900 tabular-nums">{fmtRp(live?.total || 0)}</span>
+                  <span className="font-bold pos-number text-[#2B0A12]">{fmtRp(live?.total || 0)}</span>
                 </div>
                 {live?.payment_method && (
-                  <div className="flex justify-between text-sm text-slate-500">
+                  <div className="flex justify-between text-sm text-[#7D5861]">
                     <span>Metode Bayar</span>
-                    <span className="font-bold text-slate-800 uppercase">{live.payment_method}</span>
+                    <span className="font-bold text-[#4A0818] uppercase">{live.payment_method}</span>
                   </div>
                 )}
                 {(live?.change_amount || 0) > 0 && (
-                  <div className="flex justify-between text-lg font-black text-emerald-600 pt-2.5 border-t border-slate-200/80">
+                  <div className="flex justify-between text-lg font-bold pos-number text-emerald-600 pt-2.5 border-t border-rose-100">
                     <span>Kembalian</span>
-                    <span className="tabular-nums">{fmtRp(live?.change_amount || 0)}</span>
+                    <span>{fmtRp(live?.change_amount || 0)}</span>
                   </div>
                 )}
               </div>
               {live?.queue_number && (
-                <div className="inline-flex items-center gap-2 rounded-full bg-primary text-primary-foreground px-6 py-2.5 text-sm font-black shadow-lg shadow-primary/25">
+                <div className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-primary to-[#6E0D25] text-white px-6 py-2.5 text-sm font-bold pos-number shadow-lg shadow-[#6E0D25]/30">
                   Nomor Antrean #{String(live.queue_number).padStart(3, '0')}
                 </div>
               )}
@@ -759,224 +732,173 @@ export default function POSCustomerDisplay() {
             welcomeSubtitle={config?.cfd_welcome_subtitle}
           />
         ) : (
-          /* Ordering Mode: Left 3D Stacked Menu Photo Cards + Right Clean White Receipt & Floating Invoice Card */
-          <div className="h-full p-3 md:p-5 grid grid-cols-1 md:grid-cols-[1.05fr_1fr] gap-4 md:gap-6 max-w-[1440px] mx-auto">
-            {/* LEFT: 3D Stacked Photo Cards + Compact Upsell Strip */}
-            <section
-              className="hidden md:flex flex-col min-h-0 rounded-[2rem] bg-white/75 backdrop-blur-xl border border-white overflow-hidden"
-              style={{ boxShadow: '0 20px 50px -18px rgba(15, 23, 42, 0.08)' }}
-            >
+          /* Ordering Mode: Left Liquid Glass 3D Stacked Cards + Right Burgundy Liquid Glass Cart & Blush Summary */
+          <div className="h-full p-3 md:p-5 grid grid-cols-1 md:grid-cols-[1.05fr_1fr] gap-4 md:gap-5 max-w-[1440px] mx-auto">
+            {/* LEFT: Liquid Glass 3D Stacked Menu Photo Cards */}
+            <section className="hidden md:flex flex-col min-h-0 rounded-[2.25rem] cfd-liquid-card overflow-hidden">
               <StackedMenuCards items={items} promos={promoSlides} />
             </section>
 
-            {/* RIGHT: Clean White Receipt Table + Floating Invoice Card (Reference Image #2) */}
-            <section className="h-full min-h-0 flex flex-col gap-3.5">
-              {/* Top Clean Receipt Card */}
-              <div
-                className="flex-1 min-h-0 rounded-[2rem] bg-white border border-slate-100 flex flex-col overflow-hidden"
-                style={{ boxShadow: '0 18px 45px -16px rgba(15, 23, 42, 0.08)' }}
-              >
-                {/* Receipt Header */}
-                <div className="shrink-0 px-6 pt-5 pb-3.5 border-b border-dashed border-slate-200 flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="text-xs font-extrabold uppercase tracking-[0.18em] text-primary">
-                      {tenantName}
-                    </p>
-                    <p className="text-[11px] text-slate-400 mt-0.5">
-                      {dateStr} · {timeStr} WIB
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
+            {/* RIGHT: Burgundy Liquid Glass Cart + Warm Blush Summary Card (Reference Image #2) */}
+            <section className="h-full min-h-0 rounded-[2.25rem] cfd-burgundy-glass text-white flex flex-col overflow-hidden p-5 md:p-6 gap-4">
+              {/* Top Header inside Burgundy Card */}
+              <div className="shrink-0 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2.5">
+                    <h2 className="text-xl md:text-2xl font-bold tracking-tight text-white">
+                      Pesanan Anda
+                    </h2>
                     {live?.order_type && (
-                      <span className="rounded-full bg-primary/10 text-primary px-3 py-1 text-xs font-bold">
+                      <span className="rounded-full bg-white/15 border border-white/20 px-3 py-0.5 text-xs font-semibold text-rose-50">
                         {modeLabel(live.order_type)}
                         {live.table_number ? ` · Meja ${live.table_number}` : ''}
                       </span>
                     )}
                   </div>
+                  <p className="text-xs text-rose-200/80 mt-0.5">
+                    {dateStr} · {timeStr} WIB
+                  </p>
                 </div>
 
-                {/* Member Info Strip */}
-                {(live?.member_name || live?.customer_name) && (
-                  <div className="shrink-0 mx-6 mt-3 rounded-xl bg-rose-50/70 border border-primary/15 px-3.5 py-2 flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <UserCheck className="h-4 w-4 text-primary shrink-0" />
-                      <span className="text-xs font-bold text-slate-800 truncate">
-                        {live.member_name || live.customer_name}
-                      </span>
-                    </div>
-                    {live.member_points != null && (
-                      <span className="shrink-0 rounded-full bg-primary text-primary-foreground px-2.5 py-0.5 text-[11px] font-extrabold tabular-nums">
-                        {live.member_points.toLocaleString('id-ID')} poin
-                      </span>
-                    )}
+                {/* Warm Cream Item Count Pill (like "3" badge in Reference Image #2) */}
+                <div className="h-11 min-w-11 px-3 rounded-full bg-[#FFE2C8] text-[#4A0818] font-bold pos-number text-base flex items-center justify-center shadow-md shrink-0">
+                  {totalQty}
+                </div>
+              </div>
+
+              {/* Member Glass Strip */}
+              {(live?.member_name || live?.customer_name) && (
+                <div className="shrink-0 rounded-2xl bg-white/12 backdrop-blur-md border border-white/20 px-4 py-2 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <UserCheck className="h-4 w-4 text-[#FFE2C8] shrink-0" />
+                    <span className="text-xs md:text-sm font-semibold text-white truncate">
+                      {live.member_name || live.customer_name}
+                    </span>
                   </div>
-                )}
-
-                {/* ORDER Table Header */}
-                <div className="shrink-0 px-6 pt-3.5 pb-1.5 grid grid-cols-[1fr_44px_100px] gap-2 text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
-                  <span>Order</span>
-                  <span className="text-center">Qty</span>
-                  <span className="text-right">Harga</span>
+                  {live.member_points != null && (
+                    <span className="shrink-0 rounded-full bg-[#FFE2C8] text-[#4A0818] px-3 py-0.5 text-xs font-bold pos-number">
+                      {live.member_points.toLocaleString('id-ID')} poin
+                    </span>
+                  )}
                 </div>
+              )}
 
-                {/* Scrollable Clean Itemized Table */}
-                <div className="flex-1 min-h-0 overflow-y-auto px-6 pb-3 divide-y divide-slate-100">
-                  {items.map((it, idx) => (
+              {/* Scrollable Item List with Circular Thumbnails & White Price Pills (Exact Reference Image #2) */}
+              <div className="flex-1 min-h-0 overflow-y-auto pr-1 space-y-2.5">
+                {items.map((it, idx) => {
+                  const isNewest = idx === items.length - 1;
+                  return (
                     <div
                       key={it.line_id || `${it.product_name}-${idx}`}
                       className={cn(
-                        'py-2.5 grid grid-cols-[1fr_44px_100px] gap-2 items-start transition-colors',
-                        idx === items.length - 1 && 'bg-primary/[0.03] -mx-3 px-3 rounded-xl border-b-0'
+                        'rounded-2xl px-3.5 py-2.5 flex items-center gap-3.5 transition-all',
+                        isNewest
+                          ? 'bg-white/16 border border-white/25 shadow-lg'
+                          : 'bg-white/[0.07] border border-white/10'
                       )}
                     >
-                      <div className="min-w-0">
-                        <p className="font-bold text-sm md:text-[15px] text-slate-900 leading-snug">
+                      {/* Circular product photo */}
+                      <div className="relative h-12 w-12 rounded-full overflow-hidden bg-white/20 ring-2 ring-white/30 shrink-0">
+                        {it.image_url ? (
+                          <img src={it.image_url} alt={it.product_name} className="h-full w-full object-cover" />
+                        ) : (
+                          <div className="h-full w-full flex items-center justify-center text-rose-100">
+                            <Coffee className="h-5 w-5" />
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Name + modifiers + qty */}
+                      <div className="flex-1 min-w-0">
+                        <p className="font-semibold text-sm md:text-[15px] text-white leading-snug truncate">
                           {it.product_name}
                         </p>
-                        {it.modifiers && it.modifiers.length > 0 && (
-                          <p className="text-[11px] text-slate-400 truncate mt-0.5">
-                            {it.modifiers.join(', ')}
-                          </p>
-                        )}
-                        {it.notes && (
-                          <p className="text-[11px] text-slate-400 italic truncate">{it.notes}</p>
-                        )}
+                        <p className="text-xs text-rose-200/85 truncate mt-0.5">
+                          {it.modifiers && it.modifiers.length > 0 ? `${it.modifiers.join(', ')} · ` : ''}
+                          <span className="pos-number font-semibold text-[#FFE2C8]">×{it.qty}</span>
+                          {it.notes ? ` · ${it.notes}` : ''}
+                        </p>
                         {it.discount_item > 0 && (
-                          <p className="text-[11px] font-semibold text-emerald-600 mt-0.5">
-                            Diskon -{fmtRp(it.discount_item * it.qty)}
+                          <p className="text-[11px] font-semibold text-emerald-300 mt-0.5">
+                            Hemat {fmtRp(it.discount_item * it.qty)}
                           </p>
                         )}
                       </div>
-                      <span className="text-center text-sm font-bold text-slate-600 tabular-nums pt-0.5">
-                        {it.qty}
-                      </span>
-                      <span className="text-right text-sm md:text-[15px] font-extrabold text-slate-900 tabular-nums pt-0.5">
-                        {fmtRp(it.subtotal)}
-                      </span>
-                    </div>
-                  ))}
-                </div>
 
-                {/* Subtotal / Discount / Tax Breakdown */}
-                <div className="shrink-0 px-6 py-3 border-t border-dashed border-slate-200 bg-slate-50/60 space-y-1 text-xs">
-                  <div className="flex justify-between text-slate-500">
-                    <span>Subtotal</span>
-                    <span className="font-semibold text-slate-700 tabular-nums">{fmtRp(live?.subtotal || 0)}</span>
+                      {/* Crisp White Rounded Price Pill (Exact Reference Image #2) */}
+                      <div className="shrink-0 rounded-full bg-white text-[#4A0818] px-3.5 py-1.5 text-xs md:text-sm font-bold pos-number shadow-md">
+                        {fmtRp(it.subtotal)}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Nested Warm Blush Liquid-Glass Summary Card (Exact Reference Image #2) */}
+              <div className="shrink-0 rounded-[1.75rem] cfd-blush-summary p-4 md:p-5 text-[#3D0614] space-y-2.5">
+                <div className="space-y-1 text-xs md:text-sm">
+                  <div className="flex justify-between text-[#7D4B56]">
+                    <span>Subtotal ({totalQty} item)</span>
+                    <span className="font-semibold pos-number text-[#3D0614]">{fmtRp(live?.subtotal || 0)}</span>
                   </div>
                   {(live?.discount || 0) > 0 && (
-                    <div className="flex justify-between font-semibold text-emerald-600">
+                    <div className="flex justify-between font-semibold text-emerald-700">
                       <span className="flex items-center gap-1">
                         <Gift className="h-3.5 w-3.5" />
                         {live?.redemption_name ? `Tukar Poin (${live.redemption_name})` : 'Diskon / Promo'}
                       </span>
-                      <span className="tabular-nums">-{fmtRp(live?.discount || 0)}</span>
+                      <span className="pos-number">-{fmtRp(live?.discount || 0)}</span>
                     </div>
                   )}
                   {(live?.service_charge || 0) > 0 && (
-                    <div className="flex justify-between text-slate-500">
+                    <div className="flex justify-between text-[#7D4B56]">
                       <span>Service</span>
-                      <span className="tabular-nums">{fmtRp(live?.service_charge || 0)}</span>
+                      <span className="pos-number">{fmtRp(live?.service_charge || 0)}</span>
                     </div>
                   )}
                   {(live?.tax || 0) > 0 && (
-                    <div className="flex justify-between text-slate-500">
+                    <div className="flex justify-between text-[#7D4B56]">
                       <span>Pajak</span>
-                      <span className="tabular-nums">{fmtRp(live?.tax || 0)}</span>
+                      <span className="pos-number">{fmtRp(live?.tax || 0)}</span>
                     </div>
+                  )}
+                </div>
+
+                <div className="pt-2.5 border-t border-[#6E0D25]/15 flex items-end justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-semibold text-[#7D4B56]">Total Bayar</p>
+                    <p className="text-3xl md:text-4xl font-bold pos-number tracking-tight text-[#3D0614] leading-none mt-1">
+                      {fmtRp(live?.total || 0)}
+                    </p>
+                  </div>
+                  {(live?.estimated_points || 0) > 0 && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[#6E0D25]/10 text-[#6E0D25] px-3 py-1 text-xs font-bold">
+                      <Star className="h-3.5 w-3.5 fill-primary text-primary" /> +{live?.estimated_points} poin
+                    </span>
                   )}
                 </div>
               </div>
 
-              {/* Bottom Elevated Floating Invoice & Total Card (Exact Inspiration from Image #2) */}
-              <div
-                className="shrink-0 rounded-[2rem] bg-white border border-slate-100 p-5 space-y-4"
-                style={{
-                  boxShadow:
-                    '0 22px 50px -14px rgba(15, 23, 42, 0.13), 0 6px 20px -10px rgba(217, 30, 42, 0.14)',
-                }}
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className="text-lg font-black tracking-tight text-slate-900">Invoice</p>
-                    <p className="text-xs text-slate-400">
-                      {live?.member_name || live?.customer_name || 'Pelanggan'} · {totalQty} item
-                    </p>
-                  </div>
+              {/* Bottom Crisp White Pill Status Bar (Exact Reference Image #2 "Make Payment >>>" pill) */}
+              <div className="shrink-0 rounded-full bg-white px-5 py-2.5 flex items-center justify-between gap-3 shadow-xl">
+                <div className="flex items-center gap-2.5 min-w-0">
                   <span
                     className={cn(
-                      'inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-extrabold',
-                      live?.status === 'paying'
-                        ? 'bg-primary text-primary-foreground shadow-md shadow-primary/25 animate-pulse'
-                        : 'bg-amber-50 text-amber-700 border border-amber-200'
+                      'h-2.5 w-2.5 rounded-full shrink-0',
+                      live?.status === 'paying' ? 'bg-primary animate-pulse' : 'bg-amber-500'
                     )}
-                  >
-                    <span
-                      className={cn(
-                        'h-1.5 w-1.5 rounded-full',
-                        live?.status === 'paying' ? 'bg-white' : 'bg-amber-500'
-                      )}
-                    />
-                    {live?.status === 'paying' ? 'Silakan Bayar' : 'Menunggu'}
+                  />
+                  <span className="text-sm font-bold text-[#3D0614] truncate">
+                    {live?.total === 0
+                      ? 'Gratis / Tukar Poin'
+                      : live?.status === 'paying'
+                      ? 'Silakan Lakukan Pembayaran'
+                      : 'Menunggu Konfirmasi Kasir'}
                   </span>
                 </div>
-
-                {/* Mini Product Thumbnail Strip (like Image #2) */}
-                <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
-                  {items.slice(0, 6).map((it, idx) => (
-                    <div
-                      key={it.line_id || idx}
-                      className="relative h-12 w-12 rounded-xl overflow-hidden bg-slate-100 border border-slate-200/70 shrink-0 shadow-sm"
-                    >
-                      {it.image_url ? (
-                        <img src={it.image_url} alt={it.product_name} className="h-full w-full object-cover" />
-                      ) : (
-                        <div className="h-full w-full bg-primary/5 text-primary flex items-center justify-center">
-                          <Coffee className="h-5 w-5" />
-                        </div>
-                      )}
-                      {it.qty > 1 && (
-                        <span className="absolute bottom-0.5 right-0.5 rounded-md bg-slate-900/80 text-white px-1 text-[9px] font-black tabular-nums">
-                          {it.qty}
-                        </span>
-                      )}
-                    </div>
-                  ))}
-                  {items.length > 6 && (
-                    <div className="h-12 w-12 rounded-xl bg-slate-100 text-slate-600 text-xs font-extrabold flex items-center justify-center shrink-0">
-                      +{items.length - 6}
-                    </div>
-                  )}
-                </div>
-
-                {/* Big Total Row */}
-                <div className="flex items-end justify-between gap-3 pt-1">
-                  <div>
-                    <p className="text-xs font-semibold text-slate-400">Total</p>
-                    <p className="text-3xl md:text-4xl font-black tracking-tight text-slate-900 tabular-nums leading-none mt-0.5">
-                      {fmtRp(live?.total || 0)}
-                    </p>
-                  </div>
-                  <div className="h-10 px-4 rounded-2xl bg-primary text-primary-foreground text-xs font-extrabold flex items-center gap-1.5 shadow-md shadow-primary/25">
-                    <Sparkles className="h-3.5 w-3.5" />
-                    {live?.total === 0 ? 'Gratis / Tukar Poin' : 'Flow F&B'}
-                  </div>
-                </div>
-
-                {/* Bonus Points Bar (exact inspiration from Image #2 bottom pill) */}
-                <div className="rounded-xl bg-slate-50 border border-slate-100 px-3.5 py-2 flex items-center justify-center gap-2 text-xs font-bold text-slate-700">
-                  <Star className="h-3.5 w-3.5 fill-primary text-primary shrink-0" />
-                  {(live?.estimated_points || 0) > 0 ? (
-                    <span>
-                      Anda akan mendapat <b className="text-primary">+{live?.estimated_points} poin bonus</b> dari transaksi ini
-                    </span>
-                  ) : live?.member_name ? (
-                    <span>
-                      Saldo poin member Anda: <b className="text-primary">{(live.member_points ?? 0).toLocaleString('id-ID')} poin</b>
-                    </span>
-                  ) : (
-                    <span>Daftar member gratis di kasir &amp; kumpulkan poin setiap transaksi</span>
-                  )}
+                <div className="shrink-0 h-9 px-4 rounded-full bg-gradient-to-r from-[#FFE2C8] to-[#FFD2B0] text-[#4A0818] text-xs font-bold flex items-center gap-0.5 shadow-inner">
+                  <span>{live?.status === 'paying' ? 'Bayar' : 'Flow F&B'}</span>
+                  <ChevronRight className="h-4 w-4" />
                 </div>
               </div>
             </section>
@@ -984,10 +906,13 @@ export default function POSCustomerDisplay() {
         )}
       </main>
 
-      {/* Bottom Running Promo Ticker (Flow F&B crimson accent) */}
+      {/* Bottom Running Promo Ticker (Rich Burgundy-Crimson Gradient) */}
       {runningText && (
-        <footer className="shrink-0 h-9 bg-primary text-primary-foreground flex items-center overflow-hidden px-4">
-          <p className="tv-marquee whitespace-nowrap text-xs md:text-sm font-bold tracking-wide">{runningText}</p>
+        <footer
+          className="shrink-0 h-9 text-white flex items-center overflow-hidden px-4"
+          style={{ background: 'linear-gradient(90deg, #5A081E 0%, #B91C1C 50%, #5A081E 100%)' }}
+        >
+          <p className="tv-marquee whitespace-nowrap text-xs md:text-sm font-semibold tracking-wide">{runningText}</p>
         </footer>
       )}
     </div>
