@@ -4,7 +4,10 @@ import { useAuth } from '@/hooks/useAuth';
 import { useSearchParams } from 'react-router-dom';
 import { useCustomerNavigation } from '@/hooks/useCustomerNavigation';
 import { useSwipeBack } from '@/hooks/useSwipeBack';
-import { ChevronLeft } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { NativeBottomSheet } from '@/components/customer/NativeBottomSheet';
+import { thumbImageUrl } from '@/lib/image-url';
+import { artworkFor, formatRupiah, onArtError } from '@/lib/customer-art';
 import { isGuestBrowseView } from '@/lib/customer-entry';
 import { readTableContext } from '@/lib/table-qr';
 import { findNearestOutlet } from '@/lib/nearest-outlet';
@@ -147,6 +150,7 @@ function CustomerAppInner() {
   
   // Product detail state
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const [addedSheet, setAddedSheet] = useState<{ product: Product; quantity: number; variantText: string } | null>(null);
   const [orderChannel, setOrderChannel] = useState<'branch' | 'street'>('branch');
   const [orderMode, setOrderMode] = useState<'pickup' | 'delivery'>('pickup');
   const appConfig = useCustomerAppConfig();
@@ -530,8 +534,15 @@ function CustomerAppInner() {
     });
     
     // Navigate back to menu
+    const mods = Array.isArray(customizations?.modifiers)
+      ? customizations.modifiers.map((m: any) => (typeof m === 'string' ? m : m?.name)).filter(Boolean)
+      : [];
+    const temp = customizations?.temperature === 'hot' ? 'Hot' : customizations?.temperature === 'cold' ? 'Iced' : '';
+    const variantText = [temp, ...mods].filter(Boolean).join(' · ');
+
     setSelectedProduct(null);
     setActiveView('menu');
+    setAddedSheet({ product, quantity, variantText });
   };
 
   /** Refills the cart from a past order so "Pesan lagi" is one tap. */
@@ -1146,34 +1157,133 @@ function CustomerAppInner() {
         )}
       </div>
 
-      {/* Floating Cart FAB with live item count badge (stays accessible while browsing menus) */}
+      {/* Card-Stack Bottom Sheet "Lengkapi Belanjamu" after adding a menu item (Fore Coffee benchmark) */}
+      <NativeBottomSheet
+        open={Boolean(addedSheet)}
+        onClose={() => setAddedSheet(null)}
+        title="Lengkapi Belanjamu"
+        expandable={false}
+      >
+        {addedSheet && (() => {
+          const inCartIds = new Set(cart.map((c) => c.id));
+          const upsells = products
+            .filter((p) => !(p as any).sold_out && p.id !== addedSheet.product.id && !inCartIds.has(p.id))
+            .slice(0, 5);
+          return (
+            <div className="space-y-4">
+              {/* Added item summary card */}
+              <div className="flex items-center gap-3 rounded-[22px] border border-[hsl(var(--cx-line))] bg-white p-3 shadow-sm">
+                <div className="h-16 w-16 shrink-0 overflow-hidden rounded-2xl bg-[#FDF1F3]">
+                  <img
+                    src={thumbImageUrl(addedSheet.product.image_url, 180) || artworkFor(addedSheet.product)}
+                    onError={onArtError(artworkFor(addedSheet.product))}
+                    alt={addedSheet.product.name}
+                    className="h-full w-full object-contain"
+                  />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-extrabold text-[#2B0A12] line-clamp-1">{addedSheet.product.name}</p>
+                  {addedSheet.variantText && (
+                    <p className="mt-0.5 text-xs text-muted-foreground truncate">{addedSheet.variantText}</p>
+                  )}
+                  <p className="mt-1 text-xs font-bold text-emerald-600">Ditambahkan ke keranjang!</p>
+                </div>
+                <span className="cx-num flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#6E0D25]/25 text-xs font-extrabold text-[#4A0818]">
+                  {addedSheet.quantity}
+                </span>
+              </div>
+
+              {/* Upsell recommendations */}
+              {upsells.length > 0 && (
+                <div className="rounded-[22px] bg-[#FDF5F6] p-3.5 space-y-2.5">
+                  <p className="text-xs font-extrabold text-[#3D0614]">Lebih cocok dinikmati bareng ini</p>
+                  <div className="flex gap-2.5 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                    {upsells.map((u) => (
+                      <div
+                        key={u.id}
+                        className="flex w-[225px] shrink-0 items-center gap-2.5 rounded-2xl bg-white p-2.5 shadow-sm border border-[hsl(var(--cx-line))]/60"
+                      >
+                        <img
+                          src={thumbImageUrl(u.image_url, 140) || artworkFor(u)}
+                          onError={onArtError(artworkFor(u))}
+                          alt={u.name}
+                          className="h-12 w-12 shrink-0 rounded-xl bg-[#FDF1F3] object-contain"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs font-bold text-[#2B0A12] line-clamp-1">+ {u.name}</p>
+                          <p className="cx-num mt-0.5 text-xs font-extrabold text-[#6E0D25]">{formatRupiah(u.price)}</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            addToCart(u, 1, {});
+                          }}
+                          aria-label={`Tambah ${u.name}`}
+                          className="cx-btn cx-btn-primary flex h-8 w-8 shrink-0 items-center justify-center"
+                        >
+                          <Plus className="h-4 w-4" strokeWidth={2.6} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Action buttons */}
+              <div className="space-y-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAddedSheet(null);
+                    setActiveView('cart');
+                  }}
+                  className="cx-btn cx-btn-primary w-full py-3.5 text-sm font-extrabold"
+                >
+                  Cek Keranjang ({getTotalItems()} item · {formatRupiah(cartSubtotal(cart))})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAddedSheet(null)}
+                  className="cx-btn cx-btn-ghost w-full py-3.5 text-sm font-extrabold"
+                >
+                  Lanjut Belanja
+                </button>
+              </div>
+            </div>
+          );
+        })()}
+      </NativeBottomSheet>
+
+      {/* Full-width Floating "Cek Keranjang [1] Rp 40.000 >" Bar (Reference Image #2) */}
       {cart.length > 0 &&
+        !addedSheet &&
         tab !== 'order-detail' &&
-        !['cart', 'checkout', 'payment', 'order-success', 'guest-success', 'waiting', 'order-tracking', 'courier-tracking', 'pickup-tracking'].includes(activeView) && (
+        !['product-detail', 'cart', 'checkout', 'payment', 'order-success', 'guest-success', 'waiting', 'order-tracking', 'courier-tracking', 'pickup-tracking'].includes(activeView) && (
           <div
             className={cn(
-              'fixed right-4 z-50 transition-all duration-300',
+              'fixed inset-x-0 z-50 px-4 pointer-events-none transition-all duration-300',
               DOCK_VIEWS.includes(activeView)
-                ? 'bottom-[calc(env(safe-area-inset-bottom)+94px)]'
-                : activeView === 'product-detail'
-                ? 'bottom-[calc(env(safe-area-inset-bottom)+96px)]'
-                : 'bottom-[calc(env(safe-area-inset-bottom)+24px)]'
+                ? 'bottom-[calc(env(safe-area-inset-bottom)+90px)]'
+                : 'bottom-[calc(env(safe-area-inset-bottom)+18px)]'
             )}
           >
             <button
               key={getTotalItems()}
               onClick={() => setActiveView('cart')}
-              aria-label={`Buka keranjang (${getTotalItems()} item)`}
-              className="cx-morph-pop relative flex h-14 items-center gap-2.5 rounded-full bg-gradient-to-br from-[#9E1432] via-[#6E0D25] to-[#470617] pl-4 pr-4.5 text-white shadow-[0_14px_30px_-8px_rgba(74,8,24,0.65)] ring-4 ring-white/90 transition-transform active:scale-95"
+              aria-label={`Cek Keranjang (${getTotalItems()} item)`}
+              className="pointer-events-auto cx-morph-pop mx-auto flex h-14 w-full max-w-md items-center justify-between gap-3 rounded-full bg-gradient-to-r from-[#8A102E] via-[#6E0D25] to-[#4A0818] px-5 text-white shadow-[0_16px_34px_-10px_rgba(62,5,21,0.65)] ring-2 ring-white/25 transition-transform active:scale-[0.98]"
             >
-              <span className="relative flex items-center justify-center">
-                <ShoppingCart className="h-5 w-5" strokeWidth={2.4} />
-                <span className="cx-num absolute -right-2.5 -top-2.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#FFE2C8] px-1 text-[11px] font-extrabold text-[#4A0818] shadow-sm ring-2 ring-[#5C091F]">
+              <span className="flex items-center gap-2.5">
+                <span className="text-sm font-extrabold tracking-tight">Cek Keranjang</span>
+                <span className="cx-num flex h-6 min-w-6 items-center justify-center rounded-full bg-[#FFE2C8] px-1.5 text-xs font-extrabold text-[#4A0818] shadow-sm">
                   {getTotalItems() > 99 ? '99+' : getTotalItems()}
                 </span>
               </span>
-              <span className="cx-num text-xs font-extrabold tracking-tight pl-1">
-                Rp{Math.round(cartSubtotal(cart)).toLocaleString('id-ID')}
+              <span className="flex items-center gap-2.5">
+                <span className="cx-num text-sm font-extrabold">{formatRupiah(cartSubtotal(cart))}</span>
+                <span className="flex h-7 w-7 items-center justify-center rounded-full border-2 border-white/80">
+                  <ChevronRight className="h-4 w-4" strokeWidth={2.6} />
+                </span>
               </span>
             </button>
           </div>

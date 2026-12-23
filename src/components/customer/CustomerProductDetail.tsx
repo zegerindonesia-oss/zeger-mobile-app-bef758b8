@@ -1,8 +1,9 @@
 import { describeMenu } from '@/lib/menu-descriptions';
 import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { getModifierGroups, loadMasterModifierGroups, type ModifierGroup } from '@/lib/pos-modifiers';
-import { ChevronLeft, Minus, Plus, ShoppingBag, CupSoda, Coffee, Check } from 'lucide-react';
+import { ChevronLeft, Minus, Plus, ShoppingBag, CupSoda, Coffee, Check, Sparkles } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { thumbImageUrl } from '@/lib/image-url';
 import { artworkFor, cxArt, formatRupiah, onArtError } from '@/lib/customer-art';
@@ -190,22 +191,31 @@ export function CustomerProductDetail({ product, onBack, onAddToCart, cartItemCo
         </Group>
       </div>
 
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-[hsl(var(--cx-line))] bg-white/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2.5 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-md items-center gap-3">
-          <div className="flex items-center gap-2 rounded-full bg-[hsl(var(--cx-rail))] p-1">
-            <button onClick={() => setQuantity((q) => Math.max(1, q - 1))} disabled={quantity <= 1} aria-label="Kurangi" className="cx-icon-btn h-8 w-8 disabled:opacity-40"><Minus className="h-3.5 w-3.5" /></button>
-            <span className="cx-num min-w-[1rem] text-center text-sm font-semibold">{quantity}</span>
-            <button onClick={() => setQuantity((q) => Math.min(99, q + 1))} aria-label="Tambah" className="cx-icon-btn h-8 w-8"><Plus className="h-3.5 w-3.5" /></button>
+      {typeof document !== 'undefined' && createPortal(
+        <div className="fixed inset-x-0 bottom-0 z-[55] bg-white/95 shadow-[0_-10px_30px_-14px_rgba(42,4,14,0.18)] backdrop-blur-xl">
+          {pointsFor(total) > 0 && (
+            <div className="mx-auto max-w-md border-t border-[#6E0D25]/10 bg-[#FDF1F3] px-4 py-1.5 flex items-center gap-2 text-xs text-[#4A0818]">
+              <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#6E0D25]" />
+              <span>Kamu berpotensi mendapatkan <b>{pointsFor(total)} Poin</b></span>
+            </div>
+          )}
+          <div className="mx-auto flex max-w-md items-center gap-3 border-t border-[hsl(var(--cx-line))] px-4 pb-[max(0.85rem,env(safe-area-inset-bottom))] pt-2.5">
+            <div className="flex items-center gap-2 rounded-full bg-[hsl(var(--cx-rail))] p-1">
+              <button onClick={() => setQuantity((q) => Math.max(1, q - 1))} disabled={quantity <= 1} aria-label="Kurangi" className="cx-icon-btn h-9 w-9 disabled:opacity-40"><Minus className="h-4 w-4" /></button>
+              <span className="cx-num min-w-[1.25rem] text-center text-sm font-bold text-[#2B0A12]">{quantity}</span>
+              <button onClick={() => setQuantity((q) => Math.min(99, q + 1))} aria-label="Tambah" className="cx-icon-btn h-9 w-9 bg-gradient-to-br from-[#8A102E] to-[#5C091F] text-white border-0"><Plus className="h-4 w-4" /></button>
+            </div>
+            <button
+              disabled={missing.length > 0}
+              onClick={() => onAddToCart(product, quantity, { temperature: showTemp ? temperature : undefined, modifiers, notes: notes || undefined })}
+              className="cx-btn cx-btn-primary flex flex-1 items-center justify-center gap-2 px-4 py-3.5 text-sm font-extrabold disabled:opacity-50"
+            >
+              {missing.length ? `Pilih ${missing[0].name}` : <>Tambah – <span className="cx-num">{formatRupiah(total)}</span></>}
+            </button>
           </div>
-          <button
-            disabled={missing.length > 0}
-            onClick={() => onAddToCart(product, quantity, { temperature: showTemp ? temperature : undefined, modifiers, notes: notes || undefined })}
-            className="cx-btn cx-btn-primary flex flex-1 items-center justify-center gap-2 px-4 py-3 text-sm disabled:opacity-50"
-          >
-            {missing.length ? `Pilih ${missing[0].name}` : <>Tambah · <span className="cx-num">{formatRupiah(total)}</span></>}
-          </button>
-        </div>
-      </div>
+        </div>,
+        document.body
+      )}
     </div>
   );
 }
