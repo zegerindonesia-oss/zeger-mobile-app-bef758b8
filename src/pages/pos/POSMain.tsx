@@ -734,6 +734,13 @@ const POSMain = () => {
     if (!bId) return;
     if (cart.items.length === 0 && Date.now() < cfdSkipUntilRef.current) return;
     const totalDisc = cart.totals.discountItem + cart.totals.discountBill + totalPromoDiscount + (redemption?.discount || 0);
+    const liveTotal = Math.max(0, cart.totals.total - totalPromoDiscount - (redemption?.discount || 0));
+    const estPts =
+      loyaltySettings.enabled &&
+      loyaltySettings.rupiah_per_point > 0 &&
+      liveTotal >= loyaltySettings.min_transaction
+        ? Math.floor(liveTotal / loyaltySettings.rupiah_per_point)
+        : 0;
     const liveState: CfdLiveState = {
       status: cart.items.length === 0 ? 'idle' : paymentOpen ? 'paying' : 'ordering',
       items: cart.items.map((i) => ({
@@ -743,6 +750,7 @@ const POSMain = () => {
         price: i.price,
         discount_item: i.discount_item,
         subtotal: i.price * i.qty - i.discount_item * i.qty,
+        image_url: i.image_url || null,
         modifiers: i.modifiers,
         notes: i.notes || undefined,
       })),
@@ -750,12 +758,13 @@ const POSMain = () => {
       discount: totalDisc,
       service_charge: cart.totals.serviceCharge,
       tax: cart.totals.tax,
-      total: Math.max(0, cart.totals.total - totalPromoDiscount - (redemption?.discount || 0)),
+      total: liveTotal,
       order_type: orderType,
       table_number: tableNumber || null,
       customer_name: customerName || null,
       member_name: member?.name || null,
       member_points: member?.points ?? null,
+      estimated_points: estPts,
       redemption_name: redemption?.reward_name || null,
       updated_at: new Date().toISOString(),
     };

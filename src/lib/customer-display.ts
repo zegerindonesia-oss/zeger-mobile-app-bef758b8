@@ -20,6 +20,7 @@ export interface CfdCartItem {
   price: number;
   discount_item: number;
   subtotal: number;
+  image_url?: string | null;
   modifiers?: string[];
   notes?: string;
 }
@@ -37,6 +38,7 @@ export interface CfdLiveState {
   customer_name?: string | null;
   member_name?: string | null;
   member_points?: number | null;
+  estimated_points?: number;
   redemption_name?: string | null;
   payment_method?: string | null;
   change_amount?: number;
