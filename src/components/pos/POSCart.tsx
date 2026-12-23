@@ -258,7 +258,7 @@ export const POSCart = ({
                   </div>
                 </div>
                 <Input
-                  className="h-7 rounded-xl bg-white/12 border-white/15 text-xs text-white placeholder:text-rose-200/70 focus-visible:bg-white/20 focus-visible:ring-white/30"
+                  className="h-8 rounded-xl bg-white/95 border-white/70 text-xs font-medium text-[#3D0614] placeholder:text-[#8E6570] focus-visible:bg-white focus-visible:ring-[#FFE2C8]"
                   placeholder="Catatan (less sugar, no ice...)"
                   value={it.notes}
                   onChange={(e) => updateNotes(it.line_id, e.target.value)}
@@ -385,16 +385,17 @@ export const POSCart = ({
               <Split className="h-3.5 w-3.5 mr-1.5" /> Split Bill
             </Button>
           </div>
-          <Button
-            className="w-full h-14 rounded-full bg-white hover:bg-rose-50 text-[#3D0614] text-base font-bold shadow-xl flex items-center justify-between pl-5 pr-2 disabled:opacity-50"
+          <button
+            type="button"
             disabled={items.length === 0}
             onClick={onPay}
+            className="w-full h-14 rounded-full bg-gradient-to-r from-[#FFF9F8] to-[#FFEBE8] hover:from-white hover:to-[#FFF0EE] text-[#3D0614] text-base font-extrabold shadow-xl border border-white flex items-center justify-between pl-5 pr-2 transition-all active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none"
           >
             <span>{finalTotal === 0 && redemption ? 'Tukar Poin' : 'Bayar'}</span>
-            <span className="flex items-center gap-1.5 rounded-full bg-gradient-to-r from-primary to-[#6E0D25] text-white px-4 py-2 pos-number text-lg font-bold shadow-md">
+            <span className="flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#9E1432] to-[#5C091F] text-white px-4 py-2 pos-number text-lg font-bold shadow-md">
               {fmt(finalTotal)} <span className="opacity-80">›</span>
             </span>
-          </Button>
+          </button>
         </div>
       </div>
 

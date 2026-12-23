@@ -33,7 +33,7 @@
     --cx-line: 20 14% 90%;
     --cx-ink: 20 14% 12%;
     --cx-shadow: 355 40% 20%;
-    --gradient-sidebar: linear-gradient(160deg, hsl(354 70% 18%) 0%, hsl(354 72% 30%) 40%, hsl(354 77% 46%) 75%, hsl(355 100% 62%) 100%);
+    --gradient-sidebar: linear-gradient(160deg, hsl(345 78% 16%) 0%, hsl(346 78% 25%) 42%, hsl(348 76% 36%) 78%, hsl(350 74% 46%) 100%);
     /* Zeger Brand Colors */
     --background: 0 0% 98%;
     --foreground: 0 0% 8%;
@@ -43,10 +43,10 @@
     --glass-border: 0 0% 100% / 0.2;
     --glass-shadow: 0 84% 60% / 0.1;
 
-    /* Zeger Coffee - Red Primary */
-    --primary: 359 78% 52%;       /* Zeger Executive #E5252A */
-    --primary-dark: 359 73% 43%;
-    --primary-light: 359 81% 63%;
+    /* Flow F&B / Zeger - Rich Burgundy-Crimson Primary */
+    --primary: 348 76% 36%;       /* Rich Burgundy-Crimson #A11632 */
+    --primary-dark: 346 80% 25%;
+    --primary-light: 350 74% 48%;
     --primary-foreground: 0 0% 100%;
     
     /* Accent Colors */
@@ -78,7 +78,7 @@
     /* Form & Input */
     --border: 0 0% 90%;
     --input: 0 0% 100% / 0.8;
-    --ring: 0 84% 60%;
+    --ring: 348 76% 36%;
 
     /* Advanced Gradients - Zeger Coffee Theme */
     --gradient-primary: linear-gradient(135deg, hsl(var(--primary)), hsl(var(--primary-dark)));
