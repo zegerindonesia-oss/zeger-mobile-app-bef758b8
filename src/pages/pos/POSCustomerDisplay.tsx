@@ -655,6 +655,20 @@ export default function POSCustomerDisplay() {
         }
       `}</style>
 
+      {/* Hidden SVG clipPaths for silky-smooth organic notches ("lekukan") matching reference */}
+      <svg width="0" height="0" className="absolute pointer-events-none" aria-hidden="true">
+        <defs>
+          {/* Top-center concave dip for the burgundy cart body */}
+          <clipPath id="cfd-burgundy-curve" clipPathUnits="objectBoundingBox">
+            <path d="M 0,0.055 Q 0,0 0.075,0 L 0.30,0 C 0.36,0 0.37,0.034 0.43,0.034 L 0.57,0.034 C 0.63,0.034 0.64,0 0.70,0 L 0.925,0 Q 1,0 1,0.055 L 1,0.945 Q 1,1 0.925,1 L 0.075,1 Q 0,1 0,0.945 Z" />
+          </clipPath>
+          {/* Top & bottom concave notches for the blush-cream total card */}
+          <clipPath id="cfd-blush-curve" clipPathUnits="objectBoundingBox">
+            <path d="M 0,0.16 Q 0,0 0.09,0 L 0.28,0 C 0.35,0 0.36,0.10 0.43,0.10 L 0.57,0.10 C 0.64,0.10 0.65,0 0.72,0 L 0.91,0 Q 1,0 1,0.16 L 1,0.84 Q 1,1 0.91,1 L 0.72,1 C 0.65,1 0.64,0.90 0.57,0.90 L 0.43,0.90 C 0.36,0.90 0.35,1 0.28,1 L 0.09,1 Q 0,1 0,0.84 Z" />
+          </clipPath>
+        </defs>
+      </svg>
+
       {/* Ambient decorative liquid blobs */}
       <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
         <div className="absolute -top-24 -left-20 h-96 w-96 rounded-full bg-primary/10 blur-3xl" />
@@ -761,187 +775,188 @@ export default function POSCustomerDisplay() {
               <StackedMenuCards items={items} promos={promoSlides} />
             </section>
 
-            {/* RIGHT: Liquid Glass Welcome Banner + Burgundy Liquid Glass Cart & Blush Summary */}
-            <div className="h-full min-h-0 flex flex-col gap-3">
-              {/* Cheerful Personalized Welcome + Order Mode + Member & Points Badges */}
-              <div className="shrink-0 rounded-[1.75rem] cfd-liquid-card px-5 py-3.5 space-y-2.5">
-                <p
-                  key={greetingIdx}
-                  className="text-sm md:text-base font-bold text-[#3D0614] leading-snug animate-[cfdCardEnter_380ms_ease-out]"
-                >
-                  {CHEERFUL_GREETINGS[greetingIdx](formatCustomerCallout(live?.member_name || live?.customer_name))}
-                </p>
-                <div className="flex flex-wrap items-center gap-2">
+            {/* RIGHT: Sculpted White Liquid-Glass Outer Frame + Curved Burgundy Body (Exact Reference Silhouette) */}
+            <section className="h-full min-h-0 rounded-[2.6rem] cfd-liquid-card p-2.5 md:p-3 flex flex-col overflow-hidden">
+              {/* Upper Clean White Shelf: Greeting + Badges + Cart Count */}
+              <div className="shrink-0 px-3.5 pt-2 pb-2.5 space-y-2">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p
+                      key={greetingIdx}
+                      className="text-sm md:text-[15px] font-bold text-[#3D0614] leading-snug animate-[cfdCardEnter_380ms_ease-out]"
+                    >
+                      {CHEERFUL_GREETINGS[greetingIdx](formatCustomerCallout(live?.member_name || live?.customer_name))}
+                    </p>
+                  </div>
+                  {/* Warm Peach-Cream Circular Count Badge (Exact Reference) */}
+                  <div className="h-10 min-w-10 px-2.5 rounded-full bg-[#FFE2C8] text-[#4A0818] font-bold pos-number text-sm flex items-center justify-center shadow-sm shrink-0">
+                    {totalQty}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
                   {live?.order_type && (
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-primary to-[#6E0D25] text-white px-3.5 py-1 text-xs font-bold shadow-sm shadow-[#6E0D25]/25">
-                      <UtensilsCrossed className="h-3.5 w-3.5" />
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-primary to-[#6E0D25] text-white px-3 py-0.5 text-[11px] font-bold shadow-sm">
+                      <UtensilsCrossed className="h-3 w-3" />
                       {modeLabel(live.order_type)}
                       {live.table_number ? ` · Meja ${live.table_number}` : ''}
                     </span>
                   )}
                   {live?.member_name ? (
                     <>
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-white/90 border border-[#6E0D25]/15 text-[#3D0614] px-3 py-1 text-xs font-bold shadow-sm">
-                        <UserCheck className="h-3.5 w-3.5 text-primary" />
+                      <span className="inline-flex items-center gap-1 rounded-full bg-white/95 border border-[#6E0D25]/15 text-[#3D0614] px-2.5 py-0.5 text-[11px] font-bold">
+                        <UserCheck className="h-3 w-3 text-primary" />
                         {live.member_name}
                       </span>
-                      <span className="inline-flex items-center gap-1 rounded-full bg-[#FFE2C8] text-[#4A0818] px-3 py-1 text-xs font-bold pos-number shadow-sm">
-                        <Star className="h-3.5 w-3.5 fill-primary text-primary" />
+                      <span className="inline-flex items-center gap-1 rounded-full bg-[#FFE2C8] text-[#4A0818] px-2.5 py-0.5 text-[11px] font-bold pos-number">
+                        <Star className="h-3 w-3 fill-primary text-primary" />
                         {(live.member_points ?? 0).toLocaleString('id-ID')} Poin
                       </span>
                     </>
                   ) : live?.customer_name ? (
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-white/90 border border-[#6E0D25]/15 text-[#3D0614] px-3 py-1 text-xs font-semibold shadow-sm">
-                      <UserCheck className="h-3.5 w-3.5 text-[#6E0D25]" />
+                    <span className="inline-flex items-center gap-1 rounded-full bg-white/95 border border-[#6E0D25]/15 text-[#3D0614] px-2.5 py-0.5 text-[11px] font-semibold">
+                      <UserCheck className="h-3 w-3 text-[#6E0D25]" />
                       {live.customer_name}
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-white/75 border border-white text-[#7D5861] px-3 py-1 text-[11px] font-semibold">
-                      <Sparkles className="h-3 w-3 text-primary" /> Sebutkan no. HP di kasir untuk kumpulkan poin
+                    <span className="inline-flex items-center gap-1 rounded-full bg-white/80 text-[#7D5861] px-2.5 py-0.5 text-[11px] font-medium">
+                      <Sparkles className="h-3 w-3 text-primary" /> Sebutkan no. HP untuk kumpulkan poin
                     </span>
                   )}
                 </div>
               </div>
 
-              {/* Burgundy Liquid Glass Cart Panel */}
-              <section className="flex-1 min-h-0 rounded-[2.25rem] cfd-burgundy-glass text-white flex flex-col overflow-hidden p-5 md:p-6 gap-3.5">
-              {/* Top Header inside Burgundy Card */}
-              <div className="shrink-0 flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <h2 className="text-xl md:text-2xl font-bold tracking-tight text-white">
-                    Pesanan Anda
-                  </h2>
-                  <p className="text-xs text-rose-200/80 mt-0.5">
-                    {dateStr} · {timeStr} WIB
-                  </p>
-                </div>
-
-                {/* Warm Cream Item Count Pill */}
-                <div className="h-11 min-w-11 px-3 rounded-full bg-[#FFE2C8] text-[#4A0818] font-bold pos-number text-base flex items-center justify-center shadow-md shrink-0">
-                  {totalQty}
-                </div>
+              {/* Subtle pill handle sitting right above the sculpted burgundy dip */}
+              <div className="shrink-0 flex justify-center -mb-2.5 z-10 pointer-events-none">
+                <span className="h-1 w-11 rounded-full bg-[#6E0D25]/20" />
               </div>
 
-              {/* Scrollable Item List with Circular Thumbnails & White Price Pills (Exact Reference Image #2) */}
-              <div className="flex-1 min-h-0 overflow-y-auto pr-1 space-y-2.5">
-                {items.map((it, idx) => {
-                  const isNewest = idx === items.length - 1;
-                  return (
-                    <div
-                      key={it.line_id || `${it.product_name}-${idx}`}
-                      className={cn(
-                        'rounded-2xl px-3.5 py-2.5 flex items-center gap-3.5 transition-all',
-                        isNewest
-                          ? 'bg-white/16 border border-white/25 shadow-lg'
-                          : 'bg-white/[0.07] border border-white/10'
-                      )}
-                    >
-                      {/* Circular product photo */}
-                      <div className="relative h-12 w-12 rounded-full overflow-hidden bg-white/20 ring-2 ring-white/30 shrink-0">
-                        {it.image_url ? (
-                          <img src={it.image_url} alt={it.product_name} className="h-full w-full object-cover" />
-                        ) : (
-                          <div className="h-full w-full flex items-center justify-center text-rose-100">
-                            <Coffee className="h-5 w-5" />
-                          </div>
+              {/* Sculpted Burgundy Liquid-Glass Cart Body (with curved top-center dip!) */}
+              <div
+                className="flex-1 min-h-0 cfd-burgundy-glass text-white flex flex-col overflow-hidden px-5 pt-7 pb-4 gap-3.5"
+                style={{ clipPath: 'url(#cfd-burgundy-curve)' }}
+              >
+                {/* Borderless Floating Item List (Circular Thumb + Text + White Pill Price) */}
+                <div className="flex-1 min-h-0 overflow-y-auto pr-1 space-y-3">
+                  {items.map((it, idx) => {
+                    const isNewest = idx === items.length - 1;
+                    return (
+                      <div
+                        key={it.line_id || `${it.product_name}-${idx}`}
+                        className={cn(
+                          'flex items-center gap-3.5 px-2 py-1.5 rounded-2xl transition-all',
+                          isNewest && 'bg-white/[0.08]'
                         )}
-                      </div>
+                      >
+                        {/* Glowing circular thumbnail */}
+                        <div className="h-12 w-12 rounded-full overflow-hidden bg-white/20 ring-2 ring-white/25 shadow-md shrink-0">
+                          {it.image_url ? (
+                            <img src={it.image_url} alt={it.product_name} className="h-full w-full object-cover" />
+                          ) : (
+                            <div className="h-full w-full flex items-center justify-center text-rose-100">
+                              <Coffee className="h-5 w-5" />
+                            </div>
+                          )}
+                        </div>
 
-                      {/* Name + modifiers + qty */}
-                      <div className="flex-1 min-w-0">
-                        <p className="font-semibold text-sm md:text-[15px] text-white leading-snug truncate">
-                          {it.product_name}
-                        </p>
-                        <p className="text-xs text-rose-200/85 truncate mt-0.5">
-                          {it.modifiers && it.modifiers.length > 0 ? `${it.modifiers.join(', ')} · ` : ''}
-                          <span className="pos-number font-semibold text-[#FFE2C8]">×{it.qty}</span>
-                          {it.notes ? ` · ${it.notes}` : ''}
-                        </p>
-                        {it.discount_item > 0 && (
-                          <p className="text-[11px] font-semibold text-emerald-300 mt-0.5">
-                            Hemat {fmtRp(it.discount_item * it.qty)}
+                        {/* Name + modifiers + qty */}
+                        <div className="flex-1 min-w-0">
+                          <p className="font-semibold text-sm md:text-[15px] text-white leading-snug truncate">
+                            {it.product_name}
                           </p>
-                        )}
-                      </div>
+                          <p className="text-xs text-rose-200/80 truncate mt-0.5">
+                            {it.modifiers && it.modifiers.length > 0 ? `${it.modifiers.join(', ')} ` : ''}
+                            <span className="pos-number font-semibold text-[#FFE2C8]">x{it.qty}</span>
+                            {it.notes ? ` · ${it.notes}` : ''}
+                          </p>
+                          {it.discount_item > 0 && (
+                            <p className="text-[11px] font-semibold text-emerald-300 mt-0.5">
+                              Hemat {fmtRp(it.discount_item * it.qty)}
+                            </p>
+                          )}
+                        </div>
 
-                      {/* Crisp White Rounded Price Pill (Exact Reference Image #2) */}
-                      <div className="shrink-0 rounded-full bg-white text-[#4A0818] px-3.5 py-1.5 text-xs md:text-sm font-bold pos-number shadow-md">
-                        {fmtRp(it.subtotal)}
+                        {/* Crisp White Pill Price Badge */}
+                        <div className="shrink-0 rounded-full bg-white text-[#4A0818] px-3.5 py-1 text-xs md:text-sm font-bold pos-number shadow-md">
+                          {fmtRp(it.subtotal)}
+                        </div>
                       </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Nested Warm Blush Liquid-Glass Summary Card (Exact Reference Image #2) */}
-              <div className="shrink-0 rounded-[1.75rem] cfd-blush-summary p-4 md:p-5 text-[#3D0614] space-y-2.5">
-                <div className="space-y-1 text-xs md:text-sm">
-                  <div className="flex justify-between text-[#7D4B56]">
-                    <span>Subtotal ({totalQty} item)</span>
-                    <span className="font-semibold pos-number text-[#3D0614]">{fmtRp(live?.subtotal || 0)}</span>
-                  </div>
-                  {(live?.discount || 0) > 0 && (
-                    <div className="flex justify-between font-semibold text-emerald-700">
-                      <span className="flex items-center gap-1">
-                        <Gift className="h-3.5 w-3.5" />
-                        {live?.redemption_name ? `Tukar Poin (${live.redemption_name})` : 'Diskon / Promo'}
-                      </span>
-                      <span className="pos-number">-{fmtRp(live?.discount || 0)}</span>
-                    </div>
-                  )}
-                  {(live?.service_charge || 0) > 0 && (
-                    <div className="flex justify-between text-[#7D4B56]">
-                      <span>Service</span>
-                      <span className="pos-number">{fmtRp(live?.service_charge || 0)}</span>
-                    </div>
-                  )}
-                  {(live?.tax || 0) > 0 && (
-                    <div className="flex justify-between text-[#7D4B56]">
-                      <span>Pajak</span>
-                      <span className="pos-number">{fmtRp(live?.tax || 0)}</span>
-                    </div>
-                  )}
+                    );
+                  })}
                 </div>
 
-                <div className="pt-2.5 border-t border-[#6E0D25]/15 flex items-end justify-between gap-3">
-                  <div>
-                    <p className="text-xs font-semibold text-[#7D4B56]">Total Bayar</p>
-                    <p className="text-3xl md:text-4xl font-bold pos-number tracking-tight text-[#3D0614] leading-none mt-1">
-                      {fmtRp(live?.total || 0)}
-                    </p>
-                  </div>
-                  {(live?.estimated_points || 0) > 0 && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-[#6E0D25]/10 text-[#6E0D25] px-3 py-1 text-xs font-bold">
-                      <Star className="h-3.5 w-3.5 fill-primary text-primary" /> +{live?.estimated_points} poin
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              {/* Bottom Crisp White Pill Status Bar (Exact Reference Image #2 "Make Payment >>>" pill) */}
-              <div className="shrink-0 rounded-full bg-white px-5 py-2.5 flex items-center justify-between gap-3 shadow-xl">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <span
-                    className={cn(
-                      'h-2.5 w-2.5 rounded-full shrink-0',
-                      live?.status === 'paying' ? 'bg-primary animate-pulse' : 'bg-amber-500'
+                {/* Sculpted Blush-Cream Total Card (with top & bottom organic inward notches!) */}
+                <div
+                  className="shrink-0 cfd-blush-summary px-6 py-5 text-[#3D0614] space-y-2.5"
+                  style={{ clipPath: 'url(#cfd-blush-curve)' }}
+                >
+                  <div className="space-y-1 text-xs md:text-sm">
+                    <div className="flex justify-between text-[#7D4B56]">
+                      <span>Subtotal ({totalQty} item)</span>
+                      <span className="font-semibold pos-number text-[#3D0614]">{fmtRp(live?.subtotal || 0)}</span>
+                    </div>
+                    {(live?.discount || 0) > 0 && (
+                      <div className="flex justify-between font-semibold text-emerald-700">
+                        <span className="flex items-center gap-1">
+                          <Gift className="h-3.5 w-3.5" />
+                          {live?.redemption_name ? `Tukar Poin (${live.redemption_name})` : 'Diskon / Promo'}
+                        </span>
+                        <span className="pos-number">-{fmtRp(live?.discount || 0)}</span>
+                      </div>
                     )}
-                  />
-                  <span className="text-sm font-bold text-[#3D0614] truncate">
-                    {live?.total === 0
-                      ? 'Gratis / Tukar Poin'
-                      : live?.status === 'paying'
-                      ? 'Silakan Lakukan Pembayaran'
-                      : 'Menunggu Konfirmasi Kasir'}
-                  </span>
+                    {(live?.service_charge || 0) > 0 && (
+                      <div className="flex justify-between text-[#7D4B56]">
+                        <span>Service</span>
+                        <span className="pos-number">{fmtRp(live?.service_charge || 0)}</span>
+                      </div>
+                    )}
+                    {(live?.tax || 0) > 0 && (
+                      <div className="flex justify-between text-[#7D4B56]">
+                        <span>Pajak</span>
+                        <span className="pos-number">{fmtRp(live?.tax || 0)}</span>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="pt-2.5 border-t border-[#6E0D25]/15 flex items-end justify-between gap-3">
+                    <div>
+                      <p className="text-xs font-semibold text-[#7D4B56]">Total Bayar</p>
+                      <p className="text-3xl md:text-4xl font-bold pos-number tracking-tight text-[#3D0614] leading-none mt-1">
+                        {fmtRp(live?.total || 0)}
+                      </p>
+                    </div>
+                    {(live?.estimated_points || 0) > 0 && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-white/80 text-[#6E0D25] px-3 py-1 text-xs font-bold shadow-sm">
+                        <Star className="h-3.5 w-3.5 fill-primary text-primary" /> +{live?.estimated_points} poin
+                      </span>
+                    )}
+                  </div>
                 </div>
-                <div className="shrink-0 h-9 px-4 rounded-full bg-gradient-to-r from-[#FFE2C8] to-[#FFD2B0] text-[#4A0818] text-xs font-bold flex items-center gap-0.5 shadow-inner">
-                  <span>{live?.status === 'paying' ? 'Bayar' : 'Flow F&B'}</span>
-                  <ChevronRight className="h-4 w-4" />
+
+                {/* Bottom Floating Pure-White Pill Bar (Exact Reference "Make Payment >>>") */}
+                <div className="shrink-0 rounded-full bg-white pl-5 pr-2 py-2 flex items-center justify-between gap-3 shadow-xl">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span
+                      className={cn(
+                        'h-2.5 w-2.5 rounded-full shrink-0',
+                        live?.status === 'paying' ? 'bg-primary animate-pulse' : 'bg-amber-500'
+                      )}
+                    />
+                    <span className="text-sm font-bold text-[#3D0614] truncate">
+                      {live?.total === 0
+                        ? 'Gratis / Tukar Poin'
+                        : live?.status === 'paying'
+                        ? 'Silakan Lakukan Pembayaran'
+                        : 'Menunggu Konfirmasi Kasir'}
+                    </span>
+                  </div>
+                  <div className="shrink-0 h-10 px-5 rounded-full bg-[#FFE2C8] text-[#4A0818] text-xs font-bold flex items-center gap-0.5 shadow-inner">
+                    <span>{live?.status === 'paying' ? 'Bayar' : 'Flow F&B'}</span>
+                    <ChevronRight className="h-4 w-4" />
+                  </div>
                 </div>
               </div>
-              </section>
-            </div>
+            </section>
           </div>
         )}
       </main>
