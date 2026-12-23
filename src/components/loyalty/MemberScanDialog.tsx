@@ -90,7 +90,7 @@ export function MemberScanDialog({ open, onOpenChange, onSelect, amount = 0 }: P
         return;
       }
       await stopScanner();
-      if (scanned && (amount <= 0 || amount >= settings.min_transaction)) {
+      if (scanned) {
         onSelect(member as LoyaltyMember);
         onOpenChange(false);
       } else setFound(member as LoyaltyMember);
@@ -125,17 +125,11 @@ export function MemberScanDialog({ open, onOpenChange, onSelect, amount = 0 }: P
     }
   };
 
-  const eligible = amount <= 0 || amount >= settings.min_transaction;
+  const earnsPoints = amount >= settings.min_transaction;
   const estimated = estimatePoints(amount, settings);
 
   const confirmMember = () => {
     if (!found) return;
-    if (!eligible) {
-      toast.error(
-        `Transaksi minimal Rp${settings.min_transaction.toLocaleString('id-ID')} untuk memakai member`
-      );
-      return;
-    }
     onSelect(found);
     onOpenChange(false);
   };
@@ -160,9 +154,9 @@ export function MemberScanDialog({ open, onOpenChange, onSelect, amount = 0 }: P
                   <Badge variant="secondary" className="text-[10px]">
                     Estimasi +{estimated} poin
                   </Badge>
-                  {!eligible && (
-                    <Badge variant="destructive" className="text-[10px]">
-                      Min. transaksi Rp{settings.min_transaction.toLocaleString('id-ID')}
+                  {!earnsPoints && settings.min_transaction > 0 && (
+                    <Badge variant="outline" className="text-[10px] text-muted-foreground">
+                      Min. dapat poin Rp{settings.min_transaction.toLocaleString('id-ID')} (tetap bisa tukar poin)
                     </Badge>
                   )}
                 </div>
@@ -178,7 +172,7 @@ export function MemberScanDialog({ open, onOpenChange, onSelect, amount = 0 }: P
               <Button variant="outline" className="flex-1" onClick={() => setFound(null)}>
                 Cari Lagi
               </Button>
-              <Button className="flex-1" onClick={confirmMember} disabled={!eligible}>
+              <Button className="flex-1" onClick={confirmMember}>
                 Gunakan Member
               </Button>
             </div>
@@ -208,7 +202,7 @@ export function MemberScanDialog({ open, onOpenChange, onSelect, amount = 0 }: P
             </Button>
           </div>
           <p className="text-xs text-muted-foreground">
-            Scan QR di app customer, atau ketik kode member (contoh ZGM123456) / nomor HP.
+            Scan QR Member / QR Voucher (RDM...) dari app customer pakai kamera atau scanner barcode, atau ketik kode member / nomor HP.
           </p>
         </div>
         )}

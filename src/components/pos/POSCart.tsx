@@ -81,7 +81,7 @@ export const POSCart = ({
   const voucher = appliedPromos.find((p) => p.source === 'voucher');
   const redemptionDiscount = redemption?.discount || 0;
   const finalTotal = Math.max(0, totals.total - totalPromoDiscount - redemptionDiscount);
-  const memberBlocked = !!member && memberMinTransaction > 0 && finalTotal < memberMinTransaction;
+  const belowEarnMin = !!member && !redemption && memberMinTransaction > 0 && finalTotal > 0 && finalTotal < memberMinTransaction;
 
   const handlePromoApply = (data: { type: 'percentage' | 'fixed'; value: number; computed: number; name: string }) => {
     if (promoDialogScope === 'item' && promoDialogTarget) {
@@ -139,9 +139,9 @@ export const POSCart = ({
                 <History className="mr-1 h-3 w-3" /> Riwayat
               </Button>
             </div>
-            {memberBlocked && (
-              <p className="mt-1 text-[10px] text-destructive">
-                Minimal transaksi member {fmt(memberMinTransaction)}. Tambah item atau lepas member.
+            {belowEarnMin && (
+              <p className="mt-1 text-[10px] text-muted-foreground">
+                Info: belanja &lt; {fmt(memberMinTransaction)} tidak mendapat poin baru (tetap bisa bayar / tukar poin).
               </p>
             )}
             </div>
@@ -317,10 +317,10 @@ export const POSCart = ({
         </div>
         <Button
           className="w-full h-16 rounded-2xl text-lg font-bold shadow-lg shadow-primary/30 flex items-center justify-between px-5"
-          disabled={items.length === 0 || memberBlocked}
+          disabled={items.length === 0}
           onClick={onPay}
         >
-          <span>Bayar</span>
+          <span>{finalTotal === 0 && redemption ? 'Tukar Poin' : 'Bayar'}</span>
           <span className="flex items-center gap-2"><span className="opacity-50">|</span><span className="pos-number text-xl">{fmt(finalTotal)}</span> ›</span>
         </Button>
       </div>

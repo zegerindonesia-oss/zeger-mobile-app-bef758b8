@@ -106,15 +106,25 @@ export const POSPayment = ({ open, total, methods, onClose, onConfirm, splitMode
         </DialogHeader>
         <div className="space-y-3">
           <div className="bg-muted p-4 rounded-2xl text-center">
-            <div className="text-sm font-semibold text-muted-foreground">Total Belanja</div>
+            <div className="text-sm font-semibold text-muted-foreground">
+              {total === 0 ? 'Tukar Poin / Voucher Gratis' : 'Total Belanja'}
+            </div>
             <div className="text-5xl md:text-6xl font-black tracking-tight text-primary tabular-nums">{fmt(total)}</div>
+            {total === 0 && (
+              <p className="mt-1.5 text-xs font-medium text-emerald-600">
+                Tidak ada biaya tambahan — langsung klik tombol konfirmasi di bawah.
+              </p>
+            )}
           </div>
 
+          {total > 0 && (
           <div className="flex items-center justify-between">
             <Label>Split Bill (1 nota, 2 metode bayar)</Label>
             <Switch checked={mixed} onCheckedChange={setMixed} />
           </div>
+          )}
 
+          {total > 0 && (
           <div>
             <Label className="text-xs">Metode 1</Label>
             <MethodGrid items={METHODS} value={method1} onChange={setMethod1} />
@@ -144,6 +154,7 @@ export const POSPayment = ({ open, total, methods, onClose, onConfirm, splitMode
               </>
             )}
           </div>
+          )}
 
           {mixed && (
             <div>
@@ -170,7 +181,7 @@ export const POSPayment = ({ open, total, methods, onClose, onConfirm, splitMode
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={processing}>Batal</Button>
           <Button onClick={handleConfirm} disabled={processing}>
-            {processing ? 'Memproses...' : 'Konfirmasi Bayar'}
+            {processing ? 'Memproses...' : total === 0 ? 'Selesaikan Tukar Poin (Rp 0)' : 'Konfirmasi Bayar'}
           </Button>
         </DialogFooter>
       </DialogContent>

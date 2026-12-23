@@ -383,13 +383,6 @@ const MobileSellerEnhanced = () => {
       return;
     }
 
-    if (member && loyaltySettings.min_transaction > 0 && calculateFinalTotal() < loyaltySettings.min_transaction) {
-      toast.error(
-        `Minimal transaksi member Rp${loyaltySettings.min_transaction.toLocaleString('id-ID')}. Tambah item atau lepas member.`
-      );
-      return;
-    }
-
     // Payment proof is now optional for all payment methods
     const paymentProofInput = document.getElementById('payment-proof') as HTMLInputElement;
     setLoading(true);
@@ -726,9 +719,9 @@ const MobileSellerEnhanced = () => {
                           {redemption.reward_name} ({redemption.code}) −Rp {calculateDiscount(calculateCartTotal()).toLocaleString('id-ID')}
                         </p>
                       )}
-                      {loyaltySettings.min_transaction > 0 && calculateFinalTotal() < loyaltySettings.min_transaction && (
-                        <p className="mt-2 text-xs text-destructive">
-                          Minimal transaksi member Rp{loyaltySettings.min_transaction.toLocaleString('id-ID')}
+                      {!redemption && loyaltySettings.min_transaction > 0 && calculateFinalTotal() > 0 && calculateFinalTotal() < loyaltySettings.min_transaction && (
+                        <p className="mt-2 text-xs text-muted-foreground">
+                          Info: belanja &lt; Rp{loyaltySettings.min_transaction.toLocaleString('id-ID')} tidak mendapat poin baru (tetap bisa tukar poin).
                         </p>
                       )}
                     </div>
@@ -1011,8 +1004,7 @@ const MobileSellerEnhanced = () => {
               disabled={
                 cart.length === 0 ||
                 loading ||
-                !paymentMethod ||
-                (!!member && loyaltySettings.min_transaction > 0 && calculateFinalTotal() < loyaltySettings.min_transaction)
+                !paymentMethod
               }
             >
               {loading ? "Memproses..." : `Proses Transaksi (Rp ${calculateFinalTotal().toLocaleString('id-ID')})`}

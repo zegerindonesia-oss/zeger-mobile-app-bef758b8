@@ -269,13 +269,6 @@ const POSMain = () => {
       const redemptionDiscount = redemption?.discount || 0;
       const finalTotal = Math.max(0, cart.totals.total - voucherDiscount - redemptionDiscount);
 
-      if (member && loyaltySettings.min_transaction > 0 && finalTotal < loyaltySettings.min_transaction) {
-        toast.error(
-          `Minimal transaksi member Rp${loyaltySettings.min_transaction.toLocaleString('id-ID')}`
-        );
-        return;
-      }
-
       const tableTxnId: string | undefined = selectedTable?.open_bill?.txn_id;
       let savedOffline = !online || !navigator.onLine;
       if (savedOffline && redemption) throw new Error('Pembayaran voucher memerlukan koneksi online');
@@ -975,8 +968,17 @@ const POSMain = () => {
         memberId={member?.id}
         memberPoints={member?.points ?? 0}
         amount={Math.max(0, cart.totals.total - totalPromoDiscount)}
-        onRedeemed={(r) => {
-          setRedemption(r);
+        onRedeemed={async (r) => {
+          let discount = r.discount;
+          const freeProductId = (r.terms as any)?.product_id;
+          if (freeProductId) {
+            const { data: p } = await supabase.from('products').select('id, code, name, category, price, image_url').eq('id', freeProductId).maybeSingle();
+            if (p && !cart.items.some((i) => i.product_id === p.id)) {
+              cart.addItem({ product_id: p.id, product_code: (p as any).code || '', product_name: p.name, category: (p as any).category ?? null, price: Number(p.price), image_url: (p as any).image_url });
+              discount = Math.min(Number((r.terms as any)?.discount_value || p.price), Number(p.price));
+            }
+          }
+          setRedemption({ ...r, discount });
           setMember((m) => (m ? { ...m, points: r.remaining_points } : m));
         }}
       />
