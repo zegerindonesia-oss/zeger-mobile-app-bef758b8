@@ -159,6 +159,30 @@ function CustomerAppInner() {
   const tab = searchParams.get('tab');
   const orderId = searchParams.get('id');
 
+  // Global tactile ripple effect on Customer App buttons
+  useEffect(() => {
+    const onDown = (e: PointerEvent) => {
+      const target = (e.target as HTMLElement | null)?.closest('.cx-app button') as HTMLElement | null;
+      if (!target || (target as HTMLButtonElement).disabled) return;
+      const rect = target.getBoundingClientRect();
+      if (rect.width < 16 || rect.height < 16) return;
+      const cs = window.getComputedStyle(target);
+      if (cs.position === 'static') target.style.position = 'relative';
+      if (cs.overflow === 'visible') target.style.overflow = 'hidden';
+      const size = Math.max(rect.width, rect.height);
+      const wave = document.createElement('span');
+      wave.className = 'cx-ripple-wave';
+      wave.style.width = `${size}px`;
+      wave.style.height = `${size}px`;
+      wave.style.left = `${e.clientX - rect.left}px`;
+      wave.style.top = `${e.clientY - rect.top}px`;
+      target.appendChild(wave);
+      window.setTimeout(() => wave.remove(), 560);
+    };
+    document.addEventListener('pointerdown', onDown, { passive: true });
+    return () => document.removeEventListener('pointerdown', onDown);
+  }, []);
+
   // Native iOS/Android swipe-right-from-left-edge to go back on sub-screens
   const canSwipeBack = tab === 'order-detail' || !DOCK_VIEWS.includes(activeView);
   const swipeBack = useSwipeBack({

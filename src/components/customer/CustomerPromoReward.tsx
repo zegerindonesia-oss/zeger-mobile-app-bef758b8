@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { ChevronRight, Clock, Gift, Lock, Sparkles } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { normalizeImageUrl } from '@/lib/image-url';
+import { thumbImageUrl } from '@/lib/image-url';
 import { artworkFor, cxArt, onArtError } from '@/lib/customer-art';
 import { CxPromoImage } from '@/components/customer/CxPromoImage';
 
@@ -98,7 +98,7 @@ export function CustomerPromoReward({ customerUser, onNavigate }: Props) {
                 >
                   <span className="cx-stage flex aspect-square items-center justify-center">
                     <img
-                      src={normalizeImageUrl(r.image_url) || artworkFor({ name: r.reward_name })}
+                      src={thumbImageUrl(r.image_url, 260) || artworkFor({ name: r.reward_name })}
                       onError={onArtError(artworkFor({ name: r.reward_name }))}
                       alt={r.reward_name}
                       loading="lazy"

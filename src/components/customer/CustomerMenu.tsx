@@ -7,7 +7,7 @@ import { AddressBook } from './AddressBook';
 export const ADDR_KEY = ACTIVE_KEY;
 import { useFavorites } from '@/lib/customer-favorites';
 import { cn } from '@/lib/utils';
-import { normalizeImageUrl } from '@/lib/image-url';
+import { thumbImageUrl } from '@/lib/image-url';
 import { artworkFor, formatRupiah, onArtError } from '@/lib/customer-art';
 import { cartItemCount as countItems, cartSubtotal } from '@/lib/customer-pricing';
 import { useCustomerAppConfig } from '@/hooks/useCustomerAppConfig';
@@ -111,6 +111,14 @@ export function CustomerMenu({
 
   const totalItems = countItems(cart);
   const totalPrice = cartSubtotal(cart);
+  const qtyByProduct = useMemo(() => {
+    const map = new Map<string, number>();
+    cart.forEach((it: any) => {
+      const id = it.id || it.product_id;
+      if (id) map.set(id, (map.get(id) || 0) + Number(it.quantity || 1));
+    });
+    return map;
+  }, [cart]);
 
   const { active: addr } = useAddresses();
   const [locating, setLocating] = useState(false);
@@ -314,16 +322,35 @@ export function CustomerMenu({
               {favProducts.map((p) => (
                 <div key={p.id} className="cx-card relative flex w-[78%] max-w-[290px] shrink-0 snap-start items-center gap-3 rounded-[20px] p-2.5">
                   <button onClick={() => onAddToCart(p)} className="h-[68px] w-[68px] shrink-0 overflow-hidden rounded-2xl bg-white">
-                    <img src={normalizeImageUrl(p.image_url) || artworkFor(p)} onError={onArtError(artworkFor(p))} alt={p.name} loading="lazy" className="h-full w-full object-contain" />
+                    <img src={thumbImageUrl(p.image_url, 200) || artworkFor(p)} onError={onArtError(artworkFor(p))} alt={p.name} loading="lazy" decoding="async" className="h-full w-full object-contain" />
                   </button>
                   <button onClick={() => onAddToCart(p)} className="min-w-0 flex-1 text-left">
                     <span className="line-clamp-2 block pr-6 text-[13px] font-medium leading-snug">{p.name}</span>
                     <span className="cx-num mt-1 block text-sm font-semibold">{formatRupiah(p.price)}</span>
                   </button>
                   <HeartBtn on onClick={() => toggle(p.id)} className="absolute right-2 top-2" />
-                  <button onClick={() => onAddToCart(p)} aria-label={`Tambah ${p.name}`} className="cx-btn cx-btn-primary absolute bottom-2 right-2 flex h-8 w-8 items-center justify-center">
-                    <Plus className="h-4 w-4" strokeWidth={2.5} />
-                  </button>
+                  {(() => {
+                    const q = qtyByProduct.get(p.id) || 0;
+                    return (
+                      <button
+                        onClick={() => onAddToCart(p)}
+                        aria-label={`Tambah ${p.name}`}
+                        className={cn(
+                          'cx-btn cx-btn-primary absolute bottom-2 right-2 flex h-8 items-center justify-center transition-all duration-300 ease-out',
+                          q > 0 ? 'w-auto px-2.5 gap-1 cx-morph-pop' : 'w-8'
+                        )}
+                      >
+                        {q > 0 ? (
+                          <>
+                            <span className="cx-num text-xs font-extrabold">{q}</span>
+                            <Plus className="h-3.5 w-3.5" strokeWidth={2.8} />
+                          </>
+                        ) : (
+                          <Plus className="h-4 w-4" strokeWidth={2.5} />
+                        )}
+                      </button>
+                    );
+                  })()}
                 </div>
               ))}
             </div>
@@ -358,7 +385,7 @@ export function CustomerMenu({
               {items.map((p) => (
                 <article key={p.id} className={cn('flex gap-3 py-3.5', p.sold_out && 'opacity-50 grayscale')}>
                   <button onClick={() => onAddToCart(p)} className="h-[88px] w-[88px] shrink-0 overflow-hidden rounded-2xl bg-white shadow-sm">
-                    <img src={normalizeImageUrl(p.image_url) || artworkFor(p)} onError={onArtError(artworkFor(p))} alt={p.name} loading="lazy" className="h-full w-full object-contain" />
+                    <img src={thumbImageUrl(p.image_url, 260) || artworkFor(p)} onError={onArtError(artworkFor(p))} alt={p.name} loading="lazy" decoding="async" className="h-full w-full object-contain" />
                   </button>
                   <div className="flex min-w-0 flex-1 flex-col">
                     <div className="flex items-start gap-2">
@@ -372,11 +399,29 @@ export function CustomerMenu({
                       <span className="cx-num text-sm font-semibold">{formatRupiah(p.price)}</span>
                       {p.sold_out ? (
                         <span className="rounded-full bg-muted px-2.5 py-1 text-[11px] font-semibold text-muted-foreground">Habis</span>
-                      ) : (
-                      <button onClick={() => onAddToCart(p)} aria-label={`Tambah ${p.name}`} className="cx-btn cx-btn-primary flex h-8 w-8 items-center justify-center">
-                        <Plus className="h-4 w-4" strokeWidth={2.5} />
-                      </button>
-                      )}
+                      ) : (() => {
+                        const q = qtyByProduct.get(p.id) || 0;
+                        return (
+                          <button
+                            key={q > 0 ? `q-${q}` : 'add'}
+                            onClick={() => onAddToCart(p)}
+                            aria-label={`Tambah ${p.name}`}
+                            className={cn(
+                              'cx-btn cx-btn-primary flex h-8 items-center justify-center transition-all duration-300 ease-out',
+                              q > 0 ? 'px-3 gap-1.5 cx-morph-pop' : 'w-8'
+                            )}
+                          >
+                            {q > 0 ? (
+                              <>
+                                <span className="cx-num text-xs font-extrabold">{q}</span>
+                                <Plus className="h-3.5 w-3.5" strokeWidth={2.8} />
+                              </>
+                            ) : (
+                              <Plus className="h-4 w-4" strokeWidth={2.5} />
+                            )}
+                          </button>
+                        );
+                      })()}
                     </div>
                   </div>
                 </article>

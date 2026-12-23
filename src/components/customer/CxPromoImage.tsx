@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { normalizeImageUrl } from '@/lib/image-url';
+import { thumbImageUrl } from '@/lib/image-url';
 import { cn } from '@/lib/utils';
 import zegerPromo from '@/assets/flow/zeger-promo.png.asset.json';
 
@@ -16,7 +16,7 @@ interface Props {
  * branded gradient. It never shows a broken-image icon or raw alt text.
  */
 export function CxPromoImage({ src, title, className, captionOnFallback = true }: Props) {
-  const primary = normalizeImageUrl(src || '') || zegerPromo.url;
+  const primary = thumbImageUrl(src || '', 640) || zegerPromo.url;
   const [current, setCurrent] = useState(primary);
   const [failed, setFailed] = useState(false);
 

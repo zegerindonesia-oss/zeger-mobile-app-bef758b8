@@ -665,16 +665,16 @@
     -webkit-tap-highlight-color: transparent;
   }
   .cx-btn-primary {
-    background: linear-gradient(180deg, hsl(357 88% 62%), hsl(357 82% 54%) 46%, hsl(355 78% 44%));
+    background: linear-gradient(180deg, hsl(349 74% 42%), hsl(348 76% 34%) 48%, hsl(346 82% 24%));
     color: hsl(0 0% 100%);
     box-shadow:
-      inset 0 1px 0 hsl(0 0% 100% / 0.45),
-      inset 0 -2px 0 hsl(355 70% 36% / 0.55),
+      inset 0 1px 0 hsl(0 0% 100% / 0.38),
+      inset 0 -2px 0 hsl(345 84% 16% / 0.55),
       0 10px 22px -8px hsl(var(--zeger) / 0.6),
       0 2px 5px -1px hsl(var(--zeger) / 0.4);
   }
-  .cx-btn-primary:hover { filter: brightness(1.04); box-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.5), inset 0 -2px 0 hsl(355 70% 36% / 0.55), 0 16px 30px -10px hsl(var(--zeger) / 0.68); }
-  .cx-btn-primary:active { transform: translateY(2px) scale(.985); box-shadow: inset 0 2px 6px hsl(355 70% 30% / 0.5), 0 3px 8px -4px hsl(var(--zeger) / 0.5); }
+  .cx-btn-primary:hover { filter: brightness(1.06); box-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.45), inset 0 -2px 0 hsl(345 84% 16% / 0.55), 0 16px 30px -10px hsl(var(--zeger) / 0.68); }
+  .cx-btn-primary:active { transform: translateY(2px) scale(.985); box-shadow: inset 0 2px 6px hsl(345 84% 14% / 0.5), 0 3px 8px -4px hsl(var(--zeger) / 0.5); }
   .cx-btn-primary:disabled { filter: grayscale(.6) brightness(.95); opacity: .6; box-shadow: none; transform: none; }
 
   .cx-btn-gold {
@@ -782,8 +782,8 @@
   }
   .cx-stage-dark {
     background:
-      radial-gradient(70% 60% at 50% 35%, hsl(357 82% 62% / 0.55), transparent 72%),
-      linear-gradient(165deg, hsl(355 75% 34%), hsl(350 72% 22%));
+      radial-gradient(70% 60% at 50% 35%, hsl(348 76% 42% / 0.55), transparent 72%),
+      linear-gradient(165deg, hsl(346 80% 24%), hsl(344 82% 16%));
   }
   .cx-art { filter: drop-shadow(0 18px 24px hsl(var(--cx-shadow) / 0.35)); }
   .cx-float { animation: cx-float 5.5s ease-in-out infinite; }
@@ -1166,4 +1166,42 @@ button[class*="bg-red-"]:not(:disabled):active { transform: translateY(1px); }
 }
 .cx-page-enter {
   animation: cxPageEnter 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Tactile Ripple Animation for Customer App buttons */
+.cx-btn, .cx-chip, .cx-seg-item, .cx-ripple {
+  position: relative;
+  overflow: hidden;
+}
+@keyframes cxRippleWave {
+  0% { transform: translate(-50%, -50%) scale(0); opacity: 0.42; }
+  100% { transform: translate(-50%, -50%) scale(2.8); opacity: 0; }
+}
+.cx-ripple-wave {
+  position: absolute;
+  border-radius: 9999px;
+  pointer-events: none;
+  background: currentColor;
+  animation: cxRippleWave 520ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Menu Add -> Qty Pill Morph Animation */
+@keyframes cxMorphPop {
+  0% { transform: scale(0.75); opacity: 0.5; }
+  65% { transform: scale(1.09); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+.cx-morph-pop {
+  animation: cxMorphPop 320ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+/* Payment Load -> Done Checkmark Draw */
+@keyframes cxCheckDraw {
+  0% { stroke-dashoffset: 48; }
+  100% { stroke-dashoffset: 0; }
+}
+.cx-check-draw {
+  stroke-dasharray: 48;
+  stroke-dashoffset: 48;
+  animation: cxCheckDraw 420ms cubic-bezier(0.22, 1, 0.36, 1) 80ms forwards;
 }

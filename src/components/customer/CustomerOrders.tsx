@@ -8,7 +8,7 @@ import {
 import { useToast } from '@/hooks/use-toast';
 import { artworkFor, cxArt, formatRupiah, onArtError } from '@/lib/customer-art';
 import { describeCustomizations } from '@/lib/customer-pricing';
-import { normalizeImageUrl } from '@/lib/image-url';
+import { thumbImageUrl } from '@/lib/image-url';
 import { cn } from '@/lib/utils';
 import CustomerOrderTracking from './CustomerOrderTracking';
 import { PaymentProof } from './PaymentProof';
@@ -348,7 +348,7 @@ const OrderCard = React.memo(function OrderCard({ order, setSearchParams, contac
               <div key={item.id} className="flex items-center gap-3">
                 <div className="cx-stage flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl">
                   <img
-                    src={normalizeImageUrl(item.product?.image_url) || art}
+                    src={thumbImageUrl(item.product?.image_url, 180) || art}
                     onError={onArtError(art)}
                     alt=""
                     className="h-10 w-10 object-contain"

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -12,11 +13,9 @@ interface NativeBottomSheetProps {
 }
 
 /**
- * Native-feel bottom sheet with:
- * - Snap points (default / expanded full height)
- * - Swipe-to-dismiss with rubber-band resistance upward & fling-down close
- * - Nested scroll awareness (scrolls list first, drags sheet only at scrollTop === 0)
- * - Background card-stack scale-back effect on `.cx-app`
+ * Native-feel bottom sheet rendered via Portal into document.body so it ALWAYS
+ * opens immediately in the current viewport while `.cx-app` behind it executes
+ * the iOS Card Stack scale-back animation.
  */
 export function NativeBottomSheet({
   open,
@@ -34,28 +33,34 @@ export function NativeBottomSheet({
   const startTimeRef = useRef(0);
   const canDragRef = useRef(false);
 
-  // Card-stack depth: scale down the background page gently while sheet is open
+  // iOS Card-Stack depth: scale back the page behind the sheet cleanly
   useEffect(() => {
     const app = document.querySelector('.cx-app') as HTMLElement | null;
-    if (!app) return;
     if (open) {
-      app.style.transition = 'transform 360ms cubic-bezier(0.22, 1, 0.36, 1), border-radius 360ms ease';
-      app.style.transformOrigin = 'top center';
-      app.style.transform = 'scale(0.965)';
-      app.style.borderRadius = '24px';
+      const prevOverflow = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+      if (app) {
+        app.style.transition = 'transform 380ms cubic-bezier(0.22, 1, 0.36, 1), border-radius 380ms ease, filter 380ms ease';
+        app.style.transformOrigin = 'center top';
+        app.style.transform = 'scale(0.945) translateY(8px)';
+        app.style.borderRadius = '26px';
+        app.style.filter = 'brightness(0.92)';
+      }
+      return () => {
+        document.body.style.overflow = prevOverflow;
+        if (app) {
+          app.style.transform = '';
+          app.style.borderRadius = '';
+          app.style.filter = '';
+        }
+      };
     } else {
-      app.style.transform = '';
-      app.style.borderRadius = '';
       setExpanded(false);
       setDragY(0);
     }
-    return () => {
-      app.style.transform = '';
-      app.style.borderRadius = '';
-    };
   }, [open]);
 
-  if (!open) return null;
+  if (!open || typeof document === 'undefined') return null;
 
   const onTouchStart = (e: React.TouchEvent) => {
     if (e.touches.length !== 1) return;
@@ -69,9 +74,8 @@ export function NativeBottomSheet({
     if (!canDragRef.current || e.touches.length !== 1) return;
     const dy = e.touches[0].clientY - startYRef.current;
     if (dy < 0) {
-      // Rubber-band upward resistance (or expand)
       setDragging(true);
-      setDragY(dy * 0.28);
+      setDragY(dy * 0.25);
     } else if (dy > 4) {
       setDragging(true);
       setDragY(dy);
@@ -101,11 +105,18 @@ export function NativeBottomSheet({
     setDragY(0);
   };
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-[60] flex items-end justify-center bg-[#2A040E]/55 backdrop-blur-sm animate-[cxFade_220ms_ease-out]"
+      className="fixed inset-0 z-[90] flex items-end justify-center bg-[#2A040E]/55 backdrop-blur-sm animate-[cxFade_220ms_ease-out]"
       onClick={onClose}
     >
+      {/* Visual Card-Stack depth layer peeking above the active sheet */}
+      <div
+        aria-hidden
+        className="pointer-events-none fixed bottom-0 left-1/2 -translate-x-1/2 w-[90%] max-w-[408px] h-[68dvh] rounded-t-[28px] bg-white/55 backdrop-blur-md transition-transform duration-300"
+        style={{ transform: `translate(-50%, ${Math.max(0, dragY * 0.5) - 10}px)` }}
+      />
+
       <div
         onClick={(e) => e.stopPropagation()}
         onTouchStart={onTouchStart}
@@ -116,7 +127,7 @@ export function NativeBottomSheet({
           transition: dragging ? 'none' : 'transform 380ms cubic-bezier(0.22, 1, 0.36, 1), max-height 380ms cubic-bezier(0.22, 1, 0.36, 1)',
         }}
         className={cn(
-          'cx-card w-full max-w-md rounded-t-[32px] bg-white shadow-2xl flex flex-col overflow-hidden animate-[cxSheetUp_360ms_cubic-bezier(0.22,1,0.36,1)]',
+          'relative z-10 w-full max-w-md rounded-t-[32px] bg-white shadow-[0_-20px_60px_-15px_rgba(42,4,14,0.38)] flex flex-col overflow-hidden animate-[cxSheetUp_360ms_cubic-bezier(0.22,1,0.36,1)]',
           expanded ? 'max-h-[94dvh]' : 'max-h-[82dvh]',
           className
         )}
@@ -126,7 +137,7 @@ export function NativeBottomSheet({
           className="shrink-0 pt-3 pb-1 flex flex-col items-center cursor-grab active:cursor-grabbing"
           onClick={() => expandable && setExpanded((v) => !v)}
         >
-          <span className="h-1.5 w-11 rounded-full bg-[#6E0D25]/20" />
+          <span className="h-1.5 w-11 rounded-full bg-[#6E0D25]/25" />
         </div>
 
         {title && (
@@ -146,6 +157,7 @@ export function NativeBottomSheet({
           {children}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

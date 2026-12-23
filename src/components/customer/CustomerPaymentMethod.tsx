@@ -48,6 +48,15 @@ export default function CustomerPaymentMethod({
   const [qrFile, setQrFile] = useState<File | null>(null);
   const [savingQr, setSavingQr] = useState(false);
   const [qrRetry, setQrRetry] = useState(0);
+  const [payStage, setPayStage] = useState<'idle' | 'loading' | 'done'>('idle');
+
+  // Smooth Load -> Done morphing confirmation before navigating to success screen
+  const finishWithDoneAnim = async (method?: string, invoiceUrl?: string) => {
+    setPayStage('done');
+    await new Promise((r) => window.setTimeout(r, 950));
+    await onSuccess(method, invoiceUrl);
+    setPayStage('idle');
+  };
   useCustomerOverlay('payment-frame', Boolean(payUrl || showStatic || showQRISModal), () => { setPayUrl(''); setShowStatic(false); setShowQRISModal(false); });
   useEffect(() => {
     if (!showStatic) return;
@@ -68,15 +77,16 @@ export default function CustomerPaymentMethod({
     if (sending || doneRef.current) return;
     if (!proof) { toast({ title: 'Upload bukti bayar dulu', description: 'Lampirkan screenshot pembayaran ya.', variant: 'destructive' }); return; }
     setSending(true);
+    setPayStage('loading');
     const small = await compressImage(proof).catch(() => proof);
     const { error } = await supabase.storage.from('payment-proofs').upload(`app-orders/${orderId}.jpg`, small, { upsert: true, contentType: 'image/jpeg' });
-    if (error) { setSending(false); toast({ title: 'Upload gagal', description: error.message, variant: 'destructive' }); return; }
+    if (error) { setSending(false); setPayStage('idle'); toast({ title: 'Upload gagal', description: error.message, variant: 'destructive' }); return; }
     const { error: submitError } = await supabase.rpc('submit_customer_qris_proof', { _order: orderId });
-    if (submitError) { setSending(false); toast({ title: 'Pesanan belum terkirim', description: submitError.message, variant: 'destructive' }); return; }
+    if (submitError) { setSending(false); setPayStage('idle'); toast({ title: 'Pesanan belum terkirim', description: submitError.message, variant: 'destructive' }); return; }
     doneRef.current = true;
-    await onSuccess('qris_manual');
     setShowStatic(false);
     setSending(false);
+    await finishWithDoneAnim('qris_manual');
   };
 
   // While the in-app checkout is open, confirm payment server-side and continue automatically.
@@ -86,7 +96,7 @@ export default function CustomerPaymentMethod({
       if (doneRef.current) return;
       const isDoku = selectedMethod === 'DOKU';
       const { data } = await supabase.functions.invoke(isDoku ? 'doku-payment' : 'mayar-payment', { body: isDoku ? { action: 'status', order_id: orderId } : { action: 'status', order_id: orderId, payment_id: payId } });
-      if (data?.paid && !doneRef.current) { doneRef.current = true; setPayUrl(''); onSuccess(isDoku ? 'doku' : 'mayar'); }
+      if (data?.paid && !doneRef.current) { doneRef.current = true; setPayUrl(''); void finishWithDoneAnim(isDoku ? 'doku' : 'mayar'); }
     }, 3000);
     return () => clearInterval(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -110,7 +120,7 @@ export default function CustomerPaymentMethod({
     if (data?.paid && !doneRef.current) {
       doneRef.current = true;
       setShowQRISModal(false);
-      onSuccess('qris');
+      void finishWithDoneAnim('qris');
     } else if (manual) {
       toast({ title: 'Belum terbayar', description: 'Pembayaran belum kami terima. Tunggu sebentar ya.' });
     }
@@ -123,7 +133,7 @@ export default function CustomerPaymentMethod({
     let n = 0;
     const tick = async () => {
       const { data } = await supabase.functions.invoke('mayar-payment', { body: { action: 'status', order_id: orderId, payment_id: pid } });
-      if (data?.paid && !doneRef.current) { doneRef.current = true; localStorage.removeItem(`mayar_pay_${orderId}`); onSuccess('mayar'); }
+      if (data?.paid && !doneRef.current) { doneRef.current = true; localStorage.removeItem(`mayar_pay_${orderId}`); void finishWithDoneAnim('mayar'); }
     };
     tick();
     const t = setInterval(() => { if (++n > 40 || doneRef.current) clearInterval(t); else tick(); }, 4000);
@@ -150,11 +160,13 @@ export default function CustomerPaymentMethod({
     if (selectedMethod === 'QRIS') { setShowStatic(true); return; }
     if (selectedMethod === 'DOKU') {
       setLoading(true);
+      setPayStage('loading');
       const { data, error } = await supabase.functions.invoke('doku-payment', {
         body: { action: 'create', order_id: orderId, return_url: `${window.location.origin}/customer-app` },
       });
       setLoading(false);
-      if (data?.paid && !error) { onSuccess('voucher'); return; }
+      if (data?.paid && !error) { void finishWithDoneAnim('voucher'); return; }
+      setPayStage('idle');
       if (error || !data?.payment_url) {
         toast({ title: 'Pembayaran gagal dibuat', description: data?.error || 'Coba lagi sebentar.', variant: 'destructive' });
         return;
@@ -388,6 +400,45 @@ export default function CustomerPaymentMethod({
                   Batal
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Load -> Done Morphing Payment Confirmation Overlay */}
+      {payStage !== 'idle' && (
+        <div className="fixed inset-0 z-[95] flex items-center justify-center bg-[#2A040E]/60 backdrop-blur-md animate-[cxFade_200ms_ease-out]">
+          <div className="w-64 rounded-[30px] bg-white p-7 text-center shadow-2xl space-y-4">
+            <div
+              className={cn(
+                'mx-auto flex h-20 w-20 items-center justify-center rounded-full transition-all duration-500',
+                payStage === 'done'
+                  ? 'bg-emerald-500 scale-105 shadow-[0_12px_30px_-8px_rgba(16,185,129,0.6)]'
+                  : 'bg-[#FDF1F3]'
+              )}
+            >
+              {payStage === 'loading' ? (
+                <Loader2 className="h-10 w-10 animate-spin text-[#6E0D25]" />
+              ) : (
+                <svg viewBox="0 0 36 36" className="h-11 w-11 text-white" fill="none">
+                  <path
+                    d="M8 18.5 L15 25.5 L28.5 11.5"
+                    stroke="currentColor"
+                    strokeWidth="3.6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="cx-check-draw"
+                  />
+                </svg>
+              )}
+            </div>
+            <div>
+              <p className="text-base font-extrabold text-[#2B0A12]">
+                {payStage === 'loading' ? 'Memproses Pembayaran…' : 'Pembayaran Berhasil!'}
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {payStage === 'loading' ? 'Mohon tunggu sebentar' : 'Pesanan kamu segera disiapkan'}
+              </p>
             </div>
           </div>
         </div>

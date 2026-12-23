@@ -4,7 +4,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { getModifierGroups, loadMasterModifierGroups, type ModifierGroup } from '@/lib/pos-modifiers';
 import { ChevronLeft, Minus, Plus, ShoppingBag, CupSoda, Coffee, Check } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { normalizeImageUrl } from '@/lib/image-url';
+import { thumbImageUrl } from '@/lib/image-url';
 import { artworkFor, cxArt, formatRupiah, onArtError } from '@/lib/customer-art';
 import { pointsFor } from '@/lib/customer-pricing';
 
@@ -96,7 +96,7 @@ export function CustomerProductDetail({ product, onBack, onAddToCart, cartItemCo
   const total = unit * quantity;
   const artFallback = temperature === 'hot' ? cxArt.cupHot : artworkFor(product);
   const variantImg = temperature === 'hot' ? opts.image_hot : opts.image_iced;
-  const hero = normalizeImageUrl(variantImg) || normalizeImageUrl(product.image_url) || artFallback;
+  const hero = thumbImageUrl(variantImg, 640) || thumbImageUrl(product.image_url, 640) || artFallback;
 
   const collapsed = scrollY > 300;
 
