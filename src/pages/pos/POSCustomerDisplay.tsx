@@ -22,11 +22,25 @@ import {
   Sparkles,
   Star,
   UserCheck,
+  UtensilsCrossed,
   Wifi,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 const fmtRp = (n: number) => `Rp ${Math.round(n).toLocaleString('id-ID')}`;
+
+const CHEERFUL_GREETINGS = [
+  (name: string) => `Halo ${name}, sudah siap semangat untuk hari ini? ☕✨`,
+  (name: string) => `Hai ${name}! Semoga harimu penuh energi & keceriaan ya! ☀️`,
+  (name: string) => `Halo ${name}, waktunya isi ulang mood dengan menu favoritmu! 🎉`,
+  (name: string) => `Semangat terus ${name}! Satu tegukan segar biar makin produktif 🚀`,
+  (name: string) => `Hai ${name}, senang banget ketemu lagi — bikin harimu makin seru! ❤️`,
+];
+
+const formatCustomerCallout = (raw?: string | null) => {
+  const clean = (raw || '').trim().replace(/^kak\.?\s+/i, '');
+  return clean ? `Kak ${clean}` : 'Kak';
+};
 
 const AutoPromoVideo = ({ src, loop, onEnded }: { src: string; loop?: boolean; onEnded?: () => void }) => {
   const ref = useRef<HTMLVideoElement>(null);
@@ -283,18 +297,18 @@ function StackedMenuCards({
     }
     const fromFront = count - 1 - indexInVisible;
     if (fromFront === 0) return { transform: 'translate(0px, 14px) rotate(0deg) scale(1)', zIndex: 30 };
-    if (fromFront === 1) return { transform: 'translate(-64px, -14px) rotate(-10deg) scale(0.92)', zIndex: 20 };
-    if (fromFront === 2) return { transform: 'translate(66px, -8px) rotate(9deg) scale(0.90)', zIndex: 15 };
-    return { transform: 'translate(-24px, -28px) rotate(-4deg) scale(0.84)', zIndex: 10 };
+    if (fromFront === 1) return { transform: 'translate(-82px, -16px) rotate(-10deg) scale(0.92)', zIndex: 20 };
+    if (fromFront === 2) return { transform: 'translate(84px, -10px) rotate(9deg) scale(0.90)', zIndex: 15 };
+    return { transform: 'translate(-28px, -30px) rotate(-4deg) scale(0.84)', zIndex: 10 };
   };
 
   return (
-    <div className="h-full min-h-0 flex flex-col justify-between gap-4 p-5 md:p-7">
+    <div className="h-full min-h-0 flex flex-col justify-between gap-3 p-4 md:p-6">
       <div className="flex-1 min-h-0 flex flex-col items-center justify-center relative">
         {/* Soft crimson + burgundy liquid aura */}
-        <div className="pointer-events-none absolute h-72 w-72 rounded-full bg-gradient-to-tr from-[#8F112D]/20 via-primary/15 to-rose-200/30 blur-3xl" />
+        <div className="pointer-events-none absolute h-80 w-80 rounded-full bg-gradient-to-tr from-[#8F112D]/20 via-primary/15 to-rose-200/30 blur-3xl" />
 
-        <div className="relative w-[270px] h-[335px] sm:w-[300px] sm:h-[375px] lg:w-[340px] lg:h-[420px] flex items-center justify-center">
+        <div className="relative w-[310px] h-[380px] sm:w-[360px] sm:h-[435px] lg:w-[420px] lg:h-[500px] xl:w-[460px] xl:h-[545px] max-h-[62vh] flex items-center justify-center">
           {visible.map((it, idx) => {
             const isFront = idx === visible.length - 1;
             return (
@@ -414,8 +428,16 @@ export default function POSCustomerDisplay() {
   const [connected, setConnected] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [now, setNow] = useState(new Date());
+  const [greetingIdx, setGreetingIdx] = useState(() => Math.floor(Math.random() * CHEERFUL_GREETINGS.length));
   const paidTimerRef = useRef<number | null>(null);
   const lastLiveTsRef = useRef<number>(0);
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setGreetingIdx((i) => (i + 1) % CHEERFUL_GREETINGS.length);
+    }, 9000);
+    return () => window.clearInterval(id);
+  }, []);
 
   const pairWith = useCallback(async (c: string) => {
     setPairErr('');
@@ -739,49 +761,66 @@ export default function POSCustomerDisplay() {
               <StackedMenuCards items={items} promos={promoSlides} />
             </section>
 
-            {/* RIGHT: Burgundy Liquid Glass Cart + Warm Blush Summary Card (Reference Image #2) */}
-            <section className="h-full min-h-0 rounded-[2.25rem] cfd-burgundy-glass text-white flex flex-col overflow-hidden p-5 md:p-6 gap-4">
+            {/* RIGHT: Liquid Glass Welcome Banner + Burgundy Liquid Glass Cart & Blush Summary */}
+            <div className="h-full min-h-0 flex flex-col gap-3">
+              {/* Cheerful Personalized Welcome + Order Mode + Member & Points Badges */}
+              <div className="shrink-0 rounded-[1.75rem] cfd-liquid-card px-5 py-3.5 space-y-2.5">
+                <p
+                  key={greetingIdx}
+                  className="text-sm md:text-base font-bold text-[#3D0614] leading-snug animate-[cfdCardEnter_380ms_ease-out]"
+                >
+                  {CHEERFUL_GREETINGS[greetingIdx](formatCustomerCallout(live?.member_name || live?.customer_name))}
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  {live?.order_type && (
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-primary to-[#6E0D25] text-white px-3.5 py-1 text-xs font-bold shadow-sm shadow-[#6E0D25]/25">
+                      <UtensilsCrossed className="h-3.5 w-3.5" />
+                      {modeLabel(live.order_type)}
+                      {live.table_number ? ` · Meja ${live.table_number}` : ''}
+                    </span>
+                  )}
+                  {live?.member_name ? (
+                    <>
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-white/90 border border-[#6E0D25]/15 text-[#3D0614] px-3 py-1 text-xs font-bold shadow-sm">
+                        <UserCheck className="h-3.5 w-3.5 text-primary" />
+                        {live.member_name}
+                      </span>
+                      <span className="inline-flex items-center gap-1 rounded-full bg-[#FFE2C8] text-[#4A0818] px-3 py-1 text-xs font-bold pos-number shadow-sm">
+                        <Star className="h-3.5 w-3.5 fill-primary text-primary" />
+                        {(live.member_points ?? 0).toLocaleString('id-ID')} Poin
+                      </span>
+                    </>
+                  ) : live?.customer_name ? (
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-white/90 border border-[#6E0D25]/15 text-[#3D0614] px-3 py-1 text-xs font-semibold shadow-sm">
+                      <UserCheck className="h-3.5 w-3.5 text-[#6E0D25]" />
+                      {live.customer_name}
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-white/75 border border-white text-[#7D5861] px-3 py-1 text-[11px] font-semibold">
+                      <Sparkles className="h-3 w-3 text-primary" /> Sebutkan no. HP di kasir untuk kumpulkan poin
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* Burgundy Liquid Glass Cart Panel */}
+              <section className="flex-1 min-h-0 rounded-[2.25rem] cfd-burgundy-glass text-white flex flex-col overflow-hidden p-5 md:p-6 gap-3.5">
               {/* Top Header inside Burgundy Card */}
               <div className="shrink-0 flex items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <div className="flex items-center gap-2.5">
-                    <h2 className="text-xl md:text-2xl font-bold tracking-tight text-white">
-                      Pesanan Anda
-                    </h2>
-                    {live?.order_type && (
-                      <span className="rounded-full bg-white/15 border border-white/20 px-3 py-0.5 text-xs font-semibold text-rose-50">
-                        {modeLabel(live.order_type)}
-                        {live.table_number ? ` · Meja ${live.table_number}` : ''}
-                      </span>
-                    )}
-                  </div>
+                  <h2 className="text-xl md:text-2xl font-bold tracking-tight text-white">
+                    Pesanan Anda
+                  </h2>
                   <p className="text-xs text-rose-200/80 mt-0.5">
                     {dateStr} · {timeStr} WIB
                   </p>
                 </div>
 
-                {/* Warm Cream Item Count Pill (like "3" badge in Reference Image #2) */}
+                {/* Warm Cream Item Count Pill */}
                 <div className="h-11 min-w-11 px-3 rounded-full bg-[#FFE2C8] text-[#4A0818] font-bold pos-number text-base flex items-center justify-center shadow-md shrink-0">
                   {totalQty}
                 </div>
               </div>
-
-              {/* Member Glass Strip */}
-              {(live?.member_name || live?.customer_name) && (
-                <div className="shrink-0 rounded-2xl bg-white/12 backdrop-blur-md border border-white/20 px-4 py-2 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <UserCheck className="h-4 w-4 text-[#FFE2C8] shrink-0" />
-                    <span className="text-xs md:text-sm font-semibold text-white truncate">
-                      {live.member_name || live.customer_name}
-                    </span>
-                  </div>
-                  {live.member_points != null && (
-                    <span className="shrink-0 rounded-full bg-[#FFE2C8] text-[#4A0818] px-3 py-0.5 text-xs font-bold pos-number">
-                      {live.member_points.toLocaleString('id-ID')} poin
-                    </span>
-                  )}
-                </div>
-              )}
 
               {/* Scrollable Item List with Circular Thumbnails & White Price Pills (Exact Reference Image #2) */}
               <div className="flex-1 min-h-0 overflow-y-auto pr-1 space-y-2.5">
@@ -901,7 +940,8 @@ export default function POSCustomerDisplay() {
                   <ChevronRight className="h-4 w-4" />
                 </div>
               </div>
-            </section>
+              </section>
+            </div>
           </div>
         )}
       </main>
