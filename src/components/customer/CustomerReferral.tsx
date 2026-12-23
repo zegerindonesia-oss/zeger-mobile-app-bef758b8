@@ -38,7 +38,11 @@ export function CustomerReferral({ customerUser, onBack }: Props) {
     const { error } = await supabase.rpc('redeem_referral', { _code: code.trim() });
     setLoading(false);
     if (error) toast({ title: 'Gagal', description: error.message, variant: 'destructive' });
-    else { toast({ title: 'Berhasil!', description: `Kamu dapat ${cfg.referral.reward_points} poin` }); setCode(''); }
+    else {
+      toast({ title: 'Berhasil! 🎉', description: `Bonus +${cfg.referral.reward_points} poin langsung masuk untuk kamu & pemilik kode referral` });
+      setCode('');
+      window.dispatchEvent(new Event('focus'));
+    }
   };
 
   const steps = [

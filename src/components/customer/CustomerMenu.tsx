@@ -430,27 +430,6 @@ export function CustomerMenu({
           </section>
         ))
       )}
-      {/* Floating cart bar */}
-      {totalItems > 0 && (
-        <div className="fixed inset-x-0 bottom-[78px] z-30 px-4 pb-[env(safe-area-inset-bottom)]">
-          <button
-            onClick={onViewCart}
-            className="cx-btn cx-btn-primary cx-pop-in mx-auto flex w-full max-w-md items-center gap-3 rounded-[22px] px-4 py-3 text-left"
-          >
-            <span className="relative flex h-10 w-10 items-center justify-center rounded-full bg-white/18">
-              <ShoppingBag className="h-5 w-5" />
-              <span className="absolute -right-1 -top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-white px-1 text-[10px] font-extrabold text-zeger">
-                {totalItems}
-              </span>
-            </span>
-            <span className="flex-1">
-              <span className="block text-[11px] font-semibold opacity-85">Total belanja</span>
-              <span className="cx-num block text-base font-extrabold">{formatRupiah(totalPrice)}</span>
-            </span>
-            <span className="rounded-full bg-white/18 px-4 py-2 text-xs font-extrabold">Lihat Pesanan</span>
-          </button>
-        </div>
-      )}
     </div>
   );
 }

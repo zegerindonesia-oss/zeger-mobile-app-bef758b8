@@ -1146,6 +1146,39 @@ function CustomerAppInner() {
         )}
       </div>
 
+      {/* Floating Cart FAB with live item count badge (stays accessible while browsing menus) */}
+      {cart.length > 0 &&
+        tab !== 'order-detail' &&
+        !['cart', 'checkout', 'payment', 'order-success', 'guest-success', 'waiting', 'order-tracking', 'courier-tracking', 'pickup-tracking'].includes(activeView) && (
+          <div
+            className={cn(
+              'fixed right-4 z-50 transition-all duration-300',
+              DOCK_VIEWS.includes(activeView)
+                ? 'bottom-[calc(env(safe-area-inset-bottom)+94px)]'
+                : activeView === 'product-detail'
+                ? 'bottom-[calc(env(safe-area-inset-bottom)+96px)]'
+                : 'bottom-[calc(env(safe-area-inset-bottom)+24px)]'
+            )}
+          >
+            <button
+              key={getTotalItems()}
+              onClick={() => setActiveView('cart')}
+              aria-label={`Buka keranjang (${getTotalItems()} item)`}
+              className="cx-morph-pop relative flex h-14 items-center gap-2.5 rounded-full bg-gradient-to-br from-[#9E1432] via-[#6E0D25] to-[#470617] pl-4 pr-4.5 text-white shadow-[0_14px_30px_-8px_rgba(74,8,24,0.65)] ring-4 ring-white/90 transition-transform active:scale-95"
+            >
+              <span className="relative flex items-center justify-center">
+                <ShoppingCart className="h-5 w-5" strokeWidth={2.4} />
+                <span className="cx-num absolute -right-2.5 -top-2.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#FFE2C8] px-1 text-[11px] font-extrabold text-[#4A0818] shadow-sm ring-2 ring-[#5C091F]">
+                  {getTotalItems() > 99 ? '99+' : getTotalItems()}
+                </span>
+              </span>
+              <span className="cx-num text-xs font-extrabold tracking-tight pl-1">
+                Rp{Math.round(cartSubtotal(cart)).toLocaleString('id-ID')}
+              </span>
+            </button>
+          </div>
+        )}
+
       {/* Bottom Navigation — only on the main tabs, never over a sticky checkout bar */}
       {DOCK_VIEWS.includes(activeView) && tab !== 'order-detail' && (
         <BottomNavigation

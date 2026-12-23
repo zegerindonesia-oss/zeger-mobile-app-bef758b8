@@ -90,13 +90,17 @@ export function CustomerAuth({ onAuthSuccess }: CustomerAuthProps) {
   const [resetSent, setResetSent] = useState(false);
   const [unconfirmedEmail, setUnconfirmedEmail] = useState('');
 
-  const [formData, setFormData] = useState({
-    email: '',
-    password: '',
-    confirmPassword: '',
-    name: '',
-    phone: '',
-    address: '',
+  const [formData, setFormData] = useState(() => {
+    const urlRef = typeof window !== 'undefined' ? (new URLSearchParams(window.location.search).get('ref') || '') : '';
+    return {
+      email: '',
+      password: '',
+      confirmPassword: '',
+      name: '',
+      phone: '',
+      address: '',
+      referralCode: urlRef.trim().toUpperCase(),
+    };
   });
 
   const handleInputChange = (field: string, value: string) => {
@@ -160,6 +164,15 @@ export function CustomerAuth({ onAuthSuccess }: CustomerAuthProps) {
     try {
       const result = await requestCustomerAccess({ action, phone: digits, pin, ...(action === 'activate' && accessCode ? { code: accessCode } : {}), ...(action === 'register' ? { name: formData.name.trim() } : {}) });
       await acceptCustomerSession(result);
+      const refCode = formData.referralCode.trim().toUpperCase();
+      if ((action === 'register' || action === 'activate') && refCode) {
+        const { error: refErr } = await supabase.rpc('redeem_referral', { _code: refCode });
+        if (refErr) {
+          toast({ title: 'Kode referral belum bisa dipakai', description: refErr.message, variant: 'destructive' });
+        } else {
+          toast({ title: 'Bonus Referral Masuk! 🎉', description: 'Poin otomatis ditambahkan ke akun kamu & pemilik kode referral.' });
+        }
+      }
       setPin(''); setPin2(''); setAccessCode('');
       onAuthSuccess();
     } catch (e) {
@@ -189,6 +202,7 @@ export function CustomerAuth({ onAuthSuccess }: CustomerAuthProps) {
   const renderActivation = () => <form onSubmit={e => void submitAccess('activate', e)} className="space-y-4">
     {numberSummary()}
     <p className="text-sm text-muted-foreground">Nomormu sudah terdaftar sebagai member Zeger. Buat PIN untuk masuk — poin dan riwayatmu tetap tersimpan.</p>
+    <Field id="act-ref" label="Kode Referral (Opsional)" icon={Gift} maxLength={24} value={formData.referralCode} onChange={e => handleInputChange('referralCode', e.target.value.toUpperCase())} placeholder="Contoh: ZG-1A2B3C" />
     <p className="text-xs font-bold text-muted-foreground">Buat PIN baru (6 digit)</p>
     <PinInput value={pin} onChange={setPin} />
     <p className="text-xs font-bold text-muted-foreground">Ulangi PIN baru</p>
@@ -234,6 +248,7 @@ export function CustomerAuth({ onAuthSuccess }: CustomerAuthProps) {
     <form onSubmit={e => void submitAccess('register', e)} className="space-y-4">
       {numberSummary()}
       <Field id="pin-name" label="Nama" icon={User} autoComplete="name" maxLength={80} value={formData.name} onChange={e => handleInputChange('name', e.target.value)} placeholder="Nama kamu" required />
+      <Field id="pin-ref" label="Kode Referral (Opsional)" icon={Gift} maxLength={24} value={formData.referralCode} onChange={e => handleInputChange('referralCode', e.target.value.toUpperCase())} placeholder="Punya kode dari teman? Contoh: ZG-1A2B3C" />
       <p className="text-xs font-bold text-muted-foreground">Buat PIN (6 digit)</p>
       <PinInput value={pin} onChange={setPin} />
       <p className="text-xs font-bold text-muted-foreground">Ulangi PIN</p>
