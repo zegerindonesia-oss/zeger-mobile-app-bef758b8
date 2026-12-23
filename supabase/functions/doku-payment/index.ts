@@ -32,10 +32,12 @@ const safeReturnUrl = (u?: string) => {
 }
 
 const Body = z.object({
-  action: z.enum(['create', 'status', 'create_plan', 'status_plan', 'apply_order_voucher']),
+  action: z.enum(['create', 'status', 'create_plan', 'status_plan', 'apply_order_voucher', 'create_crm_topup', 'status_crm_topup']),
   order_id: z.string().uuid().optional(),
   plan_id: z.string().uuid().optional(),
   purchase_id: z.string().uuid().optional(),
+  topup_id: z.string().uuid().optional(),
+  amount_idr: z.number().int().min(10000).max(50000000).optional(),
   voucher_code: z.string().min(3).max(80).optional(),
   return_url: z.string().url().max(500).optional(),
 })
@@ -74,6 +76,14 @@ Deno.serve(async (req) => {
     return { paid: status === 'SUCCESS', status, amount: Number(data?.order?.amount) || 0 }
   }
   const markPaid = async (orderId: string, amount: number) => {
+    const { data: crmTopup } = await admin.from('crm_credit_topups').select('id,amount_idr,status').eq('id', orderId).maybeSingle()
+    if (crmTopup) {
+      if (crmTopup.status !== 'paid') {
+        const { error } = await admin.rpc('crm_complete_credit_topup', { _topup_id: orderId, _paid_amount: amount })
+        if (error) throw error
+      }
+      return
+    }
     const { data: purchase } = await admin.from('plan_purchases').select('id,amount,status').eq('id',orderId).maybeSingle()
     if (purchase) {
       if (purchase.status !== 'paid') {
@@ -120,7 +130,7 @@ Deno.serve(async (req) => {
 
     const parsed = Body.safeParse(JSON.parse(rawBody || '{}'))
     if (!parsed.success) return json({ error: parsed.error.flatten().fieldErrors }, 400)
-    const { action, order_id, return_url, plan_id, purchase_id, voucher_code } = parsed.data
+    const { action, order_id, return_url, plan_id, purchase_id, topup_id, amount_idr, voucher_code } = parsed.data
 
     // Caller must be able to see the order under their own RLS.
     const userSb = createClient(url, Deno.env.get('SUPABASE_ANON_KEY')!, {
@@ -128,6 +138,40 @@ Deno.serve(async (req) => {
     })
     const { data: identity, error: authError } = await userSb.auth.getUser()
     if (authError || !identity.user) return json({error:'Login diperlukan'},401)
+    if (action === 'create_crm_topup' || action === 'status_crm_topup') {
+      const [{ data: canCrm }, { data: tid }] = await Promise.all([
+        userSb.rpc('crm_can_access'),
+        userSb.rpc('current_tenant_id'),
+      ])
+      if (!canCrm || !tid) return json({ error: 'Tidak memiliki akses CRM' }, 403)
+      if (action === 'status_crm_topup') {
+        if (!topup_id) return json({ error: 'ID top-up wajib' }, 400)
+        const { data: tp } = await admin.from('crm_credit_topups').select('id,tenant_id,status').eq('id', topup_id).eq('tenant_id', tid).maybeSingle()
+        if (!tp) return json({ error: 'Top-up tidak ditemukan' }, 404)
+        if (tp.status === 'paid') return json({ paid: true, status: 'SUCCESS' })
+        const state = await checkPaid(tp.id)
+        if (state.paid) await markPaid(tp.id, state.amount)
+        return json({ paid: state.paid, status: state.status })
+      }
+      const amt = Math.round(Number(amount_idr || 0))
+      if (amt < 10000 || amt > 50000000) return json({ error: 'Nominal top-up Rp10.000 – Rp50.000.000' }, 400)
+      const { data: tenant } = await admin.from('tenants').select('name').eq('id', tid).maybeSingle()
+      const { data: topup, error: topupErr } = await admin.from('crm_credit_topups').insert({
+        tenant_id: tid, amount_idr: amt, status: 'pending', payment_method: 'doku', created_by: identity.user.id,
+      }).select().single()
+      if (topupErr || !topup) throw topupErr || new Error('Gagal membuat top-up')
+      const callback = new URL(safeReturnUrl(return_url || 'https://zeger-mobile-app.lovable.app/crm/campaigns'))
+      callback.searchParams.set('topup_payment', topup.id)
+      const { ok, data } = await doku('POST', '/checkout/v1/payment', {
+        order: { amount: amt, invoice_number: topup.id, currency: 'IDR', callback_url: callback.toString(), auto_redirect: true },
+        payment: { payment_due_date: 30 },
+        customer: { id: String(tid).slice(0, 50), name: (tenant?.name || 'Tenant FlowF&B').slice(0, 255), email: identity.user.email || undefined },
+      })
+      const paymentUrl = data?.response?.payment?.url
+      if (!ok || !paymentUrl) return json({ error: 'Pembayaran DOKU belum dapat dibuat' }, 502)
+      await admin.from('crm_credit_topups').update({ payment_url: paymentUrl }).eq('id', topup.id)
+      return json({ payment_url: paymentUrl, topup_id: topup.id, amount_idr: amt })
+    }
     if (action === 'create_plan' || action === 'status_plan') {
       const { data: member } = await userSb.from('customer_users').select('id,tenant_id,name,phone,email').eq('user_id',identity.user.id).eq('is_active',true).maybeSingle()
       if (!member) return json({error:'Member tidak ditemukan'},403)

@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { CRMNavigation } from "@/components/crm/CRMNavigation";
 import { CRMInsights, type InsightDrillTarget } from "@/components/crm/CRMInsights";
 import { PointAdjustmentDialog } from "@/components/crm/PointAdjustmentDialog";
+import { MessagingWalletCard } from "@/components/crm/MessagingWalletCard";
 import * as XLSX from "xlsx";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -58,7 +59,12 @@ type CohortFilter =
   | "freq_1"
   | "freq_2_3"
   | "freq_4_9"
-  | "freq_10_plus";
+  | "freq_10_plus"
+  | "incomplete_profile"
+  | "complete_profile"
+  | "missing_phone"
+  | "missing_email"
+  | "missing_birthday";
 
 const COHORT_LABEL: Record<CohortFilter, string> = {
   all: "Semua",
@@ -72,10 +78,29 @@ const COHORT_LABEL: Record<CohortFilter, string> = {
   freq_2_3: "2–3 Transaksi",
   freq_4_9: "4–9 Transaksi",
   freq_10_plus: "10+ Transaksi",
+  incomplete_profile: "Profil Belum Lengkap (<100%)",
+  complete_profile: "Profil Lengkap (100%)",
+  missing_phone: "Belum Ada No. WhatsApp",
+  missing_email: "Belum Ada Email",
+  missing_birthday: "Belum Ada Tanggal Lahir",
 };
 
-type SortKey = "name" | "branch_name" | "seg" | "order_count" | "total_spent" | "points" | "last_order_at";
+type SortKey = "name" | "branch_name" | "seg" | "completeness" | "order_count" | "total_spent" | "points" | "last_order_at";
 const SEG_ORDER: Record<Segment, number> = { vip: 5, loyal: 4, new: 3, at_risk: 2, dormant: 1, prospect: 0 };
+
+const profileCompleteness = (c: Cust) => {
+  const checks: [string, boolean][] = [
+    ["Nama", Boolean(c.name?.trim() && c.name.trim().toLowerCase() !== "member")],
+    ["No. WA", waPhone(c.phone || "").length >= 10],
+    ["Email", /\S+@\S+\.\S+/.test(c.email || "")],
+    ["Tgl Lahir", Boolean(c.birthday)],
+    ["Gender", Boolean(c.gender)],
+    ["Alamat", Boolean(c.address?.trim())],
+  ];
+  const filled = checks.filter(([, ok]) => ok).length;
+  const missing = checks.filter(([, ok]) => !ok).map(([label]) => label);
+  return { pct: Math.round((filled / checks.length) * 100), filled, total: checks.length, missing };
+};
 
 const csvEscape = (v: unknown) => {
   const s = String(v ?? "");
@@ -156,7 +181,7 @@ export default function CRMManagement() {
     supabase.from("branches").select("id, name").eq("is_active", true).order("name").then(({ data }) => setBranches(data || []));
   }, []);
 
-  const withSeg = useMemo(() => rows.map((r) => ({ ...r, seg: segmentOf(r) })), [rows]);
+  const withSeg = useMemo(() => rows.map((r) => ({ ...r, seg: segmentOf(r), prof: profileCompleteness(r) })), [rows]);
   const filtered = useMemo(() => {
     const s = q.toLowerCase();
     const now = Date.now();
@@ -185,6 +210,16 @@ export default function CRMManagement() {
         if (r.order_count < 4 || r.order_count > 9) return false;
       } else if (cohort === "freq_10_plus") {
         if (r.order_count < 10) return false;
+      } else if (cohort === "incomplete_profile") {
+        if (r.prof.pct >= 100) return false;
+      } else if (cohort === "complete_profile") {
+        if (r.prof.pct < 100) return false;
+      } else if (cohort === "missing_phone") {
+        if (waPhone(r.phone || "").length >= 10) return false;
+      } else if (cohort === "missing_email") {
+        if (/\S+@\S+\.\S+/.test(r.email || "")) return false;
+      } else if (cohort === "missing_birthday") {
+        if (r.birthday) return false;
       }
       if (s && !(r.name?.toLowerCase().includes(s) || r.phone?.includes(s) || r.email?.toLowerCase().includes(s) || r.member_code?.toLowerCase().includes(s))) return false;
       return true;
@@ -195,6 +230,7 @@ export default function CRMManagement() {
         case "name": return mult * (a.name || "").localeCompare(b.name || "", "id");
         case "branch_name": return mult * (a.branch_name || "").localeCompare(b.branch_name || "", "id");
         case "seg": return mult * (SEG_ORDER[a.seg] - SEG_ORDER[b.seg]);
+        case "completeness": return mult * (a.prof.pct - b.prof.pct);
         case "order_count": return mult * (a.order_count - b.order_count);
         case "total_spent": return mult * (a.total_spent - b.total_spent);
         case "points": return mult * ((a.points || 0) - (b.points || 0));
@@ -226,6 +262,20 @@ export default function CRMManagement() {
   };
 
   const scopedRows = useMemo(() => rows.filter(r => branch === "all" || r.branch_id === branch), [rows, branch]);
+  const profileStats = useMemo(() => {
+    const total = scopedRows.length;
+    if (!total) return { avgPct: 0, incomplete: 0, complete: 0, missingPhone: 0, missingEmail: 0, missingBirthday: 0 };
+    let sumPct = 0, incomplete = 0, complete = 0, missingPhone = 0, missingEmail = 0, missingBirthday = 0;
+    for (const r of scopedRows) {
+      const p = profileCompleteness(r);
+      sumPct += p.pct;
+      if (p.pct < 100) incomplete++; else complete++;
+      if (waPhone(r.phone || "").length < 10) missingPhone++;
+      if (!/\S+@\S+\.\S+/.test(r.email || "")) missingEmail++;
+      if (!r.birthday) missingBirthday++;
+    }
+    return { avgPct: Math.round(sumPct / total), incomplete, complete, missingPhone, missingEmail, missingBirthday };
+  }, [scopedRows]);
   const kpi = useMemo(() => {
     const now = Date.now();
     const newMonth = scopedRows.filter((r) => new Date(r.created_at).getMonth() === new Date().getMonth() && new Date(r.created_at).getFullYear() === new Date().getFullYear()).length;
@@ -343,6 +393,66 @@ export default function CRMManagement() {
             </CardContent>
           </Card>
 
+          <Card>
+            <CardHeader className="pb-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <CardTitle className="text-base">Kelengkapan Profil & Kesiapan Blast WA / Email</CardTitle>
+                  <p className="text-xs text-muted-foreground">Klik baris di bawah untuk melihat daftar pelanggan yang profilnya perlu dilengkapi.</p>
+                </div>
+                <div className="text-right">
+                  <div className="text-xs text-muted-foreground">Rata-rata Kelengkapan</div>
+                  <div className="text-xl font-bold text-primary">{profileStats.avgPct}%</div>
+                </div>
+              </div>
+              <div className="h-2 w-full rounded-full bg-muted overflow-hidden mt-2">
+                <div
+                  className={`h-full rounded-full transition-all ${profileStats.avgPct >= 80 ? "bg-emerald-500" : profileStats.avgPct >= 50 ? "bg-amber-500" : "bg-destructive"}`}
+                  style={{ width: `${profileStats.avgPct}%` }}
+                />
+              </div>
+            </CardHeader>
+            <CardContent className="p-0 overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
+                  <tr>
+                    <th className="p-3">Status Data Pelanggan</th>
+                    <th className="p-3 text-right">Jumlah</th>
+                    <th className="p-3 text-right">Persentase</th>
+                    <th className="p-3 w-44">Progress</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {([
+                    { label: "Profil Belum Lengkap (<100%)", count: profileStats.incomplete, cohort: "incomplete_profile" as CohortFilter, bar: "bg-amber-500" },
+                    { label: "Belum Ada No. WhatsApp (Tidak bisa WA Blast)", count: profileStats.missingPhone, cohort: "missing_phone" as CohortFilter, bar: "bg-destructive" },
+                    { label: "Belum Ada Email (Tidak bisa Email Blast)", count: profileStats.missingEmail, cohort: "missing_email" as CohortFilter, bar: "bg-orange-500" },
+                    { label: "Belum Ada Tanggal Lahir (Auto-Birthday)", count: profileStats.missingBirthday, cohort: "missing_birthday" as CohortFilter, bar: "bg-sky-500" },
+                    { label: "Profil Lengkap 100% (Siap Semua Channel)", count: profileStats.complete, cohort: "complete_profile" as CohortFilter, bar: "bg-emerald-500" },
+                  ]).map((row) => {
+                    const pct = scopedRows.length ? Math.round((row.count / scopedRows.length) * 100) : 0;
+                    return (
+                      <tr
+                        key={row.cohort}
+                        onClick={() => drillToData({ seg: "all", cohort: row.cohort, sort: "completeness", dir: row.cohort === "complete_profile" ? "desc" : "asc" })}
+                        className="border-t cursor-pointer hover:bg-accent/50 transition"
+                      >
+                        <td className="p-3 font-medium">{row.label}</td>
+                        <td className="p-3 text-right font-semibold tabular-nums">{row.count.toLocaleString("id-ID")} org</td>
+                        <td className="p-3 text-right font-bold tabular-nums">{pct}%</td>
+                        <td className="p-3">
+                          <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
+                            <div className={`h-full rounded-full ${row.bar}`} style={{ width: `${pct}%` }} />
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </CardContent>
+          </Card>
+
           <div className="grid lg:grid-cols-3 gap-4">
             <Card><CardHeader className="pb-2"><CardTitle className="text-base flex items-center gap-2"><Cake className="w-4 h-4 text-primary" />Ulang Tahun 7 Hari ke Depan</CardTitle></CardHeader>
               <CardContent className="space-y-2">
@@ -403,11 +513,12 @@ export default function CRMManagement() {
           {birthdays.map(({ r, d }) => <div key={r.id} className="border-b py-3 flex flex-wrap justify-between gap-3"><div><p className="font-medium">{r.name}</p><p className="text-xs text-muted-foreground">{d === 0 ? 'Hari ini' : `${d} hari lagi`} · {r.branch_name || 'Tanpa cabang'} · {r.phone || 'Tanpa nomor HP'}</p></div><Button variant="outline" disabled={!r.phone} onClick={() => sendBirthday(r)}><MessageCircle className="w-4 h-4 mr-2" />Buka WhatsApp</Button></div>)}
         </TabsContent>
         <TabsContent value="campaigns" className="space-y-4">
+          <MessagingWalletCard />
           <PushBroadcast />
           <ThankYouSettings />
           <h2 className="text-lg font-semibold">Kampanye WhatsApp & Email</h2>
           <div className="flex flex-wrap items-center gap-3"><Select value={seg} onValueChange={v => setSeg(v as Segment | 'all')}><SelectTrigger className="w-56"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Semua Segmen</SelectItem>{(Object.keys(SEGMENT_LABEL) as Segment[]).map(s => <SelectItem value={s} key={s}>{SEGMENT_LABEL[s]}</SelectItem>)}</SelectContent></Select><Badge variant="secondary">{filtered.length} pelanggan</Badge><Button disabled={!filtered.length} onClick={() => setBlastOpen(true)}><MessageCircle className="w-4 h-4 mr-2" />Susun Pesan</Button><Button variant="outline" disabled={!filtered.length} onClick={() => exportMetaCsv(filtered)}><Share2 className="w-4 h-4 mr-2" />Export Meta Ads (CSV)</Button><Button variant="outline" disabled={!filtered.length} onClick={() => exportXlsx(filtered)}><Download className="w-4 h-4 mr-2" />Export Excel</Button></div>
-          <div className="border-y py-4 text-sm space-y-2"><p>WhatsApp & email manual tersedia. Status pengiriman dan penerimaan belum dilacak.</p><p className="text-muted-foreground">WhatsApp Business resmi, email otomatis, Instagram dan TikTok belum terhubung. Pengiriman pemasaran hanya untuk pelanggan yang menyetujui menerima promo; persetujuan belum tercatat di CRM ini.</p></div>
+          <div className="border-y py-4 text-sm space-y-2"><p>Tersedia pilihan <b>Manual Gratis</b> (WA / BCC Email) maupun <b>Blast Resmi 1-Klik</b> (Meta WhatsApp Cloud API & Email API menggunakan Saldo Blast via DOKU).</p><p className="text-muted-foreground">Pesan yang gagal terkirim otomatis di-refund ke saldo blast tenant. Pastikan promo dikirim kepada pelanggan yang bersedia menerima informasi promo.</p></div>
         </TabsContent>
 
         <TabsContent value="data" className="space-y-3 mt-4">
@@ -487,6 +598,7 @@ export default function CRMManagement() {
                   { key: "name", label: "Pelanggan", align: "left" },
                   { key: "branch_name", label: "Cabang · Didaftarkan", align: "left" },
                   { key: "seg", label: "Segmen", align: "left" },
+                  { key: "completeness", label: "Kelengkapan Profil", align: "left" },
                   { key: "order_count", label: "Transaksi", align: "right" },
                   { key: "total_spent", label: "Total Belanja", align: "right" },
                   { key: "points", label: "Poin", align: "right" },
@@ -509,8 +621,8 @@ export default function CRMManagement() {
                 })}
               </tr></thead>
               <tbody>
-                {loading && <tr><td colSpan={8} className="p-6 text-center"><Loader2 className="w-5 h-5 animate-spin inline" /></td></tr>}
-                {!loading && !filtered.length && <tr><td colSpan={8} className="p-6 text-center text-muted-foreground">Tidak ada pelanggan</td></tr>}
+                {loading && <tr><td colSpan={9} className="p-6 text-center"><Loader2 className="w-5 h-5 animate-spin inline" /></td></tr>}
+                {!loading && !filtered.length && <tr><td colSpan={9} className="p-6 text-center text-muted-foreground">Tidak ada pelanggan</td></tr>}
                 {filtered.slice(0, 500).map((c) => (
                   <tr key={c.id} onClick={() => setOpenId(c.id)} className="border-t cursor-pointer hover:bg-accent/50">
                     <td className="p-3" onClick={(e) => e.stopPropagation()}>
@@ -523,6 +635,20 @@ export default function CRMManagement() {
                     <td className="p-3"><p className="font-medium">{c.name}</p><p className="text-xs text-muted-foreground">{c.phone || "-"}</p></td>
                     <td className="p-3"><p>{c.branch_name || "-"}</p><p className="text-xs text-muted-foreground">{c.registered_by_name || "-"} · {CHANNEL[c.source_channel || ""] || c.source_channel || "-"}</p></td>
                     <td className="p-3"><Badge variant={SEG_VARIANT[c.seg]}>{SEGMENT_LABEL[c.seg]}</Badge></td>
+                    <td className="p-3 min-w-[130px]" title={c.prof.missing.length ? `Belum lengkap: ${c.prof.missing.join(", ")}` : "Profil lengkap 100%"}>
+                      <div className="flex items-center gap-2">
+                        <div className="h-2 flex-1 rounded-full bg-muted overflow-hidden">
+                          <div
+                            className={`h-full rounded-full ${c.prof.pct === 100 ? "bg-emerald-500" : c.prof.pct >= 50 ? "bg-amber-500" : "bg-destructive"}`}
+                            style={{ width: `${c.prof.pct}%` }}
+                          />
+                        </div>
+                        <span className="text-xs font-semibold tabular-nums w-9 text-right">{c.prof.pct}%</span>
+                      </div>
+                      {c.prof.missing.length > 0 && (
+                        <p className="text-[10px] text-muted-foreground truncate max-w-[140px]">Kurang: {c.prof.missing.slice(0, 2).join(", ")}</p>
+                      )}
+                    </td>
                     <td className="p-3 text-right">{c.order_count}</td>
                     <td className="p-3 text-right font-semibold">{rp(c.total_spent)}</td>
                     <td className="p-3 text-right" onClick={(e) => e.stopPropagation()}>
