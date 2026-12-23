@@ -1,7 +1,7 @@
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
   ShoppingCart, Monitor, Tv, LayoutDashboard, Package, Users, BarChart3, Tag, Gift,
-  Settings, LogOut, Banknote, DoorClosed, Boxes, Headphones, UserCog, Receipt, Printer, FileBarChart, Truck,
+  Settings, LogOut, Banknote, DoorClosed, Boxes, Headphones, UserCog, Receipt, Printer, FileBarChart, Truck, MonitorSmartphone,
 } from 'lucide-react';
 import { FlowMark, FlowLogo } from '@/components/flow/FlowLogo';
 import { cn } from '@/lib/utils';
@@ -57,6 +57,7 @@ export const POSSidebar = ({ collapsed, role, userName, branchName, onCashMoveme
     ...(onRiderOrders ? [{ label: 'Pesanan Rider', icon: Truck, action: onRiderOrders, levels: all, badge: true }] : []),
     { label: 'Kitchen Display', icon: Monitor, path: '/pos/kds', levels: all, module: 'kds' },
     { label: 'Layar Antrean TV', icon: Tv, path: '/pos/queue', levels: all, module: 'queue' },
+    { label: 'Display Pelanggan', icon: MonitorSmartphone, path: '/pos/settings?tab=cfd', levels: all },
     { label: 'Riwayat Transaksi', icon: Receipt, path: '/pos/transactions', levels: all },
     { label: 'Laporan Penjualan', icon: FileBarChart, path: '/pos/reports', levels: all },
     { label: 'Pengaturan Kasir', icon: Banknote, path: '/pos/cashier', levels: all },

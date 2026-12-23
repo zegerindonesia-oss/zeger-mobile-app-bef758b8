@@ -12,7 +12,9 @@ import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { POSSidebar } from '@/components/pos/POSSidebar';
 import { Save } from 'lucide-react';
-import { Menu, Monitor, Armchair, ShoppingCart, LayoutGrid, QrCode, UserRound, Phone, BarChart3, Tag } from 'lucide-react';
+import { Menu, Monitor, Armchair, ShoppingCart, LayoutGrid, QrCode, UserRound, Phone, BarChart3, Tag, MonitorSmartphone, Copy, ExternalLink } from 'lucide-react';
+import { QRCodeSVG } from 'qrcode.react';
+import { publicOrigin } from '@/lib/table-qr';
 import { StatusLamp3D } from '@/components/pos/StatusLamp3D';
 import { CustomLabelButton } from '@/components/stock/CupStickerPrint';
 import { MemberSearch } from '@/components/loyalty/MemberSearch';
@@ -111,6 +113,13 @@ const POSMain = () => {
   const [memberScanOpen, setMemberScanOpen] = useState(false);
   const [quickMemberOpen, setQuickMemberOpen] = useState(false);
   const [reportsOpen, setReportsOpen] = useState(false);
+  const [cfdQrOpen, setCfdQrOpen] = useState(false);
+  const [cfdCode, setCfdCode] = useState('');
+  useEffect(() => {
+    if (!cfdQrOpen || !userProfile?.branch_id) return;
+    (supabase as any).rpc('tv_pairing_code', { _branch_id: userProfile.branch_id, _rotate: false })
+      .then(({ data }: any) => { if (data) setCfdCode(data); });
+  }, [cfdQrOpen, userProfile?.branch_id]);
   const receiptPhoneRef = useRef<string>('');
   const [redeemOpen, setRedeemOpen] = useState(false);
   const [redeemFilter, setRedeemFilter] = useState<'all' | 'discount'>('all');
@@ -831,6 +840,9 @@ const POSMain = () => {
             <Bell className={`h-5 w-5 ${riderAlerts.count ? 'animate-bounce' : ''}`} />
             {riderAlerts.count > 0 && <span className="absolute -top-1.5 -right-1.5 h-5 min-w-5 px-1 rounded-full bg-destructive text-destructive-foreground text-[11px] font-bold grid place-items-center">{riderAlerts.count}</span>}
           </button>
+          <button onClick={() => setCfdQrOpen(true)} className="pos-raised-control h-10 px-2.5 md:px-3 rounded-xl flex items-center gap-1.5 text-sm font-semibold shrink-0" title="QR Display Pelanggan">
+            <MonitorSmartphone className="h-4 w-4 text-primary" /> <span className="hidden lg:inline">Display</span>
+          </button>
           <button onClick={() => navigate('/pos/kds')} className="pos-raised-control h-10 px-2.5 md:px-3 rounded-xl hidden sm:flex items-center gap-1.5 text-sm font-semibold shrink-0" title="KDS">
             <Monitor className="h-4 w-4" /> <span className="hidden lg:inline">KDS</span><span title={kdsOn ? 'KDS aktif' : 'KDS nonaktif'} className={`h-2.5 w-2.5 rounded-full ${kdsOn ? 'bg-success' : 'bg-destructive'}`} />
           </button>
@@ -1071,6 +1083,56 @@ const POSMain = () => {
           setMember((m) => (m ? { ...m, points: r.remaining_points } : m));
         }}
       />
+      <Dialog open={cfdQrOpen} onOpenChange={setCfdQrOpen}>
+        <DialogContent className="max-w-sm rounded-3xl p-6 text-center space-y-4">
+          <DialogHeader>
+            <DialogTitle className="flex items-center justify-center gap-2">
+              <MonitorSmartphone className="h-5 w-5 text-primary" /> QR Display Pelanggan
+            </DialogTitle>
+          </DialogHeader>
+          <p className="text-xs text-muted-foreground">
+            Scan QR ini pakai kamera tablet/HP display pelanggan agar pesanan &amp; total langsung mirror secara real-time (tanpa login).
+          </p>
+          <div className="mx-auto w-fit rounded-2xl border bg-white p-4 shadow-inner">
+            {cfdCode ? (
+              <QRCodeSVG value={`${publicOrigin()}/display/${cfdCode}`} size={200} level="M" />
+            ) : (
+              <div className="h-[200px] w-[200px] rounded-xl bg-muted animate-pulse" />
+            )}
+          </div>
+          <div className="rounded-xl bg-muted/60 py-2.5 px-4">
+            <p className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground">Atau ketik kode di {publicOrigin().replace(/^https?:\/\//, '')}/display</p>
+            <p className="text-3xl font-black tracking-[0.3em] tabular-nums mt-0.5">{cfdCode || '------'}</p>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                if (!cfdCode) return;
+                navigator.clipboard.writeText(`${publicOrigin()}/display/${cfdCode}`);
+                toast.success('Link Display Pelanggan disalin');
+              }}
+              className="h-10 rounded-xl border bg-background hover:bg-muted text-xs font-semibold flex items-center justify-center gap-1.5"
+            >
+              <Copy className="h-3.5 w-3.5" /> Salin Link
+            </button>
+            <button
+              type="button"
+              onClick={() => cfdCode && window.open(`${publicOrigin()}/display/${cfdCode}`, '_blank')}
+              className="h-10 rounded-xl bg-primary text-primary-foreground text-xs font-semibold flex items-center justify-center gap-1.5"
+            >
+              <ExternalLink className="h-3.5 w-3.5" /> Buka Preview
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={() => { setCfdQrOpen(false); navigate('/pos/settings?tab=cfd'); }}
+            className="text-xs text-primary font-semibold hover:underline"
+          >
+            Atur promo &amp; posisi layar →
+          </button>
+        </DialogContent>
+      </Dialog>
       <Dialog open={historyOpen} onOpenChange={setHistoryOpen}>
         <DialogContent className="w-[94vw] md:w-[80vw] max-w-none max-h-[90dvh] overflow-y-auto rounded-3xl p-5 md:p-8">
           <DialogHeader>

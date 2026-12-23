@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
-import { Camera, Search, Loader2 } from 'lucide-react';
+import { Camera, Search, Loader2, SwitchCamera } from 'lucide-react';
 import { MemberSearch } from './MemberSearch';
 import { Badge } from '@/components/ui/badge';
 import { PointsHistoryList } from './PointsHistoryList';
@@ -39,6 +39,8 @@ export function MemberScanDialog({ open, onOpenChange, onSelect, amount = 0 }: P
   const [code, setCode] = useState('');
   const [loading, setLoading] = useState(false);
   const [scanning, setScanning] = useState(false);
+  const [facing, setFacing] = useState<'environment' | 'user'>('environment');
+  const [camError, setCamError] = useState<string | null>(null);
   const [found, setFound] = useState<LoyaltyMember | null>(null);
   const [settings, setSettings] = useState<LoyaltyEarnSettings>(DEFAULT_EARN_SETTINGS);
   const scannerRef = useRef<any>(null);
@@ -61,6 +63,7 @@ export function MemberScanDialog({ open, onOpenChange, onSelect, amount = 0 }: P
     if (!open) stopScanner();
     if (open) {
       setFound(null);
+      setCamError(null);
       getLoyaltyEarnSettings().then(setSettings);
     }
     return () => {
@@ -103,25 +106,44 @@ export function MemberScanDialog({ open, onOpenChange, onSelect, amount = 0 }: P
     }
   };
 
-  const startScanner = async () => {
+  const startScanner = async (preferred: 'environment' | 'user' = facing) => {
+    setCamError(null);
     try {
+      await stopScanner();
       setScanning(true);
+      setFacing(preferred);
       const { Html5Qrcode } = await import('html5-qrcode');
-      // wait for the container to render
-      await new Promise((r) => setTimeout(r, 50));
+      // Wait for DOM container to mount cleanly
+      await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 80)));
+      const el = document.getElementById(SCANNER_ID);
+      if (!el) throw new Error('Container kamera belum siap');
       const scanner = new Html5Qrcode(SCANNER_ID);
       scannerRef.current = scanner;
-      await scanner.start(
-        { facingMode: 'environment' },
-        { fps: 10, qrbox: { width: 220, height: 220 } },
-        (decoded: string) => {
-          void lookup(decoded, true);
-        },
-        () => {}
-      );
+      const cfg = { fps: 10, qrbox: { width: 220, height: 220 } };
+      const onHit = (decoded: string) => { void lookup(decoded, true); };
+      const fallback: 'environment' | 'user' = preferred === 'environment' ? 'user' : 'environment';
+
+      try {
+        await scanner.start({ facingMode: preferred }, cfg, onHit, () => {});
+      } catch {
+        try {
+          await scanner.start({ facingMode: fallback }, cfg, onHit, () => {});
+          setFacing(fallback);
+        } catch {
+          const cams = await Html5Qrcode.getCameras();
+          if (!cams || cams.length === 0) throw new Error('Kamera tidak ditemukan di perangkat ini');
+          await scanner.start(cams[0].id, cfg, onHit, () => {});
+        }
+      }
     } catch (e: any) {
-      setScanning(false);
-      toast.error('Kamera tidak dapat diakses. Masukkan kode member manual.');
+      await stopScanner();
+      const raw = String(e?.message || e || '');
+      const denied = /NotAllowedError|Permission|denied|izin/i.test(raw);
+      const msg = denied
+        ? 'Izin kamera ditolak. Buka Pengaturan Tablet → Aplikasi → Flow F&B POS → Izin → aktifkan Kamera (atau update APK POS terbaru).'
+        : 'Kamera tidak dapat dibuka di perangkat ini. Pastikan izin kamera aktif atau masukkan kode/no. HP manual.';
+      setCamError(msg);
+      toast.error(msg);
     }
   };
 
@@ -180,11 +202,35 @@ export function MemberScanDialog({ open, onOpenChange, onSelect, amount = 0 }: P
         ) : (
         <div className="space-y-4">
           {scanning ? (
-            <div id={SCANNER_ID} className="w-full overflow-hidden rounded-lg bg-muted" />
+            <div className="space-y-2">
+              <div id={SCANNER_ID} className="w-full min-h-[240px] overflow-hidden rounded-lg bg-black" />
+              <div className="flex gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="flex-1"
+                  onClick={() => startScanner(facing === 'environment' ? 'user' : 'environment')}
+                >
+                  <SwitchCamera className="mr-1.5 h-4 w-4" />
+                  Kamera {facing === 'environment' ? 'Depan' : 'Belakang'}
+                </Button>
+                <Button type="button" variant="ghost" size="sm" onClick={() => stopScanner()}>
+                  Tutup Kamera
+                </Button>
+              </div>
+            </div>
           ) : (
-            <Button type="button" variant="secondary" className="w-full" onClick={startScanner}>
-              <Camera className="mr-2 h-4 w-4" /> Scan QR Member
-            </Button>
+            <div className="space-y-2">
+              <Button type="button" variant="secondary" className="w-full" onClick={() => startScanner(facing)}>
+                <Camera className="mr-2 h-4 w-4" /> Scan QR Member
+              </Button>
+              {camError && (
+                <p className="rounded-lg bg-destructive/10 px-3 py-2 text-[11px] text-destructive leading-snug">
+                  {camError}
+                </p>
+              )}
+            </div>
           )}
 
           <MemberSearch onSelect={(member) => { void stopScanner(); setFound(member); }} />
