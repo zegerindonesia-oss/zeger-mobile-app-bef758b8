@@ -152,26 +152,45 @@ export function CustomerPromoReward({ customerUser, onNavigate }: Props) {
             {promos.map((p) => {
               const left = p.valid_until ? Math.ceil((new Date(`${p.valid_until}T23:59:59+07:00`).getTime() - Date.now()) / 86400000) : null;
               return (
-                <article key={p.id} className="cx-card overflow-hidden rounded-[26px]">
-                  <div className="relative">
-                    <CxPromoImage src={p.image_url} title={p.title} className="h-44 w-full" />
-                    {left !== null && left <= 7 && (
-                      <span className="absolute left-3 top-3 inline-flex items-center gap-1 rounded-full bg-zeger px-2.5 py-1 text-[11px] font-bold text-zeger-foreground shadow-lg">
-                        <Clock className="h-3 w-3" /> {left > 0 ? `${left} hari lagi` : 'Berakhir hari ini'}
-                      </span>
-                    )}
+                <article
+                  key={p.id}
+                  onClick={() => p.link_url && window.open(p.link_url, '_blank', 'noopener')}
+                  className={cn(
+                    'relative flex overflow-hidden rounded-[22px] text-white shadow-[0_14px_30px_-14px_rgba(74,8,24,0.45)] transition-transform active:scale-[0.98]',
+                    p.link_url && 'cursor-pointer'
+                  )}
+                  style={{ background: 'linear-gradient(135deg, #9E1432 0%, #6E0D25 58%, #470617 100%)' }}
+                >
+                  {/* Signature right-edge semicircular cutout notch */}
+                  <span
+                    aria-hidden
+                    className="pointer-events-none absolute -right-3.5 top-1/2 -translate-y-1/2 h-7 w-7 rounded-full bg-[hsl(var(--cx-canvas))]"
+                  />
+
+                  {/* Left stub with promo image + vertical dashed perforation */}
+                  <div className="flex w-[108px] shrink-0 items-center justify-center border-r-2 border-dashed border-white/25 p-2.5">
+                    <div className="h-[88px] w-[88px] overflow-hidden rounded-2xl bg-white/15 shadow-inner">
+                      <CxPromoImage src={p.image_url} title={p.title} className="h-full w-full object-cover" />
+                    </div>
                   </div>
-                  <div className="p-4">
-                    <h3 className="text-sm font-extrabold leading-snug">{p.title}</h3>
-                    {p.description && <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{p.description}</p>}
-                    {p.link_url && (
-                      <button
-                        onClick={() => window.open(p.link_url!, '_blank', 'noopener')}
-                        className="cx-btn cx-btn-ghost mt-3 px-4 py-1.5 text-xs"
-                      >
-                        Lihat detail
-                      </button>
-                    )}
+
+                  {/* Right promo content */}
+                  <div className="flex min-w-0 flex-1 flex-col justify-between py-3.5 pl-4 pr-6">
+                    <div>
+                      <h3 className="text-[15px] font-extrabold leading-tight text-white line-clamp-2">{p.title}</h3>
+                      {p.description && (
+                        <p className="mt-1 text-xs leading-snug text-rose-100/80 line-clamp-2">{p.description}</p>
+                      )}
+                    </div>
+                    <div className="mt-3 flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#FFE2C8]">
+                        <Clock className="h-3 w-3" />
+                        {left !== null ? (left > 0 ? `${left} hari lagi` : 'Hari ini') : 'Promo Aktif'}
+                      </span>
+                      <span className="shrink-0 rounded-full bg-white px-3.5 py-1 text-[11px] font-extrabold text-[#4A0818] shadow-sm">
+                        {p.link_url ? 'Lihat' : 'Promo'}
+                      </span>
+                    </div>
                   </div>
                 </article>
               );

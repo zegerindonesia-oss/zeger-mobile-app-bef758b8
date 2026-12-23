@@ -405,20 +405,6 @@ export function CustomerHome({ customerUser, onNavigate, recentProducts = [], on
         </section>
       )}
 
-      {/* ---------- Trust ---------- */}
-      <section className="mx-4 mt-6 divide-y divide-dashed divide-[hsl(var(--cx-line))] border-y border-dashed border-[hsl(var(--cx-line))]">
-        <div className="flex items-center gap-3.5 py-4 text-xs leading-relaxed text-muted-foreground">
-          <BadgeCheck className="h-7 w-7 shrink-0 text-zeger" />
-          Zeger Coffee sudah tersertifikasi halal oleh MUI
-        </div>
-        <div className="flex items-start gap-3.5 py-4 text-xs leading-relaxed text-muted-foreground">
-          <ShieldCheck className="h-7 w-7 shrink-0 text-zeger" />
-          <div>
-            Dirjen Perlindungan Konsumen dan Tata Tertib Niaga, Kementerian Perdagangan Republik Indonesia.
-            <p className="mt-1 font-bold text-foreground">WhatsApp Dirjen PKTN: 0853-1111-1010</p>
-          </div>
-        </div>
-      </section>
       <div className="h-24" />
       <CustomerAppTour welcomePoints={showWelcome ? config.welcome.points : 0} onCompleteProfile={openProfileEdit} />
     </div>

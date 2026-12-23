@@ -3,6 +3,8 @@ import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { useSearchParams } from 'react-router-dom';
 import { useCustomerNavigation } from '@/hooks/useCustomerNavigation';
+import { useSwipeBack } from '@/hooks/useSwipeBack';
+import { ChevronLeft } from 'lucide-react';
 import { isGuestBrowseView } from '@/lib/customer-entry';
 import { readTableContext } from '@/lib/table-qr';
 import { findNearestOutlet } from '@/lib/nearest-outlet';
@@ -156,6 +158,19 @@ function CustomerAppInner() {
   // Handle query params for order detail
   const tab = searchParams.get('tab');
   const orderId = searchParams.get('id');
+
+  // Native iOS/Android swipe-right-from-left-edge to go back on sub-screens
+  const canSwipeBack = tab === 'order-detail' || !DOCK_VIEWS.includes(activeView);
+  const swipeBack = useSwipeBack({
+    enabled: canSwipeBack,
+    onBack: () => {
+      if (tab === 'order-detail') {
+        setSearchParams({});
+      } else {
+        goBack('home');
+      }
+    },
+  });
 
 
 
@@ -783,9 +798,30 @@ function CustomerAppInner() {
   }
 
   return (
-    <div className="cx-app min-h-screen">
-      {/* Main Content */}
-      <div className={cn(activeView === 'home' && "pt-0")}>
+    <div className="cx-app min-h-screen relative overflow-x-hidden">
+      {/* Native left-edge swipe-back indicator pill */}
+      {swipeBack.dragX > 6 && (
+        <div
+          aria-hidden
+          className="pointer-events-none fixed left-2 top-1/2 z-[70] -translate-y-1/2 flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-[#8A102E] to-[#4A0818] text-white shadow-xl"
+          style={{
+            transform: `translate3d(${Math.min(28, swipeBack.dragX * 0.3)}px, -50%, 0) scale(${0.75 + swipeBack.progress * 0.3})`,
+            opacity: Math.min(1, swipeBack.progress * 1.3),
+          }}
+        >
+          <ChevronLeft className="h-5 w-5" />
+        </div>
+      )}
+      {/* Main Content with smooth native page transition & swipe-back transform */}
+      <div
+        key={tab === 'order-detail' ? `detail-${orderId}` : activeView}
+        className={cn(activeView === 'home' && "pt-0", canSwipeBack && 'cx-page-enter')}
+        style={
+          swipeBack.dragX > 0
+            ? { transform: `translate3d(${swipeBack.dragX * 0.45}px, 0, 0)`, transition: 'none' }
+            : undefined
+        }
+      >
         {tab === 'order-detail' && orderId ? (
           <OrderDetail 
             orderId={orderId} 

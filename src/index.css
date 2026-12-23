@@ -20,19 +20,19 @@
 
 @layer base {
   :root {
-    --zeger: 357 82% 54%;
+    --zeger: 348 76% 36%;
     --zeger-accent: 18 96% 58%;
-    --zeger-dark: 355 75% 34%;
-    --zeger-soft: 0 86% 96%;
-    --zeger-cream: 43 96% 94%;
+    --zeger-dark: 346 82% 22%;
+    --zeger-soft: 348 65% 96%;
+    --zeger-cream: 35 90% 93%;
     --zeger-gold: 42 92% 52%;
     --zeger-foreground: 0 0% 100%;
     /* Customer app canvas / lines / depth */
-    --cx-canvas: 0 0% 100%;
-    --cx-rail: 20 16% 94%;
-    --cx-line: 20 14% 90%;
-    --cx-ink: 20 14% 12%;
-    --cx-shadow: 355 40% 20%;
+    --cx-canvas: 350 30% 98%;
+    --cx-rail: 348 22% 94%;
+    --cx-line: 348 20% 90%;
+    --cx-ink: 346 42% 14%;
+    --cx-shadow: 346 65% 18%;
     --gradient-sidebar: linear-gradient(160deg, hsl(345 78% 16%) 0%, hsl(346 78% 25%) 42%, hsl(348 76% 36%) 78%, hsl(350 74% 46%) 100%);
     /* Zeger Brand Colors */
     --background: 0 0% 98%;
@@ -1150,3 +1150,20 @@ button[class*="bg-red-"]:not(:disabled):active { transform: translateY(1px); }
 /* Member results must never inherit translucent card surfaces. */
 .pos-member-results { background: hsl(var(--background)) !important; color: hsl(var(--foreground)); backdrop-filter: none; isolation: isolate; }
 .pos-member-results button { border-bottom: 1px solid hsl(var(--border)); }
+
+/* Native-feel Customer App sheet & page transitions */
+@keyframes cxSheetUp {
+  0% { opacity: 0.4; transform: translate3d(0, 64px, 0); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes cxFade {
+  0% { opacity: 0; }
+  100% { opacity: 1; }
+}
+@keyframes cxPageEnter {
+  0% { opacity: 0.35; transform: translate3d(18px, 0, 0); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+.cx-page-enter {
+  animation: cxPageEnter 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}

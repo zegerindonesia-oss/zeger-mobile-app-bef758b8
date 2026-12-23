@@ -169,23 +169,41 @@ export function CustomerVouchers({ customerUser }: { customerUser: any }) {
         <section className="space-y-3 p-4">
           {activeRewards.length > 0 && (
             <>
-              <h2 className="pt-1 text-sm font-extrabold">Hadiah dari Poin</h2>
+              <h2 className="pt-1 text-sm font-extrabold text-[#2B0A12]">Hadiah dari Poin</h2>
               {activeRewards.map((r) => (
-                <article key={r.id} className="cx-ticket flex overflow-hidden">
-                  <div className="flex w-[92px] shrink-0 flex-col items-center justify-center gap-1 bg-gradient-to-b from-zeger-gold to-[hsl(38_90%_43%)] p-3 text-center">
-                    <img src={cxArt.coin} alt="" aria-hidden className="h-8 w-8 object-contain" width={640} height={640} />
-                    <span className="cx-num text-[11px] font-extrabold text-[hsl(30_60%_18%)]">{r.points_spent} poin</span>
+                <article
+                  key={r.id}
+                  className="relative flex overflow-hidden rounded-[22px] text-white shadow-[0_14px_30px_-14px_rgba(74,8,24,0.45)] transition-transform active:scale-[0.98]"
+                  style={{ background: 'linear-gradient(135deg, #9E1432 0%, #6E0D25 58%, #470617 100%)' }}
+                >
+                  {/* Right-edge semicircular coupon cutout notch */}
+                  <span aria-hidden className="pointer-events-none absolute -right-3.5 top-1/2 -translate-y-1/2 h-7 w-7 rounded-full bg-[hsl(var(--cx-canvas))]" />
+
+                  {/* Left stub with dashed vertical perforation */}
+                  <div className="flex w-[98px] shrink-0 flex-col items-center justify-center gap-1 border-r-2 border-dashed border-white/25 p-3 text-center">
+                    <img src={cxArt.coin} alt="" aria-hidden className="h-12 w-12 object-contain drop-shadow-md" width={640} height={640} />
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#FFE2C8]">REWARD</span>
                   </div>
-                  <div className="relative flex-1 p-3.5">
-                    <span className="cx-notch -left-2.5 -top-2.5" />
-                    <span className="cx-notch -bottom-2.5 -left-2.5" />
-                    <p className="text-sm font-extrabold leading-tight">{r.reward_name}</p>
-                    <p className="mt-1 text-[11px] text-muted-foreground">
-                      {r.expires_at ? `Berlaku s/d ${new Date(r.expires_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })}` : 'Tunjukkan kode ini ke kasir'}
-                    </p>
-                    <button onClick={() => copy(r.code)} className="mt-2.5 inline-flex items-center gap-1.5 rounded-full bg-zeger-soft px-3 py-1.5 text-xs font-extrabold text-zeger">
-                      {r.code} <Copy className="h-3.5 w-3.5" />
-                    </button>
+
+                  {/* Right body */}
+                  <div className="flex min-w-0 flex-1 flex-col justify-between py-3.5 pl-4 pr-6">
+                    <div>
+                      <p className="text-[15px] font-extrabold leading-tight text-white line-clamp-2">{r.reward_name}</p>
+                      <p className="mt-1 text-[11px] text-rose-100/80">
+                        {r.expires_at ? `Berlaku s/d ${new Date(r.expires_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })}` : 'Tunjukkan kode ini ke kasir'}
+                      </p>
+                    </div>
+                    <div className="mt-3 flex items-center justify-between gap-2">
+                      <span className="cx-num text-lg font-extrabold text-white">
+                        {r.points_spent > 0 ? `${r.points_spent} pts` : 'Gratis'}
+                      </span>
+                      <button
+                        onClick={() => copy(r.code)}
+                        className="inline-flex items-center gap-1 rounded-full bg-white px-3.5 py-1 text-xs font-extrabold text-[#4A0818] shadow-sm active:scale-95 transition"
+                      >
+                        {r.code} <Copy className="h-3 w-3" />
+                      </button>
+                    </div>
                   </div>
                 </article>
               ))}
@@ -227,44 +245,90 @@ function VoucherTicket({
   const stub = voucherStub(voucher);
   const left = daysLeft(voucher.valid_until);
   return (
-    <article className="cx-ticket flex overflow-hidden" data-dim={dim ? 'true' : 'false'}>
-      <div className="cx-ticket-stub flex w-[92px] shrink-0 flex-col items-center justify-center gap-0.5 p-2.5 text-center">
-        {kind === 'percentage' ? <Percent className="h-5 w-5" /> : kind === 'shipping' ? <Truck className="h-5 w-5" /> : <Ticket className="h-5 w-5" />}
-        <span className={cn('cx-num font-extrabold leading-none', stub.big.length > 4 ? 'text-base' : 'text-lg')}>
-          {stub.big}
+    <article
+      className={cn(
+        'relative flex overflow-hidden rounded-[22px] text-white transition-transform active:scale-[0.98]',
+        dim ? 'opacity-65 grayscale-[0.4]' : 'shadow-[0_14px_30px_-14px_rgba(74,8,24,0.45)]'
+      )}
+      style={{
+        background: dim
+          ? 'linear-gradient(135deg, #645359 0%, #4A3B40 100%)'
+          : 'linear-gradient(135deg, #9E1432 0%, #6E0D25 58%, #470617 100%)',
+      }}
+    >
+      {/* Signature right-edge semicircular cutout notch (Reference Image #4) */}
+      <span
+        aria-hidden
+        className="pointer-events-none absolute -right-3.5 top-1/2 -translate-y-1/2 h-7 w-7 rounded-full bg-[hsl(var(--cx-canvas))]"
+      />
+
+      {/* Left stub with dashed vertical perforation */}
+      <div className="flex w-[98px] shrink-0 flex-col items-center justify-center gap-1 border-r-2 border-dashed border-white/25 p-3 text-center">
+        <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/15 text-[#FFE2C8] backdrop-blur-sm">
+          {kind === 'percentage' ? (
+            <Percent className="h-6 w-6" />
+          ) : kind === 'shipping' ? (
+            <Truck className="h-6 w-6" />
+          ) : (
+            <Ticket className="h-6 w-6" />
+          )}
         </span>
-        <span className="text-[10px] font-bold uppercase tracking-wide opacity-85">{stub.sub}</span>
+        <span className="text-[10px] font-bold uppercase tracking-wider text-rose-100/85">
+          {stub.sub}
+        </span>
       </div>
-      <div className="relative min-w-0 flex-1 p-3.5">
-        <span className="cx-notch -left-2.5 -top-2.5" />
-        <span className="cx-notch -bottom-2.5 -left-2.5" />
-        <div className="flex items-start gap-2">
-          <p className="min-w-0 flex-1 text-sm font-extrabold leading-tight">{voucherHeadline(voucher)}</p>
-          {used && <span className="shrink-0 rounded-full bg-[hsl(var(--cx-rail))] px-2 py-0.5 text-[10px] font-bold text-muted-foreground">Terpakai</span>}
+
+      {/* Right coupon body */}
+      <div className="flex min-w-0 flex-1 flex-col justify-between py-3.5 pl-4 pr-6">
+        <div>
+          <div className="flex items-start justify-between gap-2">
+            <p className="min-w-0 flex-1 text-[15px] font-extrabold leading-tight text-white line-clamp-2">
+              {voucherHeadline(voucher)}
+            </p>
+            {used && (
+              <span className="shrink-0 rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-bold text-white">
+                Terpakai
+              </span>
+            )}
+          </div>
+          <p className="mt-1 text-[11px] text-rose-100/80">
+            {(voucher.min_order || 0) > 0 ? `Min. ${formatRupiah(voucher.min_order || 0)} · ` : ''}
+            {left > 0 ? `Sisa ${left} hari` : 'Berakhir'}
+          </p>
         </div>
-        {(voucher.min_order || 0) > 0 && (
-          <p className="mt-1 text-[11px] text-muted-foreground">Min. belanja {formatRupiah(voucher.min_order || 0)}</p>
-        )}
-        <p className={cn('mt-1 inline-flex items-center gap-1 text-[11px] font-semibold', left <= 3 ? 'text-zeger' : 'text-muted-foreground')}>
-          <Clock className="h-3.5 w-3.5" />
-          {left > 0 ? `Berakhir ${left} hari lagi` : 'Masa berlaku habis'}
-        </p>
-        <div className="mt-2.5 flex items-center justify-between gap-2">
-          <button onClick={onCopy} className="inline-flex min-w-0 items-center gap-1.5 rounded-full bg-[hsl(var(--cx-rail))] px-2.5 py-1 text-[11px] font-extrabold">
-            <span className="truncate">{voucher.code}</span>
-            <Copy className="h-3 w-3 shrink-0" />
+
+        {/* Bottom row: Big Value left + Crisp White Pill CTA right */}
+        <div className="mt-3 flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={onCopy}
+            className="min-w-0 text-left"
+            title="Salin kode voucher"
+          >
+            <span className="cx-num block text-xl font-extrabold leading-none text-white">
+              {stub.big}
+            </span>
+            <span className="mt-1 inline-flex items-center gap-1 text-[10px] font-semibold text-[#FFE2C8]">
+              {voucher.code} <Copy className="h-2.5 w-2.5" />
+            </span>
           </button>
+
           {owned ? (
-            <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-emerald-600">
-              <Check className="h-3.5 w-3.5" /> Siap dipakai
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white px-3 py-1 text-[11px] font-extrabold text-[#4A0818] shadow-sm">
+              <Check className="h-3.5 w-3.5 text-emerald-600" /> Siap pakai
             </span>
           ) : (
             <button
               onClick={onClaim}
               disabled={busy || claimed || left <= 0}
-              className={cn('cx-btn px-4 py-1.5 text-xs', claimed ? 'cx-btn-ghost' : 'cx-btn-primary')}
+              className={cn(
+                'shrink-0 rounded-full px-4 py-1.5 text-xs font-extrabold shadow-sm transition active:scale-95 disabled:opacity-60',
+                claimed
+                  ? 'bg-white/20 text-white'
+                  : 'bg-white text-[#4A0818] hover:bg-[#FFF5F4]'
+              )}
             >
-              {claimed ? 'Sudah diklaim' : 'Klaim'}
+              {claimed ? 'Diklaim' : 'Klaim'}
             </button>
           )}
         </div>
