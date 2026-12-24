@@ -147,7 +147,7 @@ function ApplePromoDeck({
   useEffect(() => {
     if (!cur || total < 2) return;
     if (cur.type === 'video') return;
-    const sec = Math.max(3, Number(cur.duration || (cur.type === 'image' ? 5 : 30)));
+    const sec = Math.max(2, Number(cur.duration || (cur.type === 'image' ? 5 : 30)));
     const t = window.setTimeout(next, sec * 1000);
     return () => window.clearTimeout(t);
   }, [cur, total, next]);

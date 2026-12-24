@@ -56,6 +56,7 @@ export function CustomerDisplaySettings({ branchId, userId }: Props) {
   const [newEndDate, setNewEndDate] = useState('');
   const [newStartTime, setNewStartTime] = useState('');
   const [newEndTime, setNewEndTime] = useState('');
+  const [defaultDuration, setDefaultDuration] = useState(5);
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -97,7 +98,7 @@ export function CustomerDisplaySettings({ branchId, userId }: Props) {
     url,
     title: newTitle.trim() || undefined,
     price_label: newPrice.trim() || undefined,
-    duration: type === 'image' ? 5 : type === 'youtube' ? 30 : undefined,
+    duration: type === 'image' ? defaultDuration : type === 'youtube' ? 30 : undefined,
     is_active: true,
     start_date: newStartDate || undefined,
     end_date: newEndDate || undefined,
@@ -266,16 +267,58 @@ export function CustomerDisplaySettings({ branchId, userId }: Props) {
           </div>
         </div>
 
-        {/* Recommended Ratio Info Banner */}
-        <div className="rounded-2xl border border-primary/20 bg-primary/[0.04] px-4 py-3 flex items-start gap-3 text-xs">
-          <Info className="h-4 w-4 text-primary shrink-0 mt-0.5" />
-          <div className="space-y-0.5">
-            <p className="font-bold text-foreground">
-              Rekomendasi Ukuran Banner: <span className="text-primary">900 × 1200 px</span> (Rasio 3:4 Portrait) atau <span className="text-primary">1080 × 1350 px</span> (Rasio 4:5)
-            </p>
-            <p className="text-muted-foreground">
-              Format JPG, PNG, WebP, atau Video MP4 (maks. 15 MB). Jika jadwal tanggal/jam/hari dikosongkan, banner otomatis tayang <b>setiap hari 24 jam</b>.
-            </p>
+        {/* Recommended Ratio Info Banner + Global Slider Speed Control */}
+        <div className="grid lg:grid-cols-[1fr_auto] gap-3">
+          <div className="rounded-2xl border border-primary/20 bg-primary/[0.04] px-4 py-3 flex items-start gap-3 text-xs">
+            <Info className="h-4 w-4 text-primary shrink-0 mt-0.5" />
+            <div className="space-y-0.5">
+              <p className="font-bold text-foreground">
+                Rekomendasi Ukuran Banner: <span className="text-primary">900 × 1200 px</span> (Rasio 3:4 Portrait) atau <span className="text-primary">1080 × 1350 px</span> (Rasio 4:5)
+              </p>
+              <p className="text-muted-foreground">
+                Format JPG, PNG, WebP, atau Video MP4 (maks. 15 MB). Jika jadwal tanggal/jam/hari dikosongkan, banner otomatis tayang <b>setiap hari 24 jam</b>.
+              </p>
+            </div>
+          </div>
+
+          <div className="rounded-2xl border bg-muted/30 px-4 py-3 flex flex-wrap items-center gap-2 text-xs">
+            <Clock className="h-4 w-4 text-primary shrink-0" />
+            <span className="font-bold text-foreground">Kecepatan Slider:</span>
+            <div className="flex items-center gap-1">
+              {[3, 5, 8, 10, 15].map((sec) => (
+                <button
+                  key={sec}
+                  type="button"
+                  onClick={() => {
+                    setDefaultDuration(sec);
+                    setPromos((prev) => prev.map((it) => (it.type === 'video' ? it : { ...it, duration: sec })));
+                  }}
+                  className={cn(
+                    'rounded-full px-2.5 py-1 text-[11px] font-bold border transition',
+                    defaultDuration === sec
+                      ? 'bg-primary text-primary-foreground border-primary'
+                      : 'bg-background text-muted-foreground hover:bg-muted'
+                  )}
+                >
+                  {sec} dtk
+                </button>
+              ))}
+            </div>
+            <div className="flex items-center gap-1">
+              <Input
+                type="number"
+                min={2}
+                max={120}
+                value={defaultDuration}
+                onChange={(e) => {
+                  const sec = Math.max(2, Math.min(120, Number(e.target.value) || 5));
+                  setDefaultDuration(sec);
+                  setPromos((prev) => prev.map((it) => (it.type === 'video' ? it : { ...it, duration: sec })));
+                }}
+                className="h-7 w-16 text-xs text-center bg-background"
+              />
+              <span className="text-muted-foreground">detik</span>
+            </div>
           </div>
         </div>
 
@@ -392,9 +435,10 @@ export function CustomerDisplaySettings({ branchId, userId }: Props) {
                             <span className="text-muted-foreground shrink-0">Durasi:</span>
                             <Input
                               type="number"
-                              min={3}
-                              value={p.duration ?? 5}
-                              onChange={(e) => updateSlide(i, { duration: Math.max(3, Number(e.target.value) || 5) })}
+                              min={2}
+                              max={120}
+                              value={p.duration ?? defaultDuration}
+                              onChange={(e) => updateSlide(i, { duration: Math.max(2, Math.min(120, Number(e.target.value) || 5)) })}
                               className="h-8 w-16 text-xs text-center"
                             />
                             <span className="text-muted-foreground">detik</span>
