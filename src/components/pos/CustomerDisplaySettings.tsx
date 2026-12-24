@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { publicOrigin } from '@/lib/table-qr';
+import { normalizeImageUrl } from '@/lib/image-url';
 import {
   CFD_DAY_OPTIONS,
   type CfdPromoItem,
@@ -122,19 +123,19 @@ export function CustomerDisplaySettings({ branchId, userId }: Props) {
     if (!file.type.startsWith('image/') && !file.type.startsWith('video/')) {
       return toast.error('Pilih file gambar (JPG/PNG/WebP) atau video MP4');
     }
-    if (file.size > 15 * 1024 * 1024) {
-      return toast.error('Ukuran maksimal 15 MB');
+    if (file.size > 25 * 1024 * 1024) {
+      return toast.error('Ukuran maksimal 25 MB');
     }
     setUploading(true);
     try {
       const ext = file.name.split('.').pop() || (file.type.startsWith('video/') ? 'mp4' : 'jpg');
       const path = `cfd-promo/${branchId}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`;
-      const { error } = await supabase.storage.from('product-images').upload(path, file, {
+      const { error } = await supabase.storage.from('promo-banners').upload(path, file, {
         cacheControl: '3600',
         upsert: false,
       });
       if (error) throw error;
-      const { data: pub } = supabase.storage.from('product-images').getPublicUrl(path);
+      const { data: pub } = supabase.storage.from('promo-banners').getPublicUrl(path);
       const type = file.type.startsWith('video/') ? 'video' : 'image';
       setPromos((prev) => [...prev, buildNewItem(type, pub.publicUrl)]);
       resetNewFields();
@@ -273,10 +274,10 @@ export function CustomerDisplaySettings({ branchId, userId }: Props) {
             <Info className="h-4 w-4 text-primary shrink-0 mt-0.5" />
             <div className="space-y-0.5">
               <p className="font-bold text-foreground">
-                Rekomendasi Ukuran Banner: <span className="text-primary">900 × 1200 px</span> (Rasio 3:4 Portrait) atau <span className="text-primary">1080 × 1350 px</span> (Rasio 4:5)
+                Rekomendasi Ukuran Banner Full-Page: <span className="text-primary">1920 × 1080 px</span> (16:9) atau <span className="text-primary">1440 × 1080 px</span> (4:3 Landscape)
               </p>
               <p className="text-muted-foreground">
-                Format JPG, PNG, WebP, atau Video MP4 (maks. 15 MB). Jika jadwal tanggal/jam/hari dikosongkan, banner otomatis tayang <b>setiap hari 24 jam</b>.
+                Format JPG, PNG, WebP, atau Video MP4 (maks. 25 MB). Jika jadwal tanggal/jam/hari dikosongkan, banner otomatis tayang <b>setiap hari 24 jam</b>.
               </p>
             </div>
           </div>
@@ -353,7 +354,7 @@ export function CustomerDisplaySettings({ branchId, userId }: Props) {
             />
             <Button type="button" variant="secondary" disabled={uploading} onClick={() => fileRef.current?.click()}>
               {uploading ? <Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> : <Upload className="h-4 w-4 mr-1.5" />}
-              Upload Banner (900×1200 px)
+              Upload Gambar / Video
             </Button>
             <Input
               value={newUrl}
@@ -378,10 +379,10 @@ export function CustomerDisplaySettings({ branchId, userId }: Props) {
               return (
                 <div key={`${p.url}-${i}`} className="rounded-2xl border bg-background p-3.5 space-y-3 shadow-sm">
                   <div className="flex flex-wrap items-start gap-3">
-                    {/* Portrait 3:4 preview */}
-                    <div className="h-24 w-[72px] rounded-xl overflow-hidden bg-muted border shrink-0 flex items-center justify-center">
+                    {/* Landscape preview */}
+                    <div className="h-20 w-28 rounded-xl overflow-hidden bg-muted border shrink-0 flex items-center justify-center">
                       {p.type === 'image' ? (
-                        <img src={p.url} alt={p.title || `Banner ${i + 1}`} className="h-full w-full object-cover" />
+                        <img src={normalizeImageUrl(p.url) || p.url} alt={p.title || `Banner ${i + 1}`} className="h-full w-full object-cover" />
                       ) : (
                         <Video className="h-6 w-6 text-primary" />
                       )}
@@ -416,8 +417,8 @@ export function CustomerDisplaySettings({ branchId, userId }: Props) {
                         </div>
                       </div>
 
-                      {/* Title, Price, Duration */}
-                      <div className="grid sm:grid-cols-3 gap-2">
+                      {/* Title, Price, Type, Duration */}
+                      <div className="grid sm:grid-cols-4 gap-2">
                         <Input
                           value={p.title || ''}
                           onChange={(e) => updateSlide(i, { title: e.target.value })}
@@ -430,20 +431,27 @@ export function CustomerDisplaySettings({ branchId, userId }: Props) {
                           placeholder="Harga / tag (mis. Rp18rb)"
                           className="h-8 text-xs"
                         />
-                        {p.type !== 'video' && (
-                          <div className="flex items-center gap-1.5 text-xs">
-                            <span className="text-muted-foreground shrink-0">Durasi:</span>
-                            <Input
-                              type="number"
-                              min={2}
-                              max={120}
-                              value={p.duration ?? defaultDuration}
-                              onChange={(e) => updateSlide(i, { duration: Math.max(2, Math.min(120, Number(e.target.value) || 5)) })}
-                              className="h-8 w-16 text-xs text-center"
-                            />
-                            <span className="text-muted-foreground">detik</span>
-                          </div>
-                        )}
+                        <select
+                          value={p.type}
+                          onChange={(e) => updateSlide(i, { type: e.target.value as CfdPromoItem['type'] })}
+                          className="h-8 rounded-md border bg-background px-2 text-xs font-medium"
+                        >
+                          <option value="image">Gambar</option>
+                          <option value="video">Video (MP4 / Drive)</option>
+                          <option value="youtube">YouTube</option>
+                        </select>
+                        <div className="flex items-center gap-1.5 text-xs">
+                          <span className="text-muted-foreground shrink-0">Durasi:</span>
+                          <Input
+                            type="number"
+                            min={2}
+                            max={120}
+                            value={p.duration ?? defaultDuration}
+                            onChange={(e) => updateSlide(i, { duration: Math.max(2, Math.min(120, Number(e.target.value) || 5)) })}
+                            className="h-8 w-16 text-xs text-center"
+                          />
+                          <span className="text-muted-foreground">dtk</span>
+                        </div>
                       </div>
 
                       {/* Schedule Row: Date Period + Time Window */}
