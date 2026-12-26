@@ -1,4 +1,4 @@
-export const MEMBER_ORIGIN = 'https://zeger-mobile-app.lovable.app';
+export const MEMBER_ORIGIN = 'https://flowfnb.flowsstack.com';
 export const memberPortalUrl = (slug: string) => `${MEMBER_ORIGIN}/c/${encodeURIComponent(slug)}`;
 export const DEFAULT_THANK_YOU = 'Halo {nama}, terima kasih sudah bertransaksi di {usaha}!\n{transaksi}\n{poin}\nArea member: {member_link}\n{review}';
 export interface MessageContext { tenant_id: string; name: string; slug: string; message_template?: string | null; google_review_url?: string | null }
