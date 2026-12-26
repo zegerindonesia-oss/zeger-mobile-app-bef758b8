@@ -38,15 +38,16 @@ Deno.serve(async (req) => {
 
     console.log('Finding nearby riders for location:', { customer_lat, customer_lng, radius_km });
 
-    // Fetch ALL active riders with branch location data (LEFT JOIN to avoid excluding riders without branches)
+    // Fetch ALL active riders with delivery enabled (default true) and branch location data
     const { data: riders, error: ridersError } = await supabase
       .from('profiles')
       .select(`
-        id, full_name, phone, photo_url, last_known_lat, last_known_lng, location_updated_at, branch_id,
+        id, full_name, phone, photo_url, last_known_lat, last_known_lng, location_updated_at, branch_id, delivery_enabled,
         branches(id, name, address, latitude, longitude)
       `)
       .in('role', ['rider', 'sb_rider', 'bh_rider', '2_Hub_Rider', '3_SB_Rider'])
-      .eq('is_active', true);
+      .eq('is_active', true)
+      .neq('delivery_enabled', false);
 
     if (ridersError) {
       console.error('Error fetching riders:', ridersError);

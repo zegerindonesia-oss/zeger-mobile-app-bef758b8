@@ -12,6 +12,7 @@ interface Profile {
   role: string;
   branch_id: string | null;
   full_name: string;
+  delivery_enabled?: boolean | null;
 }
 
 interface Branch {
