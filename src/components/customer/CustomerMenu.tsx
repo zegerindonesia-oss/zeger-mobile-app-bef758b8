@@ -336,7 +336,7 @@ export function CustomerMenu({
                         onClick={() => onAddToCart(p)}
                         aria-label={`Tambah ${p.name}`}
                         className={cn(
-                          'cx-btn cx-btn-primary absolute bottom-2 right-2 flex h-8 items-center justify-center transition-all duration-300 ease-out',
+                          'cx-btn cx-btn-primary cx-btn-shimmer absolute bottom-2 right-2 flex h-8 items-center justify-center transition-all duration-300 ease-out',
                           q > 0 ? 'w-auto px-2.5 gap-1 cx-morph-pop' : 'w-8'
                         )}
                       >
@@ -407,7 +407,7 @@ export function CustomerMenu({
                             onClick={() => onAddToCart(p)}
                             aria-label={`Tambah ${p.name}`}
                             className={cn(
-                              'cx-btn cx-btn-primary flex h-8 items-center justify-center transition-all duration-300 ease-out',
+                              'cx-btn cx-btn-primary cx-btn-shimmer flex h-8 items-center justify-center transition-all duration-300 ease-out',
                               q > 0 ? 'px-3 gap-1.5 cx-morph-pop' : 'w-8'
                             )}
                           >

@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils';
 import { thumbImageUrl } from '@/lib/image-url';
 import { artworkFor, cxArt, formatRupiah, onArtError } from '@/lib/customer-art';
 import { pointsFor } from '@/lib/customer-pricing';
+import { launchFlyToCart } from '@/lib/fly-to-cart';
 
 interface Product {
   id: string;
@@ -207,8 +208,11 @@ export function CustomerProductDetail({ product, onBack, onAddToCart, cartItemCo
             </div>
             <button
               disabled={missing.length > 0}
-              onClick={() => onAddToCart(product, quantity, { temperature: showTemp ? temperature : undefined, modifiers, notes: notes || undefined })}
-              className="cx-btn cx-btn-primary flex flex-1 items-center justify-center gap-2 px-4 py-3.5 text-sm font-extrabold disabled:opacity-50"
+              onClick={(e) => {
+                launchFlyToCart({ imageUrl: hero, fromEl: e.currentTarget });
+                onAddToCart(product, quantity, { temperature: showTemp ? temperature : undefined, modifiers, notes: notes || undefined });
+              }}
+              className="cx-btn cx-btn-primary cx-btn-shimmer flex flex-1 items-center justify-center gap-2 px-4 py-3.5 text-sm font-extrabold disabled:opacity-50"
             >
               {missing.length ? `Pilih ${missing[0].name}` : <>Tambah – <span className="cx-num">{formatRupiah(total)}</span></>}
             </button>

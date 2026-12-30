@@ -8,6 +8,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { NativeBottomSheet } from '@/components/customer/NativeBottomSheet';
 import { thumbImageUrl } from '@/lib/image-url';
 import { artworkFor, formatRupiah, onArtError } from '@/lib/customer-art';
+import { launchFlyToCart } from '@/lib/fly-to-cart';
 import { isGuestBrowseView } from '@/lib/customer-entry';
 import { readTableContext } from '@/lib/table-qr';
 import { findNearestOutlet } from '@/lib/nearest-outlet';
@@ -542,7 +543,9 @@ function CustomerAppInner() {
 
     setSelectedProduct(null);
     setActiveView('menu');
-    setAddedSheet({ product, quantity, variantText });
+    window.setTimeout(() => {
+      setAddedSheet({ product, quantity, variantText });
+    }, 380);
   };
 
   /** Refills the cart from a past order so "Pesan lagi" is one tap. */
@@ -1214,11 +1217,15 @@ function CustomerAppInner() {
                         </div>
                         <button
                           type="button"
-                          onClick={() => {
+                          onClick={(e) => {
+                            launchFlyToCart({
+                              imageUrl: thumbImageUrl(u.image_url, 140) || artworkFor(u),
+                              fromEl: e.currentTarget,
+                            });
                             addToCart(u, 1, {});
                           }}
                           aria-label={`Tambah ${u.name}`}
-                          className="cx-btn cx-btn-primary flex h-8 w-8 shrink-0 items-center justify-center"
+                          className="cx-btn cx-btn-primary cx-btn-shimmer flex h-8 w-8 shrink-0 items-center justify-center"
                         >
                           <Plus className="h-4 w-4" strokeWidth={2.6} />
                         </button>
@@ -1268,6 +1275,7 @@ function CustomerAppInner() {
           >
             <button
               key={getTotalItems()}
+              data-cart-target
               onClick={() => setActiveView('cart')}
               aria-label={`Cek Keranjang (${getTotalItems()} item)`}
               className="pointer-events-auto cx-morph-pop mx-auto flex h-14 w-full max-w-md items-center justify-between gap-3 rounded-full bg-gradient-to-r from-[#8A102E] via-[#6E0D25] to-[#4A0818] px-5 text-white shadow-[0_16px_34px_-10px_rgba(62,5,21,0.65)] ring-2 ring-white/25 transition-transform active:scale-[0.98]"

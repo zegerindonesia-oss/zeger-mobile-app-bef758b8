@@ -1205,3 +1205,41 @@ button[class*="bg-red-"]:not(:disabled):active { transform: translateY(1px); }
   stroke-dashoffset: 48;
   animation: cxCheckDraw 420ms cubic-bezier(0.22, 1, 0.36, 1) 80ms forwards;
 }
+
+/* Shimmer light-beam sweep for Customer App "Tambah" CTA buttons */
+@keyframes cxBtnShimmer {
+  0% { transform: translateX(-160%) skewX(-22deg); }
+  55%, 100% { transform: translateX(260%) skewX(-22deg); }
+}
+.cx-btn-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+.cx-btn-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 48%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.38) 50%,
+    transparent 100%
+  );
+  pointer-events: none;
+  animation: cxBtnShimmer 2.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cx-btn-shimmer::after { animation: none; opacity: 0; }
+}
+
+/* Spring catch bounce when Fly-to-Cart lands in Cek Keranjang */
+@keyframes cxCartBump {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.06); }
+  70% { transform: scale(0.97); }
+  100% { transform: scale(1); }
+}
+.cx-cart-bump {
+  animation: cxCartBump 380ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
