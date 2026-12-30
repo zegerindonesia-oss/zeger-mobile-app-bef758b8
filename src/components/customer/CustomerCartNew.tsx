@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useRef, useState } from 'react';
 import { ChevronLeft, MapPin, Plus, Minus, ShoppingBag, Pencil, Trash2, Store, Bike } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { cxArt, artworkFor, onArtError, formatRupiah } from '@/lib/customer-art';
+import { thumbImageUrl } from '@/lib/image-url';
 import { unitPrice, cartSubtotal, cartItemCount, describeCustomizations, pointsFor } from '@/lib/customer-pricing';
 
 interface CartItem {
@@ -30,6 +31,114 @@ interface CustomerCartNewProps {
   onAddMenu: () => void;
   onEditItem?: (item: CartItem) => void;
   onDeleteItem?: (item: CartItem) => void;
+}
+
+/** Native iOS-style Swipe-Left-to-Delete row for cart items. */
+function SwipeableCartRow({
+  children,
+  onDelete,
+  delayMs = 0,
+}: {
+  children: React.ReactNode;
+  onDelete: () => void;
+  delayMs?: number;
+}) {
+  const [offsetX, setOffsetX] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const startXRef = useRef(0);
+  const startYRef = useRef(0);
+  const startOffsetRef = useRef(0);
+  const axisRef = useRef<'x' | 'y' | null>(null);
+
+  const REVEAL_W = 88;
+  const FULL_DELETE_X = -175;
+
+  const triggerDelete = () => {
+    setRemoving(true);
+    setOffsetX(-360);
+    window.setTimeout(onDelete, 220);
+  };
+
+  const onTouchStart = (e: React.TouchEvent) => {
+    if (e.touches.length !== 1 || removing) return;
+    startXRef.current = e.touches[0].clientX;
+    startYRef.current = e.touches[0].clientY;
+    startOffsetRef.current = offsetX;
+    axisRef.current = null;
+  };
+
+  const onTouchMove = (e: React.TouchEvent) => {
+    if (e.touches.length !== 1 || removing) return;
+    const dx = e.touches[0].clientX - startXRef.current;
+    const dy = e.touches[0].clientY - startYRef.current;
+
+    if (!axisRef.current) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      axisRef.current = Math.abs(dx) > Math.abs(dy) * 1.2 ? 'x' : 'y';
+    }
+    if (axisRef.current !== 'x') return;
+
+    setDragging(true);
+    const next = Math.min(0, Math.max(-220, startOffsetRef.current + dx));
+    setOffsetX(next);
+  };
+
+  const onTouchEnd = () => {
+    if (!dragging || removing) return;
+    setDragging(false);
+    axisRef.current = null;
+
+    if (offsetX <= FULL_DELETE_X) {
+      triggerDelete();
+    } else if (offsetX <= -48) {
+      setOffsetX(-REVEAL_W);
+    } else {
+      setOffsetX(0);
+    }
+  };
+
+  return (
+    <div
+      className={cn(
+        'relative overflow-hidden rounded-3xl cx-rise transition-all duration-200',
+        removing && 'max-h-0 opacity-0 !my-0'
+      )}
+      style={{ animationDelay: `${delayMs}ms` }}
+    >
+      {/* Behind-card Burgundy-Red Delete Action */}
+      <div
+        className="absolute inset-0 flex items-center justify-end pr-4 rounded-3xl"
+        style={{ background: 'linear-gradient(135deg, #B91C1C 0%, #7F1D1D 100%)' }}
+      >
+        <button
+          type="button"
+          onClick={triggerDelete}
+          aria-label="Hapus item"
+          className="flex flex-col items-center justify-center gap-1 px-3 py-2 text-white active:scale-95 transition-transform"
+        >
+          <Trash2 className="h-5 w-5" />
+          <span className="text-[11px] font-extrabold">Hapus</span>
+        </button>
+      </div>
+
+      {/* Foreground Draggable Cart Card */}
+      <div
+        onTouchStart={onTouchStart}
+        onTouchMove={onTouchMove}
+        onTouchEnd={onTouchEnd}
+        onTouchCancel={onTouchEnd}
+        onClick={() => { if (offsetX !== 0) setOffsetX(0); }}
+        style={{
+          transform: `translate3d(${offsetX}px, 0, 0)`,
+          transition: dragging ? 'none' : 'transform 280ms cubic-bezier(0.22, 1, 0.36, 1)',
+        }}
+        className="cx-card relative z-10 rounded-3xl bg-white p-3"
+      >
+        {children}
+      </div>
+    </div>
+  );
 }
 
 export function CustomerCartNew({
@@ -65,7 +174,7 @@ export function CustomerCartNew({
           </div>
           <h2 className="text-xl font-bold mb-1">Keranjang masih kosong</h2>
           <p className="text-sm text-muted-foreground mb-6">Yuk pilih minuman favoritmu dulu.</p>
-          <button onClick={onAddMenu} className="cx-btn cx-btn-primary px-8 py-3.5 text-sm">
+          <button onClick={onAddMenu} className="cx-btn cx-btn-primary cx-btn-shimmer px-8 py-3.5 text-sm">
             Lihat Menu
           </button>
         </div>
@@ -132,7 +241,10 @@ export function CustomerCartNew({
 
         {/* Items */}
         <div className="flex items-center justify-between pt-1">
-          <h2 className="text-base font-bold">Daftar Pesanan</h2>
+          <div>
+            <h2 className="text-base font-bold">Daftar Pesanan</h2>
+            <p className="text-[11px] text-muted-foreground">Geser kiri pada menu untuk menghapus</p>
+          </div>
           <button onClick={onAddMenu} className="cx-btn cx-btn-ghost px-4 py-2 text-xs inline-flex items-center gap-1">
             <Plus className="h-3.5 w-3.5" /> Tambah Menu
           </button>
@@ -142,17 +254,23 @@ export function CustomerCartNew({
           {cart.map((item, idx) => {
             const perUnit = unitPrice(item as any);
             const detail = describeCustomizations(item.customizations);
+            const handleRemove = () => {
+              if (onDeleteItem) onDeleteItem(item);
+              else onUpdateQuantity(item.id, item.customizations, 0);
+            };
             return (
-              <div
-                key={`${item.id}-${idx}`}
-                className="cx-card rounded-3xl p-3 cx-rise"
-                style={{ animationDelay: `${Math.min(idx, 6) * 40}ms` }}
+              <SwipeableCartRow
+                key={`${item.id}-${JSON.stringify(item.customizations || {})}-${idx}`}
+                onDelete={handleRemove}
+                delayMs={Math.min(idx, 6) * 40}
               >
                 <div className="flex gap-3">
                   <div className="cx-stage h-20 w-20 rounded-2xl overflow-hidden shrink-0 flex items-center justify-center">
                     <img
-                      src={item.image_url || artworkFor(item)}
+                      src={thumbImageUrl(item.image_url, 180) || artworkFor(item)}
                       alt={item.name}
+                      loading="lazy"
+                      decoding="async"
                       onError={onArtError(artworkFor(item))}
                       className={cn('object-cover h-full w-full', !item.image_url && 'cx-art object-contain p-1.5')}
                     />
@@ -167,7 +285,7 @@ export function CustomerCartNew({
                           </button>
                         )}
                         {onDeleteItem && (
-                          <button onClick={() => onDeleteItem(item)} className="cx-icon-btn h-7 w-7" aria-label="Hapus">
+                          <button onClick={handleRemove} className="cx-icon-btn h-7 w-7" aria-label="Hapus">
                             <Trash2 className="h-3 w-3 text-zeger" />
                           </button>
                         )}
@@ -196,7 +314,7 @@ export function CustomerCartNew({
                     </div>
                   </div>
                 </div>
-              </div>
+              </SwipeableCartRow>
             );
           })}
         </div>
@@ -211,7 +329,7 @@ export function CustomerCartNew({
         </div>
       </div>
 
-      {/* Sticky CTA */}
+      {/* Sticky CTA with Shimmer */}
       <div className="fixed bottom-0 inset-x-0 z-40 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-5 bg-gradient-to-t from-[hsl(var(--cx-canvas))] via-[hsl(var(--cx-canvas))] to-transparent">
         <div className="mx-auto max-w-md">
           <p className="text-[10px] text-center text-muted-foreground mb-2">
@@ -219,7 +337,7 @@ export function CustomerCartNew({
           </p>
           <button
             onClick={() => onNavigate('checkout')}
-            className="cx-btn cx-btn-primary w-full px-5 py-4 flex items-center justify-between"
+            className="cx-btn cx-btn-primary cx-btn-shimmer w-full px-5 py-4 flex items-center justify-between"
           >
             <span className="text-sm">Lanjut Pembayaran</span>
             <span className="cx-num text-base font-extrabold">{formatRupiah(subtotal)}</span>

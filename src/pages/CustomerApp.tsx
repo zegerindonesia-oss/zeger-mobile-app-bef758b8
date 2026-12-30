@@ -152,6 +152,10 @@ function CustomerAppInner() {
   // Product detail state
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [addedSheet, setAddedSheet] = useState<{ product: Product; quantity: number; variantText: string } | null>(null);
+  const shownUpsellSheetRef = React.useRef(false);
+  useEffect(() => {
+    if (cart.length === 0) shownUpsellSheetRef.current = false;
+  }, [cart.length]);
   const [orderChannel, setOrderChannel] = useState<'branch' | 'street'>('branch');
   const [orderMode, setOrderMode] = useState<'pickup' | 'delivery'>('pickup');
   const appConfig = useCustomerAppConfig();
@@ -543,9 +547,13 @@ function CustomerAppInner() {
 
     setSelectedProduct(null);
     setActiveView('menu');
-    window.setTimeout(() => {
-      setAddedSheet({ product, quantity, variantText });
-    }, 380);
+    // Show "Lengkapi Belanjamu" sheet ONLY ONCE on the first add; subsequent adds fly straight into cart!
+    if (!shownUpsellSheetRef.current) {
+      shownUpsellSheetRef.current = true;
+      window.setTimeout(() => {
+        setAddedSheet({ product, quantity, variantText });
+      }, 820);
+    }
   };
 
   /** Refills the cart from a past order so "Pesan lagi" is one tap. */
@@ -1225,7 +1233,7 @@ function CustomerAppInner() {
                             addToCart(u, 1, {});
                           }}
                           aria-label={`Tambah ${u.name}`}
-                          className="cx-btn cx-btn-primary cx-btn-shimmer flex h-8 w-8 shrink-0 items-center justify-center"
+                          className="cx-btn cx-btn-primary flex h-8 w-8 shrink-0 items-center justify-center"
                         >
                           <Plus className="h-4 w-4" strokeWidth={2.6} />
                         </button>

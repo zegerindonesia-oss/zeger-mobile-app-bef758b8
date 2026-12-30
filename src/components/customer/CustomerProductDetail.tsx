@@ -208,8 +208,9 @@ export function CustomerProductDetail({ product, onBack, onAddToCart, cartItemCo
             </div>
             <button
               disabled={missing.length > 0}
-              onClick={(e) => {
-                launchFlyToCart({ imageUrl: hero, fromEl: e.currentTarget });
+              onClick={() => {
+                // Launch from upper-center hero position so the parabolic arc into Cek Keranjang is unmistakable
+                launchFlyToCart({ imageUrl: hero });
                 onAddToCart(product, quantity, { temperature: showTemp ? temperature : undefined, modifiers, notes: notes || undefined });
               }}
               className="cx-btn cx-btn-primary cx-btn-shimmer flex flex-1 items-center justify-center gap-2 px-4 py-3.5 text-sm font-extrabold disabled:opacity-50"

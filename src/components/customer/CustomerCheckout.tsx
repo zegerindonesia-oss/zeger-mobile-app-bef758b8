@@ -656,7 +656,7 @@ export default function CustomerCheckout({
           <button
             onClick={handleConfirmOrder}
             disabled={disabled}
-            className="cx-btn cx-btn-primary w-full px-5 py-4 flex items-center justify-between"
+            className="cx-btn cx-btn-primary cx-btn-shimmer w-full px-5 py-4 flex items-center justify-between"
           >
             <span className="text-sm">{loading || submitting ? 'Memproses...' : guestMode ? 'Kirim Pesanan · Bayar di Kasir' : 'Lanjut Bayar QRIS'}</span>
             <span className="cx-num text-base font-extrabold">{formatRupiah(total)}</span>

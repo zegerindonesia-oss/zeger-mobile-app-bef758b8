@@ -281,7 +281,7 @@ export default function CustomerPaymentMethod({
           <button
             onClick={handlePayment}
             disabled={!selectedMethod || loading}
-            className="cx-btn cx-btn-primary w-full py-4 text-sm"
+            className="cx-btn cx-btn-primary cx-btn-shimmer w-full py-4 text-sm"
           >
             {loading
               ? (<><Loader2 className="h-4 w-4 animate-spin" /> Memproses…</>)
