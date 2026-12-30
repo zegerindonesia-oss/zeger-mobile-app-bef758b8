@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useAuth } from "@/hooks/useAuth";
-import { HubRiderRequestQueue, RiderBrandSettings } from "@/components/stock/RiderStockRequests";
+import { HubRiderRequestQueue, HubSoldOutMenuManager, RiderBrandSettings } from "@/components/stock/RiderStockRequests";
 
 export default function RiderOrders() {
   const { userProfile } = useAuth();
@@ -10,8 +10,9 @@ export default function RiderOrders() {
     <div className="space-y-4">
       <div>
         <h1 className="text-2xl font-bold">Pesanan Rider</h1>
-        <p className="text-sm text-muted-foreground">Order stok dari rider ke Central Kitchen. Tambahkan sisa stok shift sebelumnya, cetak stiker, lalu kirim stok.</p>
+        <p className="text-sm text-muted-foreground">Order stok dari rider ke Central Kitchen. Tandai menu yang sedang kosong, tambahkan sisa stok shift sebelumnya, cetak stiker, lalu kirim stok.</p>
       </div>
+      <HubSoldOutMenuManager branchId={userProfile.branch_id || undefined} />
       <RiderBrandSettings />
       <HubRiderRequestQueue branchId={userProfile.branch_id || undefined} />
     </div>

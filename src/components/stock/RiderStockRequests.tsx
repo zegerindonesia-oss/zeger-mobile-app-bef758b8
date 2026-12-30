@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { CupStickerButton } from "./CupStickerPrint";
 import { latestShiftLeftover } from "@/lib/rider-leftover";
-import { Bell, History, Minus, Pencil, Plus, Send, Trash2, Truck } from "lucide-react";
+import { Ban, Bell, CheckCircle2, History, Minus, PackageX, Pencil, Plus, Search, Send, Trash2, Truck } from "lucide-react";
 
 const db = supabase as any;
 const STATUS: Record<string, { label: string; v: "default" | "secondary" | "destructive" | "outline" }> = {
@@ -100,11 +100,287 @@ export function RiderBrandSettings() {
   );
 }
 
+/** Back Office (Branch Hub & Head Office): 1-klik tandai menu Stok Habis / Tersedia per Hub (sinkron dengan POS & Rider App). */
+export function HubSoldOutMenuManager({ branchId }: { branchId?: string }) {
+  const { userProfile } = useAuth() as any;
+  const isHO = ["ho_admin", "ho_owner", "1_HO_Admin", "1_HO_Owner"].includes(userProfile?.role || "");
+  const [hubs, setHubs] = useState<{ id: string; name: string }[]>([]);
+  const [selectedHubId, setSelectedHubId] = useState<string>(branchId || userProfile?.branch_id || "");
+  const [products, setProducts] = useState<any[]>([]);
+  const [soldOutIds, setSoldOutIds] = useState<string[]>([]);
+  const [brand, setBrand] = useState<string>(ALL_RIDER_BRANDS);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | "available" | "sold_out">("all");
+  const [togglingId, setTogglingId] = useState<string>("");
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    db.from("branches")
+      .select("id, name, branch_type")
+      .eq("branch_type", "hub")
+      .eq("is_active", true)
+      .order("name")
+      .then(({ data }: any) => {
+        const list = (data || []).map((b: any) => ({ id: b.id, name: b.name }));
+        setHubs(list);
+        setSelectedHubId((cur) => {
+          if (cur && list.some((b: any) => b.id === cur)) return cur;
+          if (branchId && list.some((b: any) => b.id === branchId)) return branchId;
+          if (userProfile?.branch_id && list.some((b: any) => b.id === userProfile.branch_id)) return userProfile.branch_id;
+          return list[0]?.id || cur || "";
+        });
+      });
+
+    const loadProducts = async () => {
+      const all: any[] = [];
+      for (let offset = 0; ; offset += 1000) {
+        const { data, error } = await db
+          .from("products")
+          .select("id, name, category, sub_category, brand, price, cost_price")
+          .eq("is_active", true)
+          .order("name")
+          .order("id")
+          .range(offset, offset + 999);
+        if (error) {
+          toast.error("Gagal memuat daftar menu");
+          return;
+        }
+        all.push(...(data || []));
+        if (!data || data.length < 1000) break;
+      }
+      setProducts(all);
+      setBrand(initialRiderBrand(all));
+    };
+    void loadProducts();
+  }, [branchId, userProfile?.branch_id]);
+
+  useEffect(() => {
+    if (!selectedHubId) {
+      setSoldOutIds([]);
+      setLoading(false);
+      return;
+    }
+    let active = true;
+    const loadSoldOut = async () => {
+      setLoading(true);
+      const { data, error } = await db
+        .from("pos_branch_settings")
+        .select("sold_out_product_ids")
+        .eq("branch_id", selectedHubId)
+        .maybeSingle();
+      if (!active) return;
+      if (!error) setSoldOutIds(Array.isArray(data?.sold_out_product_ids) ? data.sold_out_product_ids : []);
+      setLoading(false);
+    };
+    void loadSoldOut();
+
+    const ch = supabase
+      .channel(`hub-sold-out-${selectedHubId}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "pos_branch_settings", filter: `branch_id=eq.${selectedHubId}` },
+        (payload: any) => {
+          const next = payload?.new?.sold_out_product_ids;
+          if (Array.isArray(next)) setSoldOutIds(next);
+          else void loadSoldOut();
+        }
+      )
+      .subscribe();
+    return () => {
+      active = false;
+      supabase.removeChannel(ch);
+    };
+  }, [selectedHubId]);
+
+  const availableBrands = useMemo(() => riderBrands(products), [products]);
+  const soldOutSet = useMemo(() => new Set(soldOutIds), [soldOutIds]);
+  const brandFiltered = useMemo(() => filterRiderProducts(products, brand, search), [products, brand, search]);
+  const brandSoldOutCount = useMemo(() => brandFiltered.filter((p) => soldOutSet.has(p.id)).length, [brandFiltered, soldOutSet]);
+  const visibleProducts = useMemo(() => {
+    if (statusFilter === "sold_out") return brandFiltered.filter((p) => soldOutSet.has(p.id));
+    if (statusFilter === "available") return brandFiltered.filter((p) => !soldOutSet.has(p.id));
+    return brandFiltered;
+  }, [brandFiltered, statusFilter, soldOutSet]);
+
+  const toggleSoldOut = async (product: any) => {
+    if (!selectedHubId || togglingId) return;
+    const nextSoldOut = !soldOutSet.has(product.id);
+    const prev = soldOutIds;
+    setTogglingId(product.id);
+    setSoldOutIds((cur) => (nextSoldOut ? Array.from(new Set([...cur, product.id])) : cur.filter((id) => id !== product.id)));
+    const { data, error } = await db.rpc("pos_set_product_sold_out", {
+      _branch_id: selectedHubId,
+      _product_id: product.id,
+      _sold_out: nextSoldOut,
+    });
+    setTogglingId("");
+    if (error) {
+      setSoldOutIds(prev);
+      toast.error(error.message || "Gagal memperbarui status stok menu");
+      return;
+    }
+    if (Array.isArray(data)) setSoldOutIds(data);
+    toast.success(
+      nextSoldOut
+        ? `"${product.name}" ditandai STOK HABIS — rider tidak bisa order menu ini`
+        : `"${product.name}" tersedia kembali untuk order rider`
+    );
+  };
+
+  const currentHubName = hubs.find((h) => h.id === selectedHubId)?.name;
+
+  return (
+    <Card>
+      <CardHeader className="pb-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <PackageX className="h-5 w-5 text-primary" />
+              Status Stok Menu Hub (Tandai Habis / Out of Stock)
+              {soldOutIds.length > 0 ? (
+                <Badge variant="destructive">{soldOutIds.length} Habis</Badge>
+              ) : (
+                <Badge variant="secondary">Semua Tersedia</Badge>
+              )}
+            </CardTitle>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Klik 1 kali pada menu yang sedang kosong di Branch Hub. Rider di aplikasi langsung melihat status <b>Stok Sedang Habis</b> dan tidak bisa memesan menu tersebut (sinkron otomatis dengan POS).
+            </p>
+          </div>
+          {isHO && hubs.length > 0 ? (
+            <div className="min-w-[220px]">
+              <Select value={selectedHubId} onValueChange={setSelectedHubId}>
+                <SelectTrigger className="h-9">
+                  <SelectValue placeholder="Pilih Branch Hub" />
+                </SelectTrigger>
+                <SelectContent>
+                  {hubs.map((h) => (
+                    <SelectItem key={h.id} value={h.id}>{h.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          ) : currentHubName ? (
+            <Badge variant="outline" className="text-xs font-medium">{currentHubName}</Badge>
+          ) : null}
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {!selectedHubId ? (
+          <p className="text-sm text-muted-foreground">Belum ada Branch Hub aktif yang dipilih.</p>
+        ) : (
+          <>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="w-full sm:w-52">
+                <Select value={brand} onValueChange={setBrand}>
+                  <SelectTrigger className="h-9">
+                    <SelectValue placeholder="Pilih Brand" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={ALL_RIDER_BRANDS}>Semua Brand</SelectItem>
+                    {availableBrands.map((b) => (
+                      <SelectItem key={b} value={b}>{b}</SelectItem>
+                    ))}
+                    {products.some((p) => !p.brand?.trim()) && (
+                      <SelectItem value={UNBRANDED_RIDER_PRODUCTS}>Tanpa Brand</SelectItem>
+                    )}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="relative min-w-[200px] flex-1">
+                <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+                <Input
+                  className="h-9 pl-8"
+                  placeholder="Cari menu di brand terpilih…"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+              </div>
+              <div className="flex gap-1">
+                <Button size="sm" variant={statusFilter === "all" ? "default" : "outline"} onClick={() => setStatusFilter("all")}>
+                  Semua ({brandFiltered.length})
+                </Button>
+                <Button size="sm" variant={statusFilter === "available" ? "default" : "outline"} onClick={() => setStatusFilter("available")}>
+                  Tersedia ({brandFiltered.length - brandSoldOutCount})
+                </Button>
+                <Button size="sm" variant={statusFilter === "sold_out" ? "destructive" : "outline"} onClick={() => setStatusFilter("sold_out")}>
+                  Habis ({brandSoldOutCount})
+                </Button>
+              </div>
+            </div>
+
+            {loading ? (
+              <p className="py-6 text-center text-sm text-muted-foreground">Memuat status stok menu Hub…</p>
+            ) : !visibleProducts.length ? (
+              <p className="py-6 text-center text-sm text-muted-foreground">Tidak ada menu yang cocok dengan filter.</p>
+            ) : (
+              <div className="grid max-h-[380px] grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3">
+                {visibleProducts.map((p) => {
+                  const isSoldOut = soldOutSet.has(p.id);
+                  const isBusy = togglingId === p.id;
+                  return (
+                    <div
+                      key={p.id}
+                      className={
+                        "flex items-center justify-between gap-2 rounded-xl border p-2.5 transition-colors " +
+                        (isSoldOut
+                          ? "border-destructive/40 bg-destructive/5"
+                          : "border-border bg-card hover:bg-muted/30")
+                      }
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          <p className={"truncate text-sm font-medium " + (isSoldOut ? "line-through text-muted-foreground" : "")}>
+                            {p.name}
+                          </p>
+                        </div>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                          <span className="truncate">{[p.brand, p.sub_category || p.category].filter(Boolean).join(" · ")}</span>
+                          {isSoldOut ? (
+                            <Badge variant="destructive" className="h-4 px-1.5 text-[10px]">HABIS</Badge>
+                          ) : (
+                            <Badge variant="outline" className="h-4 border-emerald-500/40 px-1.5 text-[10px] text-emerald-600">Tersedia</Badge>
+                          )}
+                        </div>
+                      </div>
+                      <Button
+                        size="sm"
+                        type="button"
+                        disabled={isBusy}
+                        variant={isSoldOut ? "outline" : "destructive"}
+                        className="h-8 shrink-0 gap-1 px-2.5 text-xs"
+                        onClick={() => toggleSoldOut(p)}
+                      >
+                        {isSoldOut ? (
+                          <>
+                            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                            Tersedia lagi
+                          </>
+                        ) : (
+                          <>
+                            <Ban className="h-3.5 w-3.5" />
+                            Tandai habis
+                          </>
+                        )}
+                      </Button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 export function RiderStockRequestForm() {
   const { userProfile } = useAuth() as any;
   const [hubs, setHubs] = useState<any[]>([]);
   const [hubId, setHubId] = useState("");
   const [products, setProducts] = useState<any[]>([]);
+  const [soldOutIds, setSoldOutIds] = useState<string[]>([]);
   const [qty, setQty] = useState<Record<string, number>>({});
   const [notes, setNotes] = useState("");
   const [search, setSearch] = useState("");
@@ -127,8 +403,52 @@ export function RiderStockRequestForm() {
     });
   }, [userProfile?.branch_id]);
 
+  // Sync sold-out menu list for the selected Hub in real time
+  useEffect(() => {
+    if (!hubId) { setSoldOutIds([]); return; }
+    let active = true;
+    const applySoldOut = (ids: string[]) => {
+      setSoldOutIds(ids);
+      if (!ids.length) return;
+      const setIds = new Set(ids);
+      setQty((prev) => {
+        let removed = false;
+        const next: Record<string, number> = {};
+        for (const [k, v] of Object.entries(prev)) {
+          if (v > 0 && setIds.has(k)) { removed = true; continue; }
+          next[k] = v;
+        }
+        if (removed) toast.warning("Menu yang baru ditandai habis di Hub dihapus dari keranjang order");
+        return removed ? next : prev;
+      });
+    };
+    const loadSoldOut = async () => {
+      const { data } = await db
+        .from("pos_branch_settings")
+        .select("sold_out_product_ids")
+        .eq("branch_id", hubId)
+        .maybeSingle();
+      if (active) applySoldOut(Array.isArray(data?.sold_out_product_ids) ? data.sold_out_product_ids : []);
+    };
+    void loadSoldOut();
+    const ch = supabase
+      .channel(`rider-hub-sold-out-${hubId}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "pos_branch_settings", filter: `branch_id=eq.${hubId}` },
+        (payload: any) => {
+          const next = payload?.new?.sold_out_product_ids;
+          if (Array.isArray(next)) applySoldOut(next);
+          else void loadSoldOut();
+        }
+      )
+      .subscribe();
+    return () => { active = false; supabase.removeChannel(ch); };
+  }, [hubId]);
+
   const [brand, setBrand] = useState("");
   const catOf = (p: any) => p.sub_category || p.category || "Lainnya";
+  const soldOutSet = useMemo(() => new Set(soldOutIds), [soldOutIds]);
   const brands = useMemo(() => Array.from(new Set(products.map((p) => p.brand).filter(Boolean))).sort() as string[], [products]);
   const brandProducts = useMemo(() => !brand || brand === "__all" ? products : products.filter((p) => p.brand === brand), [products, brand]);
   const categories = useMemo(() => Array.from(new Set(brandProducts.map(catOf))).sort() as string[], [brandProducts]);
@@ -137,18 +457,32 @@ export function RiderStockRequestForm() {
     p.name.toLowerCase().includes(search.toLowerCase()) && (!!search || !cats.length || cats.includes(catOf(p)))
   ), [products, brandProducts, search, cats]);
   const toggleCat = (c: string) => setCats((s) => s.includes(c) ? s.filter((x) => x !== c) : [...s, c]);
-  const picked = Object.entries(qty).filter(([, q]) => q > 0);
-  const set = (id: string, d: number) => setQty((s) => ({ ...s, [id]: Math.max(0, (s[id] || 0) + d) }));
+  const picked = Object.entries(qty).filter(([id, q]) => q > 0 && !soldOutSet.has(id));
+  const set = (id: string, d: number) => {
+    if (d > 0 && soldOutSet.has(id)) {
+      toast.error("Stok menu ini sedang habis di Hub");
+      return;
+    }
+    setQty((s) => ({ ...s, [id]: Math.max(0, (s[id] || 0) + d) }));
+  };
 
   const submit = async () => {
-    if (!hubId || !picked.length) return toast.error("Pilih hub dan minimal 1 menu");
+    if (!hubId || !picked.length) return toast.error("Pilih hub dan minimal 1 menu yang tersedia");
     setBusy(true);
     const { data: req, error } = await db.from("rider_stock_requests")
       .insert({ rider_id: userProfile.id, hub_branch_id: hubId, status: "pending", notes: notes || null }).select("id").single();
     if (!error) {
       const { error: e2 } = await db.from("rider_stock_request_items")
         .insert(picked.map(([product_id, q]) => ({ request_id: req.id, product_id, requested_qty: q })));
-      if (e2) toast.error(e2.message); else { toast.success("Order terkirim ke Hub"); setQty({}); setNotes(""); load(); }
+      if (e2) {
+        await db.from("rider_stock_requests").delete().eq("id", req.id);
+        toast.error(e2.message);
+      } else {
+        toast.success("Order terkirim ke Hub");
+        setQty({});
+        setNotes("");
+        load();
+      }
     } else toast.error(error.message);
     setBusy(false);
   };
@@ -180,16 +514,46 @@ export function RiderStockRequestForm() {
             ))}
           </div>
           <div className="max-h-80 space-y-1 overflow-y-auto">
-            {list.map((p) => (
-              <div key={p.id} className="flex items-center justify-between rounded-lg border p-2">
-                <div className="min-w-0"><p className="truncate text-sm font-medium">{p.name}</p><p className="text-xs text-muted-foreground">{[p.brand, catOf(p)].filter(Boolean).join(" · ")} • HPP {rp(Number(p.cost_price))}/cup</p>{(qty[p.id] || 0) > 0 && <p className="text-xs font-semibold text-primary">Subtotal HPP {rp((qty[p.id] || 0) * Number(p.cost_price || 0))}</p>}</div>
-                <div className="flex items-center gap-2">
-                  <Button size="icon" variant="outline" className="h-8 w-8" onClick={() => set(p.id, -1)}><Minus className="h-4 w-4" /></Button>
-                  <span className="w-6 text-center text-sm font-semibold">{qty[p.id] || 0}</span>
-                  <Button size="icon" className="h-8 w-8" onClick={() => set(p.id, 1)}><Plus className="h-4 w-4" /></Button>
+            {list.map((p) => {
+              const isSoldOut = soldOutSet.has(p.id);
+              return (
+                <div
+                  key={p.id}
+                  className={
+                    "flex items-center justify-between gap-2 rounded-lg border p-2 transition-colors " +
+                    (isSoldOut ? "border-destructive/30 bg-destructive/5 opacity-75" : "")
+                  }
+                >
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <p className={"truncate text-sm font-medium " + (isSoldOut ? "line-through text-muted-foreground" : "")}>{p.name}</p>
+                      {isSoldOut && (
+                        <Badge variant="destructive" className="h-5 gap-1 px-1.5 text-[10px]">
+                          <Ban className="h-3 w-3" />Stok Sedang Habis
+                        </Badge>
+                      )}
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      {isSoldOut
+                        ? "Stok menu ini di Hub sedang kosong — tidak bisa dipesan"
+                        : `${[p.brand, catOf(p)].filter(Boolean).join(" · ")} • HPP ${rp(Number(p.cost_price))}/cup`}
+                    </p>
+                    {!isSoldOut && (qty[p.id] || 0) > 0 && <p className="text-xs font-semibold text-primary">Subtotal HPP {rp((qty[p.id] || 0) * Number(p.cost_price || 0))}</p>}
+                  </div>
+                  {isSoldOut ? (
+                    <Badge variant="outline" className="shrink-0 border-destructive/40 px-2.5 py-1 text-xs font-semibold text-destructive">
+                      Habis
+                    </Badge>
+                  ) : (
+                    <div className="flex items-center gap-2">
+                      <Button size="icon" variant="outline" className="h-8 w-8" onClick={() => set(p.id, -1)}><Minus className="h-4 w-4" /></Button>
+                      <span className="w-6 text-center text-sm font-semibold">{qty[p.id] || 0}</span>
+                      <Button size="icon" className="h-8 w-8" onClick={() => set(p.id, 1)}><Plus className="h-4 w-4" /></Button>
+                    </div>
+                  )}
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
           <Textarea placeholder="Catatan (opsional)" value={notes} onChange={(e) => setNotes(e.target.value)} />
           <Button className="w-full" disabled={busy || !picked.length} onClick={submit}><Send className="mr-2 h-4 w-4" />Kirim Order ({picked.reduce((s, [, q]) => s + q, 0)} item • Total HPP {rp(picked.reduce((s, [id, q]) => s + q * Number(products.find((p) => p.id === id)?.cost_price || 0), 0))})</Button>
