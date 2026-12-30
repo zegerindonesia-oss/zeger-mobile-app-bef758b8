@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { ArrowLeft, Truck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
-import { HubRiderRequestQueue } from "@/components/stock/RiderStockRequests";
+import { HubRiderRequestQueue, HubSoldOutMenuManager } from "@/components/stock/RiderStockRequests";
 import { POSSidebar } from "@/components/pos/POSSidebar";
 
 export default function POSRiderOrders() {
@@ -37,8 +37,9 @@ export default function POSRiderOrders() {
             <p className="text-xs text-muted-foreground">Order stok dari rider ke Central Kitchen</p>
           </div>
         </header>
-        <main className="mx-auto max-w-7xl p-4">
+        <main className="mx-auto max-w-7xl space-y-4 p-4">
           <HubRiderRequestQueue branchId={userProfile.branch_id || undefined} />
+          <HubSoldOutMenuManager branchId={userProfile.branch_id || undefined} />
         </main>
       </div>
     </div>

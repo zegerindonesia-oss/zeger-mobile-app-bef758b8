@@ -475,7 +475,7 @@ export function RiderStockRequestForm() {
       const { error: e2 } = await db.from("rider_stock_request_items")
         .insert(picked.map(([product_id, q]) => ({ request_id: req.id, product_id, requested_qty: q })));
       if (e2) {
-        await db.from("rider_stock_requests").delete().eq("id", req.id);
+        await db.from("rider_stock_requests").update({ status: "cancelled" }).eq("id", req.id);
         toast.error(e2.message);
       } else {
         toast.success("Order terkirim ke Hub");
