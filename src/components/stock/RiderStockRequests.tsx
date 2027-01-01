@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { CupStickerButton } from "./CupStickerPrint";
-import { latestShiftLeftover } from "@/lib/rider-leftover";
+import { deductTransferredOut, latestShiftLeftover, mergeIncomingTransfers } from "@/lib/rider-leftover";
 import { Ban, Bell, CheckCircle2, History, Minus, PackageX, Pencil, Plus, Search, Send, Trash2, Truck } from "lucide-react";
 
 const db = supabase as any;
@@ -655,30 +655,71 @@ export function HubRiderRequestQueue({ branchId }: { branchId?: string }) {
     return Array.from(m.values()).map((arr) => arr.sort((a, b) => a.created_at.localeCompare(b.created_at)));
   }, [open]);
 
-  // Sisa stok = stok kembali pada shift terakhir rider (sama dengan Rincian Per Shift di Stock Card Rider)
+  // Sisa stok = stok kembali pada shift terakhir rider + Transfer Stok masuk dari rider lain (anti tarik dobel!)
   const [leftover, setLeftover] = useState<Record<string, Record<string, { qty: number; name: string; product: any }>>>({});
+  const [leftoverMeta, setLeftoverMeta] = useState<Record<string, { shiftId?: string; shiftDate?: string; transferIds: string[]; fromNames: string[] }>>({});
   const loadLeftover = async (riderId: string, _before: string) => {
     // Read complete days, not a row-limited set of shifts that can split one day.
     // Server RPC so POS cashiers (not only Back Office) can read the rider's previous shift.
     const src = async (day: string) => { const { data, error } = await db.rpc("rider_leftover_source", { _rider: riderId, _day: day }); if (error) throw error; return data || {}; };
-    let days: string[] = [];
-    try { days = ((await src(ymdJkt(new Date()))).days || []) as string[]; } catch (e: any) { return toast.error(e.message || "Sisa stok gagal dimuat"); }
-    if (!days.length) { setLeftover((s) => ({ ...s, [riderId]: {} })); return toast.info("Rider belum punya shift"); }
+    let first: any = {};
+    try { first = await src(ymdJkt(new Date())); } catch (e: any) { return toast.error(e.message || "Sisa stok gagal dimuat"); }
+    const days: string[] = first.days || [];
+    const consumedSet = new Set<string>(Array.isArray(first.consumed_shift_ids) ? first.consumed_shift_ids : []);
+    const incomingTransfers: any[] = Array.isArray(first.incoming_transfers) ? first.incoming_transfers : [];
+
+    let ownItems: Record<string, { qty: number; name: string; product: any }> = {};
+    let ownShiftId: string | undefined;
+    let ownShiftDate: string | undefined;
+    let ownShiftNumber: number | undefined;
+    let skippedConsumed = false;
+
     for (const day of days) {
       try {
         const d = await src(day);
         const result = latestShiftLeftover(d.shifts || [], d.movements || [], d.waste || []);
         if (!result) continue;
-        setLeftover((s) => ({ ...s, [riderId]: result.items }));
-        return Object.keys(result.items).length
-          ? toast.success(`Sisa stok shift #${result.shift.shift_number} (${day}) ditambahkan`)
-          : toast.info(`Sisa stok shift #${result.shift.shift_number} (${day}) sudah habis`);
+        if (consumedSet.has(result.shift.id)) {
+          skippedConsumed = true;
+          ownShiftNumber = result.shift.shift_number || 1;
+          ownShiftDate = day;
+          break;
+        }
+        ownItems = deductTransferredOut(result.items, result.shift.id, d.transferred_out || []);
+        ownShiftId = result.shift.id;
+        ownShiftDate = day;
+        ownShiftNumber = result.shift.shift_number || 1;
+        break;
       } catch (error: any) {
         return toast.error(error.message || "Sisa stok gagal dimuat. Coba lagi.");
       }
     }
-    setLeftover((s) => ({ ...s, [riderId]: {} }));
-    toast.info("Tidak ada stok kembali di shift sebelumnya — isi manual lewat ikon pensil");
+
+    const merged = mergeIncomingTransfers(ownItems, incomingTransfers);
+    setLeftover((s) => ({ ...s, [riderId]: merged.items }));
+    setLeftoverMeta((s) => ({
+      ...s,
+      [riderId]: {
+        shiftId: ownShiftId,
+        shiftDate: ownShiftDate,
+        transferIds: merged.transferIds,
+        fromNames: merged.fromNames,
+      },
+    }));
+
+    const hasItems = Object.keys(merged.items).length > 0;
+    const transferNote = merged.fromNames.length > 0 ? ` + Transfer Stok dari ${merged.fromNames.join(", ")}` : "";
+    if (hasItems) {
+      if (ownShiftNumber && ownShiftDate && !skippedConsumed) {
+        toast.success(`Sisa stok shift #${ownShiftNumber} (${ownShiftDate})${transferNote} ditambahkan`);
+      } else {
+        toast.success(`Transfer Stok dari ${merged.fromNames.join(", ")} ditambahkan`);
+      }
+    } else if (skippedConsumed) {
+      toast.info(`Sisa stok shift #${ownShiftNumber} (${ownShiftDate}) sudah pernah dikirim di order sebelumnya`);
+    } else {
+      toast.info("Tidak ada sisa stok tersedia (sudah habis atau sudah di-transfer)");
+    }
   };
 
   const [sisaEdit, setSisaEdit] = useState("");
@@ -732,7 +773,18 @@ export function HubRiderRequestQueue({ branchId }: { branchId?: string }) {
       const { error } = await db.rpc("fulfill_rider_stock_request", { _request_id: r.id });
       if (error) { setBusy(""); toast.error(error.message); load(); return; }
     }
-    setBusy(""); setEdit({}); setLeftover((s) => ({ ...s, [rid]: {} }));
+    // Kunci sisa stok shift & tandai Transfer Stok masuk sudah terpakai (anti tarik dobel!)
+    const meta = leftoverMeta[rid];
+    if (meta && (meta.shiftId || meta.transferIds.length > 0)) {
+      await db.rpc("mark_rider_leftover_consumed", {
+        _rider_id: rid,
+        _source_shift_id: meta.shiftId || null,
+        _source_shift_date: meta.shiftDate || null,
+        _request_id: first.id,
+        _transfer_ids: meta.transferIds,
+      });
+    }
+    setBusy(""); setEdit({}); setLeftover((s) => ({ ...s, [rid]: {} })); setLeftoverMeta((s) => ({ ...s, [rid]: { transferIds: [], fromNames: [] } }));
     toast.success("Stok dikirim ke rider"); load();
   };
 
@@ -770,7 +822,17 @@ export function HubRiderRequestQueue({ branchId }: { branchId?: string }) {
           return (
             <div key={rid} className="space-y-2 rounded-xl border p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div><p className="font-semibold">{reqs[0].rider?.full_name}</p><p className="text-xs text-muted-foreground">{reqs.length} order belum dikirim</p></div>
+                <div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <p className="font-semibold">{reqs[0].rider?.full_name}</p>
+                    {leftoverMeta[rid]?.fromNames?.length > 0 && (
+                      <Badge variant="outline" className="border-amber-500/50 bg-amber-500/10 text-[10px] text-amber-800">
+                        + Transfer Stok dari {leftoverMeta[rid].fromNames.join(", ")}
+                      </Badge>
+                    )}
+                  </div>
+                  <p className="text-xs text-muted-foreground">{reqs.length} order belum dikirim</p>
+                </div>
                 <Button size="sm" className="btn-glossy-primary" onClick={() => loadLeftover(rid, reqs[0].created_at)}>
                   <History className="mr-1 h-4 w-4" />Tambahkan Sisa Stok Shift Sebelumnya
                 </Button>

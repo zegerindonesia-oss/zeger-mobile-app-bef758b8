@@ -42,3 +42,64 @@ export function latestShiftLeftover<Product extends { name?: string }>(
   // An empty final shift must not resurrect stock from an older shift.
   return { shift, items };
 }
+
+export interface TransferredOutItem {
+  source_shift_id?: string | null;
+  source_shift_date?: string | null;
+  product_id: string;
+  quantity: number;
+}
+
+export interface IncomingTransfer<Product> {
+  transfer_id: string;
+  from_rider_id: string;
+  from_rider_name?: string | null;
+  source_shift_date: string;
+  notes?: string | null;
+  created_at: string;
+  items: { product_id: string; quantity: number; products?: Product | null }[];
+}
+
+/** Deducts stock already transferred out to another rider from this shift's leftover. */
+export function deductTransferredOut<Product extends { name?: string }>(
+  items: Record<string, { qty: number; name: string; product: Product | null | undefined }>,
+  shiftId: string,
+  transferredOut: TransferredOutItem[] = [],
+) {
+  const next: Record<string, { qty: number; name: string; product: Product | null | undefined }> = {};
+  for (const [k, v] of Object.entries(items)) next[k] = { ...v };
+  for (const t of transferredOut) {
+    if (t.source_shift_id && t.source_shift_id !== shiftId) continue;
+    const cur = next[t.product_id];
+    if (!cur) continue;
+    cur.qty = Math.max(0, cur.qty - Number(t.quantity || 0));
+    if (cur.qty <= 0) delete next[t.product_id];
+  }
+  return next;
+}
+
+/** Merges incoming pending Transfer Stok items from other riders into the target rider's leftover map. */
+export function mergeIncomingTransfers<Product extends { name?: string }>(
+  baseItems: Record<string, { qty: number; name: string; product: Product | null | undefined }>,
+  incoming: IncomingTransfer<Product>[] = [],
+) {
+  const merged: Record<string, { qty: number; name: string; product: Product | null | undefined }> = {};
+  for (const [k, v] of Object.entries(baseItems)) merged[k] = { ...v };
+  const transferIds: string[] = [];
+  const fromNames: string[] = [];
+  for (const tr of incoming) {
+    if (!tr?.items?.length) continue;
+    transferIds.push(tr.transfer_id);
+    if (tr.from_rider_name && !fromNames.includes(tr.from_rider_name)) fromNames.push(tr.from_rider_name);
+    for (const it of tr.items) {
+      const q = Number(it.quantity || 0);
+      if (!it.product_id || q <= 0) continue;
+      const cur = merged[it.product_id] ?? { qty: 0, name: it.products?.name ?? '', product: it.products };
+      cur.qty += q;
+      if (!cur.name && it.products?.name) cur.name = it.products.name;
+      if (!cur.product && it.products) cur.product = it.products;
+      merged[it.product_id] = cur;
+    }
+  }
+  return { items: merged, transferIds, fromNames };
+}

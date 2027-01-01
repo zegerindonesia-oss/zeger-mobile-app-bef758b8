@@ -4,6 +4,7 @@ import { ArrowLeft, Truck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
 import { HubRiderRequestQueue, HubSoldOutMenuManager } from "@/components/stock/RiderStockRequests";
+import { RiderLeftoverTransfer } from "@/components/stock/RiderLeftoverTransfer";
 import { POSSidebar } from "@/components/pos/POSSidebar";
 
 export default function POSRiderOrders() {
@@ -39,6 +40,7 @@ export default function POSRiderOrders() {
         </header>
         <main className="mx-auto max-w-7xl space-y-4 p-4">
           <HubRiderRequestQueue branchId={userProfile.branch_id || undefined} />
+          <RiderLeftoverTransfer branchId={userProfile.branch_id || undefined} />
           <HubSoldOutMenuManager branchId={userProfile.branch_id || undefined} />
         </main>
       </div>
