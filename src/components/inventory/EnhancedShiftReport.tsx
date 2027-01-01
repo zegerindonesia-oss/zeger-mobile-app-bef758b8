@@ -1,4 +1,4 @@
-import { buildShiftPicker } from "@/lib/shift-cycle";
+import { addDaysYmd, buildShiftPicker } from "@/lib/shift-cycle";
 import { useState, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -417,51 +417,71 @@ export const EnhancedShiftReport = ({ userProfileId, branchId, riders }: Enhance
       const shiftIds = (shiftsData || []).map((s: any) => s.id);
       let returnsByShift: Record<string, any[]> = {};
       let receivedByShift: Record<string, any[]> = {};
+      let requestsByShift: Record<string, any[]> = {};
       let photosByShift: Record<string, string[]> = {};
 
       if (shiftIds.length > 0) {
-        // Get stock returns for these shifts (using rider_id and created date to match shifts)
+        const startStrRcv = format(startDate, 'yyyy-MM-dd');
+        const endStrRcv = format(endDate, 'yyyy-MM-dd');
+        const nextDayRcv = addDaysYmd(endStrRcv, 1);
+        const shiftRiderIds = [...new Set(shiftsData.map((s: any) => s.rider_id))];
+
+        // Get stock returns for these shifts WITH date filter (+12h next-day grace for overnight shifts)
+        // Previously unfiltered query hit Supabase 1,000-row cap on 19,900+ old rows, showing 0 returns!
         const { data: returnsRes, error: returnsError } = await supabase
           .from('stock_movements')
           .select(`
-            id, product_id, quantity, status, verification_photo_url, created_at, rider_id,
+            id, product_id, quantity, status, verification_photo_url, created_at, rider_id, notes,
             products(name, category)
           `)
           .in('movement_type', ['return', 'out'])
-          .in('rider_id', shiftsData.map((s: any) => s.rider_id));
+          .in('rider_id', shiftRiderIds)
+          .gte('created_at', `${startStrRcv}T00:00:00+07:00`)
+          .lte('created_at', `${nextDayRcv}T12:00:00+07:00`)
+          .order('created_at', { ascending: false });
 
         if (returnsError) throw returnsError;
 
-        // One shift = one cycle: each return belongs to exactly one shift (by rider's return time, Jakarta)
+        // One shift = one cycle: each return belongs to exactly one shift (overnight-aware Jakarta)
         const pickShift = buildShiftPicker(shiftsData as any[]);
-        shiftIds.forEach((sid) => { returnsByShift[sid] = []; });
+        shiftIds.forEach((sid) => { returnsByShift[sid] = []; receivedByShift[sid] = []; requestsByShift[sid] = []; });
         (returnsRes || []).forEach((ret: any) => {
           const s = pickShift(ret.rider_id, ret.created_at);
           if (s && returnsByShift[s.id]) returnsByShift[s.id].push(ret);
         });
 
-        // Fetch received stock (BH -> rider) partitioned per shift by time window
-        const startStrRcv = format(startDate, 'yyyy-MM-dd');
-        const endStrRcv = format(endDate, 'yyyy-MM-dd');
+        // Fetch received stock (BH -> rider) partitioned per shift by time window (with source reference_type)
         const { data: receivedRes, error: receivedErr } = await supabase
           .from('stock_movements')
           .select(`
-            id, product_id, quantity, status, actual_delivery_date, created_at, rider_id,
+            id, product_id, quantity, status, actual_delivery_date, created_at, rider_id, reference_type, reference_id, notes,
             products(name, category)
           `)
           .eq('branch_id', branchId)
           .in('movement_type', ['transfer', 'in', 'adjustment'])
           .eq('status', 'received')
           .not('actual_delivery_date', 'is', null)
-          .in('rider_id', shiftsData.map((s: any) => s.rider_id))
+          .in('rider_id', shiftRiderIds)
           .gte('actual_delivery_date', `${startStrRcv}T00:00:00+07:00`)
-          .lte('actual_delivery_date', `${endStrRcv}T23:59:59+07:00`);
+          .lte('actual_delivery_date', `${nextDayRcv}T12:00:00+07:00`);
         if (receivedErr) throw receivedErr;
 
-        shiftIds.forEach((sid) => { receivedByShift[sid] = []; });
         (receivedRes || []).forEach((rec: any) => {
           const s = pickShift(rec.rider_id, rec.actual_delivery_date);
           if (s && receivedByShift[s.id]) receivedByShift[s.id].push(rec);
+        });
+
+        // Fetch rider_stock_requests for audit trail (Order Rider vs Dikirim Hub)
+        const { data: reqsRes } = await (supabase as any)
+          .from('rider_stock_requests')
+          .select('id, rider_id, status, created_at, notes, hub_notes, items:rider_stock_request_items(id, product_id, requested_qty, approved_qty, product:products(name, category))')
+          .in('rider_id', shiftRiderIds)
+          .gte('created_at', `${startStrRcv}T00:00:00+07:00`)
+          .lte('created_at', `${endStrRcv}T23:59:59+07:00`)
+          .order('created_at', { ascending: true });
+        (reqsRes || []).forEach((req: any) => {
+          const s = pickShift(req.rider_id, req.created_at);
+          if (s && requestsByShift[s.id]) requestsByShift[s.id].push(req);
         });
 
         // Get photos from daily_reports
@@ -477,62 +497,27 @@ export const EnhancedShiftReport = ({ userProfileId, branchId, riders }: Enhance
           photosByShift[rep.shift_id] = photos as string[];
         });
 
-        // Calculate payment breakdown PER SHIFT (partitioned by shift time windows)
-        const startStr = format(startDate, 'yyyy-MM-dd');
-        const endStr = format(endDate, 'yyyy-MM-dd');
-
+        // Calculate payment breakdown PER SHIFT (overnight-aware via pickShift)
         const salesByShift: Record<string, { cash: number; qris: number; transfer: number; total: number }> = {};
         shiftIds.forEach((sid) => { salesByShift[sid] = { cash: 0, qris: 0, transfer: 0, total: 0 }; });
 
-        // Group shifts by rider+date, sorted by start time (fallback: shift_number)
-        const shiftsByRiderDate: Record<string, any[]> = {};
-        (shiftsData || []).forEach((s: any) => {
-          const dateKey = s.shift_date;
-          const k = `${s.rider_id}-${dateKey}`;
-          if (!shiftsByRiderDate[k]) shiftsByRiderDate[k] = [];
-          shiftsByRiderDate[k].push(s);
-        });
-        Object.values(shiftsByRiderDate).forEach((arr) => {
-          arr.sort((a: any, b: any) => {
-            const ta = a.shift_start_time ? new Date(a.shift_start_time).getTime() : (a.shift_number || 0);
-            const tb = b.shift_start_time ? new Date(b.shift_start_time).getTime() : (b.shift_number || 0);
-            return ta - tb;
-          });
-        });
-
-        const riderIds = [...new Set(shiftsData.map((s: any) => s.rider_id))];
-
-        // Collect transaction ids per shift so we can fetch item-level sold qty
         const txIdsByShift: Record<string, string[]> = {};
         shiftIds.forEach((sid) => { txIdsByShift[sid] = []; });
 
-        for (const riderId of riderIds) {
+        for (const riderId of shiftRiderIds) {
           try {
             const { data: transData, error: transError } = await supabase
               .from('transactions')
               .select('id, final_amount, payment_method, rider_id, transaction_date')
               .eq('status', 'completed')
               .eq('rider_id', riderId)
-              .gte('transaction_date', `${startStr}T00:00:00+07:00`)
-              .lte('transaction_date', `${endStr}T23:59:59+07:00`);
+              .gte('transaction_date', `${startStrRcv}T00:00:00+07:00`)
+              .lte('transaction_date', `${nextDayRcv}T12:00:00+07:00`);
             if (transError) throw transError;
 
             (transData || []).forEach((t: any) => {
-              const txTime = new Date(t.transaction_date).getTime();
-              const dateKey = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(t.transaction_date));
-              const dayShifts = shiftsByRiderDate[`${riderId}-${dateKey}`];
-              if (!dayShifts || dayShifts.length === 0) return;
-
-              // Assign tx to the shift with the largest start_time <= txTime.
-              // If none (tx before first shift), assign to first shift.
-              let chosen: any = dayShifts[0];
-              for (const s of dayShifts) {
-                const st = s.shift_start_time ? new Date(s.shift_start_time).getTime() : 0;
-                if (st <= txTime) chosen = s;
-              }
-              // If chosen shift has an end_time and tx is after it AND there is a later shift, prefer the later one
-              // (loop above already handles this via monotonic order.)
-
+              const chosen = pickShift(riderId, t.transaction_date);
+              if (!chosen) return;
               const bucket = salesByShift[chosen.id];
               if (!bucket) return;
               const amt = Number(t.final_amount || 0);
@@ -631,6 +616,7 @@ export const EnhancedShiftReport = ({ userProfileId, branchId, riders }: Enhance
           rider_name: riders[shift.rider_id]?.full_name || 'Unknown Rider',
           return_items: items,
           received_items: receivedByShift[shift.id] || [],
+          stock_requests: requestsByShift[shift.id] || [],
           sold_items_by_product: soldMap[shift.id] || {},
           products_unsold: unsoldTotal,
           products_returned: returnedVerified,
@@ -1126,25 +1112,27 @@ export const EnhancedShiftReport = ({ userProfileId, branchId, riders }: Enhance
                 <AccordionContent className="px-2">
                   <div className="space-y-4">
                     {(() => {
-                      // Merge received / sold / returned per product for this shift
-                      const merged: Record<string, { name: string; category: string; received: number; sold: number; returned: number; time: string }> = {};
+                      // Merge received / sold / returned per product for this shift (with source & return timestamp)
+                      const merged: Record<string, { name: string; category: string; received: number; sold: number; returned: number; time: string; returnTime: string; sources: Set<string> }> = {};
                       (shift.received_items || []).forEach((it: any) => {
                         const pid = it.product_id;
-                        if (!merged[pid]) merged[pid] = { name: it.products?.name || '-', category: it.products?.category || '-', received: 0, sold: 0, returned: 0, time: it.actual_delivery_date };
+                        if (!merged[pid]) merged[pid] = { name: it.products?.name || '-', category: it.products?.category || '-', received: 0, sold: 0, returned: 0, time: it.actual_delivery_date, returnTime: '', sources: new Set() };
                         merged[pid].received += Number(it.quantity || 0);
+                        merged[pid].sources.add(it.reference_type === 'rider_request' ? 'Order Rider' : 'Manual Hub');
                         if (it.actual_delivery_date && (!merged[pid].time || it.actual_delivery_date < merged[pid].time)) merged[pid].time = it.actual_delivery_date;
                       });
                       Object.values(shift.sold_items_by_product || {}).forEach((s: any) => {
                         const pid = s.product_id;
-                        if (!merged[pid]) merged[pid] = { name: s.product_name, category: s.category, received: 0, sold: 0, returned: 0, time: s.first_time };
+                        if (!merged[pid]) merged[pid] = { name: s.product_name, category: s.category, received: 0, sold: 0, returned: 0, time: s.first_time, returnTime: '', sources: new Set() };
                         merged[pid].sold += Number(s.qty || 0);
                       });
                       (shift.return_items || []).forEach((it: any) => {
                         const pid = it.product_id;
-                        if (!merged[pid]) merged[pid] = { name: it.products?.name || '-', category: it.products?.category || '-', received: 0, sold: 0, returned: 0, time: it.created_at };
+                        if (!merged[pid]) merged[pid] = { name: it.products?.name || '-', category: it.products?.category || '-', received: 0, sold: 0, returned: 0, time: it.created_at, returnTime: it.created_at, sources: new Set() };
                         merged[pid].returned += Number(it.quantity || 0);
+                        if (it.created_at) merged[pid].returnTime = it.created_at;
                       });
-                      const rows = Object.values(merged);
+                      const rows = Object.values(merged).sort((a, b) => a.name.localeCompare(b.name));
                       if (rows.length === 0) return null;
                       const tot = rows.reduce((a, r) => ({ received: a.received + r.received, sold: a.sold + r.sold, returned: a.returned + r.returned }), { received: 0, sold: 0, returned: 0 });
                       return (
@@ -1155,29 +1143,51 @@ export const EnhancedShiftReport = ({ userProfileId, branchId, riders }: Enhance
                               <TableHeader>
                                 <TableRow>
                                   <TableHead>Nama Menu</TableHead>
-                                  <TableHead>Kategori</TableHead>
+                                  <TableHead>Sumber</TableHead>
                                   <TableHead className="text-center">Stok Diterima</TableHead>
                                   <TableHead className="text-center">Stok Terjual</TableHead>
                                   <TableHead className="text-center">Stok Kembali</TableHead>
-                                  <TableHead>Waktu</TableHead>
+                                  <TableHead className="text-center">Sisa / Selisih</TableHead>
+                                  <TableHead>Waktu Terima / Kembali</TableHead>
                                 </TableRow>
                               </TableHeader>
                               <TableBody>
-                                {rows.map((r, i) => (
-                                  <TableRow key={i}>
-                                    <TableCell className="font-medium">{r.name}</TableCell>
-                                    <TableCell>{r.category}</TableCell>
-                                    <TableCell className="text-center">{r.received}</TableCell>
-                                    <TableCell className="text-center text-blue-700 font-semibold">{r.sold}</TableCell>
-                                    <TableCell className="text-center text-amber-700 font-semibold">{r.returned}</TableCell>
-                                    <TableCell className="text-xs">{r.time ? new Date(r.time).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', dateStyle: 'short', timeStyle: 'short' }) : '-'}</TableCell>
-                                  </TableRow>
-                                ))}
+                                {rows.map((r, i) => {
+                                  const diff = r.received - r.sold - r.returned;
+                                  return (
+                                    <TableRow key={i}>
+                                      <TableCell className="font-medium">
+                                        {r.name}
+                                        <span className="block text-[11px] text-muted-foreground">{r.category}</span>
+                                      </TableCell>
+                                      <TableCell className="text-xs">
+                                        {Array.from(r.sources).map((src) => (
+                                          <Badge key={src} variant={src === 'Order Rider' ? 'secondary' : 'outline'} className="mr-1 text-[10px]">
+                                            {src}
+                                          </Badge>
+                                        ))}
+                                      </TableCell>
+                                      <TableCell className="text-center">{r.received}</TableCell>
+                                      <TableCell className="text-center text-blue-700 font-semibold">{r.sold}</TableCell>
+                                      <TableCell className="text-center text-amber-700 font-semibold">{r.returned}</TableCell>
+                                      <TableCell className={`text-center font-semibold ${diff !== 0 ? 'text-red-600' : 'text-emerald-700'}`}>{diff}</TableCell>
+                                      <TableCell className="text-xs">
+                                        <div>Terima: {r.time ? new Date(r.time).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', dateStyle: 'short', timeStyle: 'short' }) : '-'}</div>
+                                        {r.returnTime && (
+                                          <div className="text-amber-700">Kembali: {new Date(r.returnTime).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', dateStyle: 'short', timeStyle: 'short' })}</div>
+                                        )}
+                                      </TableCell>
+                                    </TableRow>
+                                  );
+                                })}
                                 <TableRow className="bg-muted/40 font-bold">
                                   <TableCell colSpan={2}>Total</TableCell>
                                   <TableCell className="text-center">{tot.received}</TableCell>
                                   <TableCell className="text-center">{tot.sold}</TableCell>
                                   <TableCell className="text-center">{tot.returned}</TableCell>
+                                  <TableCell className={`text-center ${tot.received - tot.sold - tot.returned !== 0 ? 'text-red-600' : 'text-emerald-700'}`}>
+                                    {tot.received - tot.sold - tot.returned}
+                                  </TableCell>
                                   <TableCell></TableCell>
                                 </TableRow>
                               </TableBody>
@@ -1186,18 +1196,66 @@ export const EnhancedShiftReport = ({ userProfileId, branchId, riders }: Enhance
                         </div>
                       );
                     })()}
+                    {shift.stock_requests?.length > 0 && (
+                      <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 space-y-2">
+                        <h4 className="font-semibold text-sm">Audit Order Rider vs Dikirim Hub (Shift #{shift.shift_number})</h4>
+                        {shift.stock_requests.map((req: any, rIdx: number) => (
+                          <div key={req.id} className="space-y-1.5 rounded-md border bg-background p-2.5 text-xs">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="font-semibold">
+                                Order #{rIdx + 1} — {new Date(req.created_at).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', dateStyle: 'short', timeStyle: 'short' })} WIB
+                              </span>
+                              <Badge variant="outline">{req.status}</Badge>
+                            </div>
+                            <div className="overflow-x-auto">
+                              <Table>
+                                <TableHeader>
+                                  <TableRow>
+                                    <TableHead className="h-8 text-xs">Menu</TableHead>
+                                    <TableHead className="h-8 text-center text-xs">Order Rider</TableHead>
+                                    <TableHead className="h-8 text-center text-xs">Dikirim Hub</TableHead>
+                                    <TableHead className="h-8 text-center text-xs">Selisih / Sisa Shift</TableHead>
+                                  </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                  {(req.items || []).map((it: any) => {
+                                    const reqQ = Number(it.requested_qty || 0);
+                                    const appQ = Number(it.approved_qty ?? reqQ);
+                                    const delta = appQ - reqQ;
+                                    return (
+                                      <TableRow key={it.id}>
+                                        <TableCell className="py-1.5 font-medium">{it.product?.name || '-'}</TableCell>
+                                        <TableCell className="py-1.5 text-center">{reqQ}</TableCell>
+                                        <TableCell className="py-1.5 text-center font-semibold">{appQ}</TableCell>
+                                        <TableCell className={`py-1.5 text-center font-semibold ${delta > 0 ? 'text-amber-700' : delta < 0 ? 'text-red-600' : 'text-muted-foreground'}`}>
+                                          {delta > 0 ? `+${delta} (sisa/tambah)` : delta < 0 ? `${delta} (kurang)` : 'Sesuai'}
+                                        </TableCell>
+                                      </TableRow>
+                                    );
+                                  })}
+                                </TableBody>
+                              </Table>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                     {shift.return_items?.length > 0 && (
                       <div>
-                        <h4 className="font-semibold mb-2">Pengembalian Barang</h4>
+                        <h4 className="font-semibold mb-2">Pengembalian Barang ({shift.return_items.reduce((s: number, it: any) => s + Number(it.quantity || 0), 0)} item)</h4>
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                           {shift.return_items.map((item: any) => (
                             <div key={item.id} className="flex items-center gap-3 p-3 rounded-lg border bg-muted/20">
                               {item.verification_photo_url && (
                                 <img src={item.verification_photo_url} alt={item.products?.name || 'Foto pengembalian'} className="w-16 h-16 object-cover rounded-md border" loading="lazy" />
                               )}
-                              <div className="flex-1">
-                                <div className="font-medium">{item.products?.name}</div>
-                                <div className="text-sm text-muted-foreground">Qty: {item.quantity}</div>
+                              <div className="flex-1 min-w-0">
+                                <div className="font-medium truncate">{item.products?.name}</div>
+                                <div className="text-sm font-semibold text-amber-700">Kembali: {item.quantity} cup</div>
+                                <div className="text-[11px] text-muted-foreground">
+                                  {item.created_at ? new Date(item.created_at).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', dateStyle: 'short', timeStyle: 'short' }) + ' WIB' : '-'}
+                                </div>
+                                {item.notes && <div className="text-[11px] text-muted-foreground truncate">{item.notes}</div>}
                               </div>
                             </div>
                           ))}

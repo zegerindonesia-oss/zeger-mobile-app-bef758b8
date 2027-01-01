@@ -450,6 +450,8 @@ const MobileStockManagement = () => {
   
   const [pendingStock, setPendingStock] = useState<StockItem[]>([]);
   const [receivedStock, setReceivedStock] = useState<StockItem[]>([]);
+  const [riderOrders, setRiderOrders] = useState<any[]>([]);
+  const [historyView, setHistoryView] = useState<'orders' | 'received'>('orders');
   const [loading, setLoading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [activeShift, setActiveShift] = useState<any>(null);
@@ -518,7 +520,7 @@ const MobileStockManagement = () => {
 
       setPendingStock(pending || []);
 
-      // Fetch received stock
+      // Fetch received stock (increase limit to 50 and include reference_type for audit)
       const { data: received } = await supabase
         .from('stock_movements')
         .select(`
@@ -529,9 +531,23 @@ const MobileStockManagement = () => {
         .eq('movement_type', 'transfer')
         .eq('status', 'received')
         .order('actual_delivery_date', { ascending: false })
-        .limit(20);
+        .limit(50);
 
       setReceivedStock(received || []);
+
+      // Fetch rider stock order history (Order Rider vs Dikirim Hub)
+      const { data: orderRows } = await (supabase as any)
+        .from('rider_stock_requests')
+        .select(`
+          id, status, created_at, notes, hub_notes,
+          hub:branches!rider_stock_requests_hub_branch_id_fkey(name),
+          items:rider_stock_request_items(id, product_id, requested_qty, approved_qty, product:products(name, category))
+        `)
+        .eq('rider_id', userProfile.id)
+        .order('created_at', { ascending: false })
+        .limit(30);
+
+      setRiderOrders(orderRows || []);
     } catch (error: any) {
       toast.error("Gagal memuat data stok");
     }
@@ -1504,52 +1520,156 @@ const MobileStockManagement = () => {
 
               {/* Stock History Tab */}
               <TabsContent value="history" className="space-y-4">
-                <h3 className="text-lg font-semibold">Riwayat Penerimaan Stok</h3>
-                
-                <ScrollArea className="h-96">
-                  <div className="space-y-4">
-                    {receivedStock.map((item) => (
-                      <Card key={item.id} className="border-l-4 border-l-green-500">
-                        <CardContent className="p-4">
-                          <div className="flex items-center justify-between mb-3">
-                            <div>
-                              <h4 className="font-medium">{item.product?.name}</h4>
-                              <p className="text-sm text-muted-foreground">
-                                Jumlah: {item.quantity} | Kategori: {item.product?.category}
-                              </p>
-                              {item.actual_delivery_date && (
-                                <p className="text-xs text-green-600">
-                                  Diterima: {new Date(item.actual_delivery_date).toLocaleString('id-ID')}
-                                </p>
-                              )}
-                            </div>
-                            <Badge variant="default" className="bg-green-100 text-green-800">
-                              <CheckCircle className="h-3 w-3 mr-1" />
-                              Diterima
-                            </Badge>
-                          </div>
-
-                          {item.verification_photo_url && (
-                            <div className="mt-3">
-                              <img 
-                                src={item.verification_photo_url} 
-                                alt="Verifikasi stok" 
-                                className="max-w-xs rounded-lg border"
-                              />
-                            </div>
-                          )}
-                        </CardContent>
-                      </Card>
-                    ))}
-
-                    {receivedStock.length === 0 && (
-                      <div className="text-center py-8">
-                        <AlertCircle className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
-                        <p className="text-muted-foreground">Belum ada riwayat penerimaan</p>
-                      </div>
-                    )}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-lg font-semibold">Riwayat Stok</h3>
+                  <div className="flex gap-1.5">
+                    <Button
+                      size="sm"
+                      variant={historyView === 'orders' ? 'default' : 'outline'}
+                      onClick={() => setHistoryView('orders')}
+                    >
+                      Order Saya ({riderOrders.length})
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant={historyView === 'received' ? 'default' : 'outline'}
+                      onClick={() => setHistoryView('received')}
+                    >
+                      Dikirim Hub ({receivedStock.length})
+                    </Button>
                   </div>
-                </ScrollArea>
+                </div>
+
+                {historyView === 'orders' ? (
+                  <ScrollArea className="h-[460px]">
+                    <div className="space-y-3 pr-2">
+                      {riderOrders.map((ord: any) => {
+                        const statusMap: Record<string, { label: string; cls: string }> = {
+                          pending: { label: 'Menunggu Hub', cls: 'bg-amber-100 text-amber-800' },
+                          adjusted: { label: 'Disesuaikan Hub', cls: 'bg-blue-100 text-blue-800' },
+                          transferred: { label: 'Dikirim Hub', cls: 'bg-green-100 text-green-800' },
+                          cancelled: { label: 'Dibatalkan', cls: 'bg-red-100 text-red-800' },
+                          rejected: { label: 'Ditolak', cls: 'bg-red-100 text-red-800' },
+                        };
+                        const st = statusMap[ord.status] || { label: ord.status, cls: 'bg-muted text-foreground' };
+                        const items = ord.items || [];
+                        const totReq = items.reduce((s: number, i: any) => s + Number(i.requested_qty || 0), 0);
+                        const totApp = items.reduce((s: number, i: any) => s + Number(i.approved_qty ?? i.requested_qty ?? 0), 0);
+                        return (
+                          <Card key={ord.id} className="border-l-4 border-l-primary">
+                            <CardContent className="p-3.5 space-y-2.5">
+                              <div className="flex items-start justify-between gap-2">
+                                <div>
+                                  <p className="text-sm font-semibold">
+                                    {new Date(ord.created_at).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', dateStyle: 'medium', timeStyle: 'short' })} WIB
+                                  </p>
+                                  {ord.hub?.name && (
+                                    <p className="text-xs text-muted-foreground">Hub: {ord.hub.name}</p>
+                                  )}
+                                </div>
+                                <Badge className={st.cls}>{st.label}</Badge>
+                              </div>
+                              <div className="rounded-md border divide-y text-xs">
+                                <div className="grid grid-cols-12 bg-muted/40 px-2 py-1.5 font-semibold">
+                                  <span className="col-span-6">Menu</span>
+                                  <span className="col-span-2 text-center">Order</span>
+                                  <span className="col-span-2 text-center">Dikirim</span>
+                                  <span className="col-span-2 text-right">Selisih</span>
+                                </div>
+                                {items.map((it: any) => {
+                                  const rq = Number(it.requested_qty || 0);
+                                  const aq = Number(it.approved_qty ?? rq);
+                                  const diff = aq - rq;
+                                  return (
+                                    <div key={it.id} className="grid grid-cols-12 items-center px-2 py-1.5">
+                                      <span className="col-span-6 truncate pr-1 font-medium">{it.product?.name || '-'}</span>
+                                      <span className="col-span-2 text-center">{rq}</span>
+                                      <span className="col-span-2 text-center font-semibold">{aq}</span>
+                                      <span className={`col-span-2 text-right font-semibold ${diff > 0 ? 'text-amber-700' : diff < 0 ? 'text-red-600' : 'text-muted-foreground'}`}>
+                                        {diff > 0 ? `+${diff}` : diff < 0 ? `${diff}` : '0'}
+                                      </span>
+                                    </div>
+                                  );
+                                })}
+                                <div className="grid grid-cols-12 bg-muted/30 px-2 py-1.5 font-bold">
+                                  <span className="col-span-6">Total</span>
+                                  <span className="col-span-2 text-center">{totReq}</span>
+                                  <span className="col-span-2 text-center">{totApp}</span>
+                                  <span className={`col-span-2 text-right ${totApp - totReq !== 0 ? 'text-amber-700' : ''}`}>
+                                    {totApp - totReq > 0 ? `+${totApp - totReq}` : totApp - totReq}
+                                  </span>
+                                </div>
+                              </div>
+                              {ord.notes && <p className="text-xs text-muted-foreground">Catatan Rider: {ord.notes}</p>}
+                              {ord.hub_notes && <p className="text-xs text-muted-foreground">Catatan Hub: {ord.hub_notes}</p>}
+                            </CardContent>
+                          </Card>
+                        );
+                      })}
+                      {riderOrders.length === 0 && (
+                        <div className="text-center py-8">
+                          <AlertCircle className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
+                          <p className="text-muted-foreground">Belum ada riwayat order stok</p>
+                        </div>
+                      )}
+                    </div>
+                  </ScrollArea>
+                ) : (
+                  <ScrollArea className="h-[460px]">
+                    <div className="space-y-3 pr-2">
+                      {receivedStock.map((item: any) => (
+                        <Card key={item.id} className="border-l-4 border-l-green-500">
+                          <CardContent className="p-4">
+                            <div className="flex items-start justify-between gap-2 mb-2">
+                              <div>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <h4 className="font-medium">{item.product?.name}</h4>
+                                  <Badge variant="outline" className="text-[10px]">
+                                    {item.reference_type === 'rider_request' ? 'Dari Order Rider' : 'Kirim Manual Hub'}
+                                  </Badge>
+                                </div>
+                                <p className="text-sm text-muted-foreground">
+                                  Jumlah: <b>{item.quantity}</b> | Kategori: {item.product?.category}
+                                </p>
+                                {item.created_at && (
+                                  <p className="text-xs text-muted-foreground">
+                                    Dikirim Hub: {new Date(item.created_at).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' })} WIB
+                                  </p>
+                                )}
+                                {item.actual_delivery_date && (
+                                  <p className="text-xs text-green-600">
+                                    Diterima Rider: {new Date(item.actual_delivery_date).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' })} WIB
+                                  </p>
+                                )}
+                              </div>
+                              <Badge variant="default" className="bg-green-100 text-green-800 shrink-0">
+                                <CheckCircle className="h-3 w-3 mr-1" />
+                                Diterima
+                              </Badge>
+                            </div>
+
+                            {item.verification_photo_url && (
+                              <div className="mt-3">
+                                <img
+                                  src={item.verification_photo_url}
+                                  alt="Verifikasi stok"
+                                  className="max-w-xs rounded-lg border"
+                                />
+                              </div>
+                            )}
+                          </CardContent>
+                        </Card>
+                      ))}
+
+                      {receivedStock.length === 0 && (
+                        <div className="text-center py-8">
+                          <AlertCircle className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
+                          <p className="text-muted-foreground">Belum ada riwayat penerimaan</p>
+                        </div>
+                      )}
+                    </div>
+                  </ScrollArea>
+                )}
               </TabsContent>
 
               {/* Shift Report Tab */}
