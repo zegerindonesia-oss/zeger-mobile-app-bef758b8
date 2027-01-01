@@ -1,10 +1,11 @@
-import { buildShiftPicker, shiftTimeMs } from "@/lib/shift-cycle";
+import { addDaysYmd, buildShiftPicker, jakartaDate, shiftTimeMs } from "@/lib/shift-cycle";
 const safeDmy = (d?: string | null) => { if (!d) return "-"; const [y, m, dd] = d.slice(0, 10).split("-"); return y && m && dd ? `${dd}/${m}/${y}` : "-"; };
 const fmtShiftTime = (v: string | null | undefined, date: string) => { const t = shiftTimeMs(v, date); return t === null ? "-" : new Date(t).toLocaleTimeString("id-ID", { timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit" }); };
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/integrations/supabase/client';
 import { Card } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Button } from '@/components/ui/button';
@@ -59,12 +60,26 @@ interface ShiftBreakdownRow {
   shift_date: string;
   shift_number: number;
   shift_start_time: string | null;
+  shift_end_time: string | null;
+  status: string | null;
+  is_overnight: boolean;
   stock_in: number;
   stock_sold: number;
   stock_returned: number;
   remaining: number;
   total_sales: number;
   products: Record<string, { product_id: string; name: string; category: string; received: number; sold: number; returned: number }>;
+}
+
+interface RawStockCardDataset {
+  start: string;
+  end: string;
+  sent: any[];
+  received: any[];
+  returns: any[];
+  txItems: { rider_id: string; tx_when: string; status: string; product_id: string; product_name: string; product_category: string; cost_price: number; quantity: number; total_price: number }[];
+  inventory: any[];
+  shifts: any[];
 }
 
 export default function StockCardRider() {
@@ -74,12 +89,8 @@ export default function StockCardRider() {
   const [dateFilter, setDateFilter] = useState<'today' | 'yesterday' | 'week' | 'month' | 'custom'>('today');
   const [customDateFrom, setCustomDateFrom] = useState<Date | undefined>(undefined);
   const [customDateTo, setCustomDateTo] = useState<Date | undefined>(undefined);
-  const [stockCardData, setStockCardData] = useState<StockCardItem[]>([]);
+  const [rawData, setRawData] = useState<RawStockCardDataset | null>(null);
   const [loading, setLoading] = useState(false);
-  const [riderSummaries, setRiderSummaries] = useState<RiderSummary[]>([]);
-  const [loadingSummary, setLoadingSummary] = useState(false);
-  const [shiftBreakdown, setShiftBreakdown] = useState<ShiftBreakdownRow[]>([]);
-  const [loadingBreakdown, setLoadingBreakdown] = useState(false);
   const [expandedShifts, setExpandedShifts] = useState<Set<string>>(new Set());
   const toggleShiftExpanded = (id: string) => {
     setExpandedShifts(prev => {
@@ -88,12 +99,6 @@ export default function StockCardRider() {
       return next;
     });
   };
-  const [summaryData, setSummaryData] = useState({
-    totalStockIn: 0,
-    totalStockSold: 0,
-    totalRemainingStock: 0,
-    totalStockReturned: 0
-  });
 
   // Fetch riders based on user role
   // Depend on stable id only: profile object is re-fetched on token refresh/tab focus,
@@ -166,276 +171,291 @@ export default function StockCardRider() {
     }
   };
 
-  // Fetch stock card data
-  useEffect(() => {
-    if (selectedRider) {
-      fetchStockCardData();
-    }
-  }, [selectedRider, dateFilter, customDateFrom, customDateTo]);
-
-  // Fetch all-rider summary + shift breakdown (both follow main filter)
+  // Unified fast fetch: loads shifts, stock_movements, transactions (indexed!), and inventory ONCE
   useEffect(() => {
     if (riders.length > 0) {
-      fetchRiderSummaries();
-      fetchShiftBreakdown();
+      fetchAllStockCardData();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [riders, dateFilter, customDateFrom, customDateTo]);
 
-  const fetchShiftBreakdown = async () => {
+  const fetchAllStockCardData = async () => {
     if (riders.length === 0) return;
-    setLoadingBreakdown(true);
+    setLoading(true);
     const { start, end } = getDateRange();
+    const prevDay = addDaysYmd(start, -1);
+    const nextDay = addDaysYmd(end, 1);
     const riderIds = riders.map(r => r.id);
+
     try {
-      const [shiftsRes, receivedRes, txRes, returnRes] = await Promise.all([
+      // Query transactions FIRST (uses idx_transactions_rider_date) with nested transaction_items
+      // instead of scanning transaction_items 3x — eliminates Postgres statement timeout!
+      const [shiftsRes, sentRes, receivedRes, txRes, returnRes, invRes] = await Promise.all([
         supabase
           .from('shift_management')
-          .select('id, rider_id, shift_date, shift_number, shift_start_time, shift_end_time')
+          .select('id, rider_id, shift_date, shift_number, shift_start_time, shift_end_time, status')
           .in('rider_id', riderIds)
-          .gte('shift_date', start)
+          .gte('shift_date', prevDay)
           .lte('shift_date', end)
           .order('shift_date', { ascending: false }),
         supabase
           .from('stock_movements')
-          .select('rider_id, quantity, actual_delivery_date, product_id, products(name, category)')
+          .select('rider_id, quantity, created_at, product_id, products(cost_price)')
+          .in('rider_id', riderIds)
+          .in('movement_type', ['transfer', 'in', 'adjustment'])
+          .gte('created_at', `${start}T00:00:00+07:00`)
+          .lte('created_at', `${end}T23:59:59+07:00`),
+        supabase
+          .from('stock_movements')
+          .select('rider_id, quantity, actual_delivery_date, product_id, products(name, category, cost_price)')
           .in('rider_id', riderIds)
           .in('movement_type', ['transfer', 'in', 'adjustment'])
           .eq('status', 'received')
           .not('actual_delivery_date', 'is', null)
-          .gte('actual_delivery_date', `${start}T00:00:00+07:00`)
-          .lte('actual_delivery_date', `${end}T23:59:59+07:00`),
+          .gte('actual_delivery_date', `${prevDay}T12:00:00+07:00`)
+          .lte('actual_delivery_date', `${nextDay}T12:00:00+07:00`),
         supabase
-          .from('transaction_items')
-          .select('quantity, total_price, product_id, products(name, category), transactions!inner(rider_id, transaction_date, created_at, is_voided, status)')
-          .in('transactions.rider_id', riderIds)
-          .eq('transactions.is_voided', false)
-          .gte('transactions.transaction_date', `${start}T00:00:00+07:00`)
-          .lte('transactions.transaction_date', `${end}T23:59:59+07:00`),
+          .from('transactions')
+          .select('id, rider_id, transaction_date, created_at, status, is_voided, transaction_items(quantity, product_id, total_price, products(name, category, cost_price))')
+          .in('rider_id', riderIds)
+          .eq('is_voided', false)
+          .gte('transaction_date', `${prevDay}T12:00:00+07:00`)
+          .lte('transaction_date', `${nextDay}T12:00:00+07:00`),
         supabase
           .from('stock_movements')
-          .select('rider_id, quantity, actual_delivery_date, created_at, product_id, products(name, category)')
+          .select('rider_id, quantity, actual_delivery_date, created_at, product_id, products(name, category, cost_price)')
           .in('rider_id', riderIds)
           .in('movement_type', ['return', 'out'])
           .gte('created_at', `${start}T00:00:00+07:00`)
-          .lte('created_at', `${end}T23:59:59+07:00`),
+          .lte('created_at', `${nextDay}T12:00:00+07:00`),
+        supabase
+          .from('inventory')
+          .select('rider_id, product_id, stock_quantity, products(name, cost_price)')
+          .in('rider_id', riderIds),
       ]);
 
       if (shiftsRes.error) throw shiftsRes.error;
-      if (receivedRes.error) throw receivedRes.error;
-      if (txRes.error) throw txRes.error;
-      if (returnRes.error) throw returnRes.error;
-
-      const shifts = shiftsRes.data || [];
-      const pick = buildShiftPicker(shifts as any[]);
-
-      const rows = new Map<string, ShiftBreakdownRow>();
-      shifts.forEach((s: any) => {
-        rows.set(s.id, {
-          shift_id: s.id,
-          rider_id: s.rider_id,
-          rider_name: riders.find(r => r.id === s.rider_id)?.full_name || 'Unknown',
-          shift_date: s.shift_date,
-          shift_number: s.shift_number,
-          shift_start_time: s.shift_start_time,
-          stock_in: 0, stock_sold: 0, stock_returned: 0, remaining: 0, total_sales: 0,
-          products: {},
-        });
-      });
-
-      const ensureProduct = (r: ShiftBreakdownRow, pid: string, name: string, category: string) => {
-        if (!r.products[pid]) r.products[pid] = { product_id: pid, name: name || '-', category: category || '-', received: 0, sold: 0, returned: 0 };
-        return r.products[pid];
-      };
-
-      (receivedRes.data || []).forEach((it: any) => {
-        const s = pick(it.rider_id, it.actual_delivery_date);
-        if (!s) return;
-        const r = rows.get(s.id); if (!r) return;
-        r.stock_in += it.quantity || 0;
-        if (it.product_id) ensureProduct(r, it.product_id, it.products?.name, it.products?.category).received += Number(it.quantity || 0);
-      });
-      (txRes.data || []).forEach((it: any) => {
-        const rid = it.transactions?.rider_id;
-        const when = it.transactions?.transaction_date || it.transactions?.created_at;
-        if (!rid || !when) return;
-        const s = pick(rid, when);
-        if (!s) return;
-        const r = rows.get(s.id); if (!r) return;
-        r.stock_sold += it.quantity || 0;
-        if ((it.transactions?.status || '') === 'completed') r.total_sales += Number(it.total_price || 0);
-        if (it.product_id) ensureProduct(r, it.product_id, it.products?.name, it.products?.category).sold += Number(it.quantity || 0);
-      });
-      (returnRes.data || []).forEach((it: any) => {
-        // Rider's return time (created_at), not later verification time, decides the shift
-        const s = pick(it.rider_id, it.created_at);
-        if (!s) return;
-        const r = rows.get(s.id); if (!r) return;
-        r.stock_returned += it.quantity || 0;
-        if (it.product_id) ensureProduct(r, it.product_id, it.products?.name, it.products?.category).returned += Number(it.quantity || 0);
-      });
-      rows.forEach(r => { r.remaining = r.stock_in - r.stock_sold - r.stock_returned; });
-
-      setShiftBreakdown(Array.from(rows.values()));
-    } catch (e: any) {
-      console.error('shift breakdown error', e);
-    } finally {
-      setLoadingBreakdown(false);
-    }
-  };
-
-  const fetchRiderSummaries = async () => {
-    if (riders.length === 0) return;
-    setLoadingSummary(true);
-    const { start, end } = getDateRange();
-    const riderIds = riders.map(r => r.id);
-
-    try {
-      const [sentRes, receivedRes, txRes, invRes, returnRes] = await Promise.all([
-        // Stock dikirim CK -> rider (semua transfer, anchor created_at)
-        supabase
-          .from('stock_movements')
-          .select('rider_id, quantity, product_id, products(cost_price)')
-          .in('rider_id', riderIds)
-          .in('movement_type', ['transfer', 'in', 'adjustment'])
-          .gte('created_at', `${start}T00:00:00+07:00`)
-          .lte('created_at', `${end}T23:59:59+07:00`),
-        // Stock diterima rider (status received, anchor actual_delivery_date)
-        supabase
-          .from('stock_movements')
-          .select('rider_id, quantity, product_id, products(cost_price)')
-          .in('rider_id', riderIds)
-          .in('movement_type', ['transfer', 'in', 'adjustment'])
-          .eq('status', 'received')
-          .not('actual_delivery_date', 'is', null)
-          .gte('actual_delivery_date', `${start}T00:00:00+07:00`)
-          .lte('actual_delivery_date', `${end}T23:59:59+07:00`),
-        // Stock terjual
-        supabase
-          .from('transaction_items')
-          .select('quantity, product_id, total_price, products(cost_price), transactions!inner(rider_id, created_at, is_voided)')
-          .in('transactions.rider_id', riderIds)
-          .eq('transactions.is_voided', false)
-          .gte('transactions.created_at', `${start}T00:00:00+07:00`)
-          .lte('transactions.created_at', `${end}T23:59:59+07:00`),
-        // Inventory utk harga pokok
-        supabase
-          .from('inventory')
-          .select('rider_id, product_id, products(cost_price)')
-          .in('rider_id', riderIds),
-        // Stock kembali
-        supabase
-          .from('stock_movements')
-          .select('rider_id, quantity, product_id, products(cost_price)')
-          .in('rider_id', riderIds)
-          .in('movement_type', ['return', 'out'])
-          .gte('created_at', `${start}T00:00:00+07:00`)
-          .lte('created_at', `${end}T23:59:59+07:00`),
-      ]);
-
       if (sentRes.error) throw sentRes.error;
       if (receivedRes.error) throw receivedRes.error;
       if (txRes.error) throw txRes.error;
-      if (invRes.error) throw invRes.error;
       if (returnRes.error) throw returnRes.error;
+      if (invRes.error) throw invRes.error;
 
-      // Cost price map per (rider, product)
-      const costMap = new Map<string, number>();
-      (invRes.data || []).forEach((it: any) => {
-        costMap.set(`${it.rider_id}::${it.product_id}`, it.products?.cost_price || 0);
-      });
-      const getCost = (riderId: string, productId: string, fallback: any) =>
-        costMap.get(`${riderId}::${productId}`) ?? (fallback?.cost_price || 0);
-
-      const summaryMap = new Map<string, RiderSummary>();
-      riders.forEach(r => {
-        summaryMap.set(r.id, {
-          rider_id: r.id,
-          rider_name: r.full_name,
-          stock_sent: 0,
-          stock_received: 0,
-          stock_sold: 0,
-          remaining_stock: 0,
-          stock_returned: 0,
-          stock_value: 0,
-          total_sales: 0,
-          hpp_cost: 0,
-          hpp_pct: 0,
-          gp_pct: 0,
+      // Flatten nested transactions -> transaction_items once
+      const txItems: RawStockCardDataset['txItems'] = [];
+      (txRes.data || []).forEach((tx: any) => {
+        const when = tx.transaction_date || tx.created_at;
+        (tx.transaction_items || []).forEach((it: any) => {
+          txItems.push({
+            rider_id: tx.rider_id,
+            tx_when: when,
+            status: tx.status || '',
+            product_id: it.product_id,
+            product_name: it.products?.name || 'Unknown',
+            product_category: it.products?.category || '-',
+            cost_price: Number(it.products?.cost_price || 0),
+            quantity: Number(it.quantity || 0),
+            total_price: Number(it.total_price || 0),
+          });
         });
       });
 
-      (sentRes.data || []).forEach((it: any) => {
-        const s = summaryMap.get(it.rider_id);
-        if (s) s.stock_sent += it.quantity || 0;
+      setRawData({
+        start,
+        end,
+        sent: sentRes.data || [],
+        received: receivedRes.data || [],
+        returns: returnRes.data || [],
+        txItems,
+        inventory: invRes.data || [],
+        shifts: shiftsRes.data || [],
       });
-
-      // Track received per product for valuation
-      const receivedPerProduct = new Map<string, number>(); // riderId::productId -> qty received
-      (receivedRes.data || []).forEach((it: any) => {
-        const s = summaryMap.get(it.rider_id);
-        if (s) s.stock_received += it.quantity || 0;
-        const key = `${it.rider_id}::${it.product_id}`;
-        receivedPerProduct.set(key, (receivedPerProduct.get(key) || 0) + (it.quantity || 0));
-      });
-
-      const soldPerProduct = new Map<string, number>();
-      (txRes.data || []).forEach((it: any) => {
-        const riderId = it.transactions?.rider_id;
-        const s = summaryMap.get(riderId);
-        if (s) s.stock_sold += it.quantity || 0;
-        const key = `${riderId}::${it.product_id}`;
-        soldPerProduct.set(key, (soldPerProduct.get(key) || 0) + (it.quantity || 0));
-        if (s) {
-          s.total_sales += Number(it.total_price) || 0;
-          const cost = costMap.get(key) ?? (it.products?.cost_price || 0);
-          s.hpp_cost += (it.quantity || 0) * cost;
-        }
-      });
-
-      (returnRes.data || []).forEach((it: any) => {
-        const s = summaryMap.get(it.rider_id);
-        if (s) s.stock_returned += it.quantity || 0;
-      });
-
-      // Sisa stock & nilai stock = sum per product (received - sold) * cost
-      summaryMap.forEach((s) => {
-        let remaining = 0;
-        let value = 0;
-        const productIds = new Set<string>();
-        receivedPerProduct.forEach((_, k) => { if (k.startsWith(`${s.rider_id}::`)) productIds.add(k.split('::')[1]); });
-        soldPerProduct.forEach((_, k) => { if (k.startsWith(`${s.rider_id}::`)) productIds.add(k.split('::')[1]); });
-        productIds.forEach((pid) => {
-          const recv = receivedPerProduct.get(`${s.rider_id}::${pid}`) || 0;
-          const sold = soldPerProduct.get(`${s.rider_id}::${pid}`) || 0;
-          const rem = recv - sold;
-          remaining += rem;
-          value += rem * (costMap.get(`${s.rider_id}::${pid}`) || 0);
-        });
-        s.remaining_stock = remaining;
-        s.stock_value = value;
-        s.hpp_pct = s.total_sales > 0 ? (s.hpp_cost / s.total_sales) * 100 : 0;
-        s.gp_pct = s.total_sales > 0 ? 100 - s.hpp_pct : 0;
-      });
-
-      const arr = Array.from(summaryMap.values())
-        .filter(s => s.stock_sent > 0 || s.stock_received > 0 || s.stock_sold > 0 || s.stock_returned > 0 || s.remaining_stock !== 0)
-        .sort((a, b) => a.rider_name.localeCompare(b.rider_name));
-      setRiderSummaries(arr);
     } catch (error: any) {
-      console.error('Error fetching rider summaries:', error);
-      toast.error(`Gagal memuat resume rider: ${error.message || 'Unknown error'}`);
+      console.error('Error fetching stock card:', error);
+      toast.error(`Gagal memuat data stock card: ${error.message || 'Unknown error'}`);
     } finally {
-      setLoadingSummary(false);
+      setLoading(false);
     }
   };
 
-  const fetchStockCardData = async () => {
-    if (!selectedRider) return;
+  // Helper: check if an ISO timestamp falls within [start, end] Jakarta calendar days
+  const inPeriod = (iso: string | null | undefined, start: string, end: string) => {
+    if (!iso) return false;
+    const d = jakartaDate(iso);
+    return d >= start && d <= end;
+  };
 
-    setLoading(true);
-    const { start, end } = getDateRange();
+  // 1) Shift Breakdown (overnight-aware!)
+  const shiftBreakdown = useMemo<ShiftBreakdownRow[]>(() => {
+    if (!rawData) return [];
+    const { start, end, shifts, received, txItems, returns } = rawData;
+    const pick = buildShiftPicker(shifts as any[]);
+
+    const rows = new Map<string, ShiftBreakdownRow>();
+    const hasPeriodActivity = new Set<string>();
+
+    shifts.forEach((s: any) => {
+      const endDay = s.shift_end_time ? jakartaDate(s.shift_end_time) : null;
+      const isOvernight = Boolean(
+        (endDay && endDay > s.shift_date) ||
+        (!s.shift_end_time && s.status === 'active' && s.shift_date < jakartaDate(new Date()))
+      );
+      rows.set(s.id, {
+        shift_id: s.id,
+        rider_id: s.rider_id,
+        rider_name: riders.find(r => r.id === s.rider_id)?.full_name || 'Unknown',
+        shift_date: s.shift_date,
+        shift_number: s.shift_number,
+        shift_start_time: s.shift_start_time,
+        shift_end_time: s.shift_end_time,
+        status: s.status || null,
+        is_overnight: isOvernight,
+        stock_in: 0, stock_sold: 0, stock_returned: 0, remaining: 0, total_sales: 0,
+        products: {},
+      });
+    });
+
+    const ensureProduct = (r: ShiftBreakdownRow, pid: string, name: string, category: string) => {
+      if (!r.products[pid]) r.products[pid] = { product_id: pid, name: name || '-', category: category || '-', received: 0, sold: 0, returned: 0 };
+      return r.products[pid];
+    };
+
+    received.forEach((it: any) => {
+      const s = pick(it.rider_id, it.actual_delivery_date);
+      if (!s) return;
+      const r = rows.get(s.id); if (!r) return;
+      r.stock_in += Number(it.quantity || 0);
+      if (inPeriod(it.actual_delivery_date, start, end)) hasPeriodActivity.add(s.id);
+      if (it.product_id) ensureProduct(r, it.product_id, it.products?.name, it.products?.category).received += Number(it.quantity || 0);
+    });
+
+    txItems.forEach((it) => {
+      const s = pick(it.rider_id, it.tx_when);
+      if (!s) return;
+      const r = rows.get(s.id); if (!r) return;
+      r.stock_sold += it.quantity;
+      if (it.status === 'completed') r.total_sales += it.total_price;
+      if (inPeriod(it.tx_when, start, end)) hasPeriodActivity.add(s.id);
+      if (it.product_id) ensureProduct(r, it.product_id, it.product_name, it.product_category).sold += it.quantity;
+    });
+
+    returns.forEach((it: any) => {
+      const s = pick(it.rider_id, it.created_at);
+      if (!s) return;
+      const r = rows.get(s.id); if (!r) return;
+      r.stock_returned += Number(it.quantity || 0);
+      const retDay = jakartaDate(it.created_at);
+      if (retDay > s.shift_date) r.is_overnight = true;
+      if (inPeriod(it.created_at, start, end)) hasPeriodActivity.add(s.id);
+      if (it.product_id) ensureProduct(r, it.product_id, it.products?.name, it.products?.category).returned += Number(it.quantity || 0);
+    });
+
+    rows.forEach(r => { r.remaining = r.stock_in - r.stock_sold - r.stock_returned; });
+
+    // Include shifts in [start, end] PLUS yesterday's overnight shifts that had sales/returns or are still active in [start, end]
+    return Array.from(rows.values()).filter(r =>
+      (r.shift_date >= start && r.shift_date <= end) ||
+      (r.shift_date < start && (hasPeriodActivity.has(r.shift_id) || (r.status === 'active' && !r.shift_end_time && r.stock_in > 0)))
+    );
+  }, [rawData, riders]);
+
+  // 2) Resume All Riders (strictly within [start, end] Jakarta days)
+  const riderSummaries = useMemo<RiderSummary[]>(() => {
+    if (!rawData) return [];
+    const { start, end, sent, received, txItems, returns, inventory } = rawData;
+
+    const costMap = new Map<string, number>();
+    inventory.forEach((it: any) => {
+      costMap.set(`${it.rider_id}::${it.product_id}`, it.products?.cost_price || 0);
+    });
+
+    const summaryMap = new Map<string, RiderSummary>();
+    riders.forEach(r => {
+      summaryMap.set(r.id, {
+        rider_id: r.id,
+        rider_name: r.full_name,
+        stock_sent: 0,
+        stock_received: 0,
+        stock_sold: 0,
+        remaining_stock: 0,
+        stock_returned: 0,
+        stock_value: 0,
+        total_sales: 0,
+        hpp_cost: 0,
+        hpp_pct: 0,
+        gp_pct: 0,
+      });
+    });
+
+    sent.forEach((it: any) => {
+      const s = summaryMap.get(it.rider_id);
+      if (s) s.stock_sent += Number(it.quantity || 0);
+    });
+
+    const receivedPerProduct = new Map<string, number>();
+    received.forEach((it: any) => {
+      if (!inPeriod(it.actual_delivery_date, start, end)) return;
+      const s = summaryMap.get(it.rider_id);
+      if (s) s.stock_received += Number(it.quantity || 0);
+      const key = `${it.rider_id}::${it.product_id}`;
+      receivedPerProduct.set(key, (receivedPerProduct.get(key) || 0) + Number(it.quantity || 0));
+    });
+
+    const soldPerProduct = new Map<string, number>();
+    txItems.forEach((it) => {
+      if (!inPeriod(it.tx_when, start, end)) return;
+      const s = summaryMap.get(it.rider_id);
+      if (s) s.stock_sold += it.quantity;
+      const key = `${it.rider_id}::${it.product_id}`;
+      soldPerProduct.set(key, (soldPerProduct.get(key) || 0) + it.quantity);
+      if (s) {
+        s.total_sales += it.total_price;
+        const cost = costMap.get(key) ?? it.cost_price;
+        s.hpp_cost += it.quantity * cost;
+      }
+    });
+
+    returns.forEach((it: any) => {
+      if (!inPeriod(it.created_at, start, end)) return;
+      const s = summaryMap.get(it.rider_id);
+      if (s) s.stock_returned += Number(it.quantity || 0);
+    });
+
+    summaryMap.forEach((s) => {
+      let remaining = 0;
+      let value = 0;
+      const productIds = new Set<string>();
+      receivedPerProduct.forEach((_, k) => { if (k.startsWith(`${s.rider_id}::`)) productIds.add(k.split('::')[1]); });
+      soldPerProduct.forEach((_, k) => { if (k.startsWith(`${s.rider_id}::`)) productIds.add(k.split('::')[1]); });
+      productIds.forEach((pid) => {
+        const recv = receivedPerProduct.get(`${s.rider_id}::${pid}`) || 0;
+        const sold = soldPerProduct.get(`${s.rider_id}::${pid}`) || 0;
+        const rem = recv - sold;
+        remaining += rem;
+        value += rem * (costMap.get(`${s.rider_id}::${pid}`) || 0);
+      });
+      s.remaining_stock = remaining;
+      s.stock_value = value;
+      s.hpp_pct = s.total_sales > 0 ? (s.hpp_cost / s.total_sales) * 100 : 0;
+      s.gp_pct = s.total_sales > 0 ? 100 - s.hpp_pct : 0;
+    });
+
+    return Array.from(summaryMap.values())
+      .filter(s => s.stock_sent > 0 || s.stock_received > 0 || s.stock_sold > 0 || s.stock_returned > 0 || s.remaining_stock !== 0)
+      .sort((a, b) => a.rider_name.localeCompare(b.rider_name));
+  }, [rawData, riders]);
+
+  // 3) Riwayat Stock Card per Menu (instant filter when switching Rider!)
+  const { stockCardData, summaryData } = useMemo(() => {
+    const empty = {
+      stockCardData: [] as StockCardItem[],
+      summaryData: { totalStockIn: 0, totalStockSold: 0, totalRemainingStock: 0, totalStockReturned: 0 },
+    };
+    if (!rawData || !selectedRider) return empty;
+    const { start, end, received, txItems, returns, inventory } = rawData;
     const isAll = selectedRider === 'all';
-    const riderIds = riders.map(r => r.id);
+    const matchRider = (rid: string) => isAll || rid === selectedRider;
+
     const makeItem = (name: string): StockCardItem => ({
       product_name: name,
       stock_in: 0,
@@ -449,147 +469,63 @@ export default function StockCardRider() {
       gp_pct: 0,
     });
 
-    try {
-      // Fetch stock movements (stock in) - only CONFIRMED/received stock
-      // Stock is only valid after rider confirms ("Terima Stok")
-      // selling_date = DATE(actual_delivery_date) = date rider confirmed
-      let stockInQuery = supabase
-        .from('stock_movements')
-        .select(`
-          actual_delivery_date,
-          quantity,
-          movement_type,
-          product_id,
-          status,
-          products(name, cost_price)
-        `)
-        .in('movement_type', ['transfer', 'in', 'adjustment'])
-        .eq('status', 'received')
-        .not('actual_delivery_date', 'is', null)
-        .gte('actual_delivery_date', `${start}T00:00:00+07:00`)
-        .lte('actual_delivery_date', `${end}T23:59:59+07:00`)
-        .order('actual_delivery_date', { ascending: true });
-      stockInQuery = isAll ? stockInQuery.in('rider_id', riderIds) : stockInQuery.eq('rider_id', selectedRider);
-      const { data: stockIn, error: stockInError } = await stockInQuery;
+    const productMap = new Map<string, StockCardItem>();
+    const productCost = new Map<string, number>();
 
-      if (stockInError) throw stockInError;
+    received.forEach((item: any) => {
+      if (!matchRider(item.rider_id) || !inPeriod(item.actual_delivery_date, start, end)) return;
+      const pid = item.product_id;
+      if (!productMap.has(pid)) productMap.set(pid, makeItem(item.products?.name || 'Unknown'));
+      if (item.products?.cost_price && !productCost.has(pid)) productCost.set(pid, item.products.cost_price);
+      productMap.get(pid)!.stock_in += Number(item.quantity || 0);
+    });
 
-      // Fetch transactions (stock sold)
-      let txQuery = supabase
-        .from('transaction_items')
-        .select(`
-          transactions!inner(created_at, rider_id, is_voided),
-          quantity,
-          product_id,
-          total_price,
-          products(name, cost_price)
-        `)
-        .eq('transactions.is_voided', false)
-        .gte('transactions.created_at', `${start}T00:00:00+07:00`)
-        .lte('transactions.created_at', `${end}T23:59:59+07:00`);
-      txQuery = isAll ? txQuery.in('transactions.rider_id', riderIds) : txQuery.eq('transactions.rider_id', selectedRider);
-      const { data: transactions, error: transError } = await txQuery;
+    txItems.forEach((item) => {
+      if (!matchRider(item.rider_id) || !inPeriod(item.tx_when, start, end)) return;
+      const pid = item.product_id;
+      if (!productMap.has(pid)) productMap.set(pid, makeItem(item.product_name));
+      if (item.cost_price && !productCost.has(pid)) productCost.set(pid, item.cost_price);
+      const ex = productMap.get(pid)!;
+      ex.stock_sold += item.quantity;
+      ex.total_sales += item.total_price;
+    });
 
-      if (transError) throw transError;
+    returns.forEach((item: any) => {
+      if (!matchRider(item.rider_id) || !inPeriod(item.created_at, start, end)) return;
+      const pid = item.product_id;
+      if (!productMap.has(pid)) productMap.set(pid, makeItem(item.products?.name || 'Unknown'));
+      productMap.get(pid)!.stock_returned += Number(item.quantity || 0);
+    });
 
-      // Fetch current inventory
-      let invQuery = supabase
-        .from('inventory')
-        .select('product_id, stock_quantity, products(name, cost_price)');
-      invQuery = isAll ? invQuery.in('rider_id', riderIds) : invQuery.eq('rider_id', selectedRider);
-      const { data: inventory, error: invError } = await invQuery;
+    productMap.forEach((item, productId) => {
+      const invItem = inventory.find((inv: any) => matchRider(inv.rider_id) && inv.product_id === productId);
+      const costPrice = invItem?.products?.cost_price || productCost.get(productId) || 0;
+      item.remaining_stock = item.stock_in - item.stock_sold - item.stock_returned;
+      item.stock_value = item.remaining_stock * costPrice;
+      item.hpp_cost = item.stock_sold * costPrice;
+      item.hpp_pct = item.total_sales > 0 ? (item.hpp_cost / item.total_sales) * 100 : 0;
+      item.gp_pct = item.total_sales > 0 ? 100 - item.hpp_pct : 0;
+    });
 
-      if (invError) throw invError;
+    const list = Array.from(productMap.values())
+      .filter(item => item.stock_in > 0 || item.stock_sold > 0 || item.remaining_stock !== 0 || item.stock_returned > 0)
+      .sort((a, b) => a.product_name.localeCompare(b.product_name));
 
-      // Fetch stock returns - use actual_delivery_date as the anchor date
-      let returnQuery = supabase
-        .from('stock_movements')
-        .select(`
-          quantity,
-          product_id,
-          actual_delivery_date,
-          products(name, cost_price)
-        `)
-        .in('movement_type', ['return', 'out'])
-        .gte('created_at', `${start}T00:00:00+07:00`)
-        .lte('created_at', `${end}T23:59:59+07:00`);
-      returnQuery = isAll ? returnQuery.in('rider_id', riderIds) : returnQuery.eq('rider_id', selectedRider);
-      const { data: stockReturns, error: returnError } = await returnQuery;
+    const summary = list.reduce(
+      (acc, item) => ({
+        totalStockIn: acc.totalStockIn + item.stock_in,
+        totalStockSold: acc.totalStockSold + item.stock_sold,
+        totalRemainingStock: acc.totalRemainingStock + item.remaining_stock,
+        totalStockReturned: acc.totalStockReturned + item.stock_returned,
+      }),
+      { totalStockIn: 0, totalStockSold: 0, totalRemainingStock: 0, totalStockReturned: 0 }
+    );
 
-      if (returnError) throw returnError;
+    return { stockCardData: list, summaryData: summary };
+  }, [rawData, selectedRider]);
 
-      // Process data by product
-      const productMap = new Map<string, StockCardItem>();
-      const productCost = new Map<string, number>();
-
-      // Process stock in
-      stockIn?.forEach((item: any) => {
-        const productId = item.product_id;
-        const productName = item.products?.name || 'Unknown';
-        if (!productMap.has(productId)) productMap.set(productId, makeItem(productName));
-        if (item.products?.cost_price && !productCost.has(productId)) productCost.set(productId, item.products.cost_price);
-        productMap.get(productId)!.stock_in += item.quantity;
-      });
-
-      // Process stock sold
-      transactions?.forEach((item: any) => {
-        const productId = item.product_id;
-        const productName = item.products?.name || 'Unknown';
-        if (!productMap.has(productId)) productMap.set(productId, makeItem(productName));
-        if (item.products?.cost_price && !productCost.has(productId)) productCost.set(productId, item.products.cost_price);
-        const ex = productMap.get(productId)!;
-        ex.stock_sold += item.quantity;
-        ex.total_sales += Number(item.total_price) || 0;
-      });
-
-      // Process stock returned
-      stockReturns?.forEach((item: any) => {
-        const productId = item.product_id;
-        const productName = item.products?.name || 'Unknown';
-        if (!productMap.has(productId)) productMap.set(productId, makeItem(productName));
-        productMap.get(productId)!.stock_returned += item.quantity;
-      });
-
-      // Calculate remaining stock and value
-      productMap.forEach((item, productId) => {
-        // Get cost price from inventory
-        const invItem = inventory?.find((inv: any) => inv.product_id === productId);
-        const costPrice = invItem?.products?.cost_price || productCost.get(productId) || 0;
-
-        // Calculate remaining stock = stock_in - stock_sold
-        item.remaining_stock = item.stock_in - item.stock_sold - item.stock_returned;
-        
-        // Calculate stock value = remaining_stock * cost_price
-        item.stock_value = item.remaining_stock * costPrice;
-        item.hpp_cost = item.stock_sold * costPrice;
-        item.hpp_pct = item.total_sales > 0 ? (item.hpp_cost / item.total_sales) * 100 : 0;
-        item.gp_pct = item.total_sales > 0 ? 100 - item.hpp_pct : 0;
-      });
-
-      const stockCardArray = Array.from(productMap.values())
-        .filter(item => item.stock_in > 0 || item.stock_sold > 0 || item.remaining_stock > 0 || item.stock_returned > 0)
-        .sort((a, b) => a.product_name.localeCompare(b.product_name));
-      setStockCardData(stockCardArray);
-
-      // Calculate summary
-      const summary = stockCardArray.reduce(
-        (acc, item) => ({
-          totalStockIn: acc.totalStockIn + item.stock_in,
-          totalStockSold: acc.totalStockSold + item.stock_sold,
-          totalRemainingStock: acc.totalRemainingStock + item.remaining_stock,
-          totalStockReturned: acc.totalStockReturned + item.stock_returned
-        }),
-        { totalStockIn: 0, totalStockSold: 0, totalRemainingStock: 0, totalStockReturned: 0 }
-      );
-
-      setSummaryData(summary);
-    } catch (error: any) {
-      console.error('Error fetching stock card:', error);
-      toast.error(`Gagal memuat data stock card: ${error.message || 'Unknown error'}`);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const loadingSummary = loading;
+  const loadingBreakdown = loading;
 
   const handleExportToExcel = () => {
     if (stockCardData.length === 0) {
@@ -916,7 +852,24 @@ export default function StockCardRider() {
                         <TableCell className="font-medium">{r.rider_name}</TableCell>
                         <TableCell>{safeDmy(r.shift_date)}</TableCell>
                         <TableCell>#{r.shift_number}</TableCell>
-                        <TableCell className="text-xs">{fmtShiftTime(r.shift_start_time, r.shift_date)}</TableCell>
+                        <TableCell className="text-xs">
+                          <div className="flex flex-wrap items-center gap-1">
+                            <span>
+                              {fmtShiftTime(r.shift_start_time, r.shift_date)}
+                              {r.shift_end_time ? ` – ${fmtShiftTime(r.shift_end_time, r.shift_date)}` : ''}
+                            </span>
+                            {r.is_overnight && (
+                              <Badge variant="outline" className="h-4 border-amber-500/50 bg-amber-500/10 px-1.5 text-[10px] text-amber-700">
+                                Lintas Hari
+                              </Badge>
+                            )}
+                            {!r.shift_end_time && r.status === 'active' && (
+                              <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">
+                                Aktif
+                              </Badge>
+                            )}
+                          </div>
+                        </TableCell>
                         <TableCell className="text-right">{r.stock_in}</TableCell>
                         <TableCell className="text-right">{r.stock_sold}</TableCell>
                         <TableCell className="text-right">{r.stock_returned}</TableCell>

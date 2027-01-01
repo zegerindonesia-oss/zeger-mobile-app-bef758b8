@@ -541,15 +541,20 @@ const MobileStockManagement = () => {
     try {
       if (!userProfile?.id) return;
 
-      // Get active shift - use limit to avoid multiple rows error
+      // Get active shift (include yesterday's unclosed overnight shift for riders selling past midnight)
       const today = getTodayJakarta();
+      const yesterdayDate = new Date(`${today}T12:00:00+07:00`);
+      yesterdayDate.setUTCDate(yesterdayDate.getUTCDate() - 1);
+      const yesterday = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit' }).format(yesterdayDate);
       const { data: shifts } = await supabase
         .from('shift_management')
         .select('*')
         .eq('rider_id', userProfile.id)
-        .eq('shift_date', today)
+        .gte('shift_date', yesterday)
+        .lte('shift_date', today)
         .eq('status', 'active')
         .is('shift_end_time', null)
+        .order('shift_date', { ascending: false })
         .order('created_at', { ascending: false })
         .limit(1);
 
@@ -914,7 +919,28 @@ const MobileStockManagement = () => {
     
     try {
       const today = getTodayJakarta();
-      
+      const yesterdayDate = new Date(`${today}T12:00:00+07:00`);
+      yesterdayDate.setUTCDate(yesterdayDate.getUTCDate() - 1);
+      const yesterday = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit' }).format(yesterdayDate);
+
+      // First check if there's an unclosed overnight active shift from yesterday/today
+      const { data: openOvernight } = await supabase
+        .from('shift_management')
+        .select('*')
+        .eq('rider_id', userProfile.id)
+        .gte('shift_date', yesterday)
+        .lte('shift_date', today)
+        .eq('status', 'active')
+        .is('shift_end_time', null)
+        .order('shift_date', { ascending: false })
+        .order('created_at', { ascending: false })
+        .limit(1);
+
+      if (openOvernight && openOvernight.length > 0) {
+        setActiveShift(openOvernight[0]);
+        return openOvernight[0];
+      }
+
       // Check if there are any shifts today - get ALL shifts to properly check status
       const { data: existingShifts } = await supabase
         .from('shift_management')
