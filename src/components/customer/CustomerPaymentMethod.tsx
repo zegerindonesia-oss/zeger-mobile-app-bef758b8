@@ -264,7 +264,7 @@ export default function CustomerPaymentMethod({
                 <ShieldCheck className="h-5 w-5" />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block text-sm font-bold">QRIS & Bayar Online</span>
+                <span className="block text-sm font-bold">QRIS & Bayar Online (Otomatis)</span>
                 <span className="block text-[11px] opacity-70">Semua bank & e-wallet (GoPay, OVO, DANA, ShopeePay), VA. Lunas otomatis</span>
               </span>
               <span className={cn(
@@ -272,6 +272,27 @@ export default function CustomerPaymentMethod({
                 selectedMethod === 'DOKU' ? 'border-white bg-white/25' : 'border-[hsl(var(--cx-line))]',
               )}>
                 {selectedMethod === 'DOKU' && <Check className="h-3.5 w-3.5" />}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSelectedMethod('QRIS')}
+              data-active={selectedMethod === 'QRIS'}
+              className="cx-opt flex w-full items-center gap-3 rounded-[22px] p-3.5 text-left"
+            >
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-500 to-orange-600 text-white shadow-md">
+                <QrCode className="h-5 w-5" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-bold">QRIS Alternatif (Upload Bukti)</span>
+                <span className="block text-[11px] opacity-70">Scan / simpan QRIS langsung di aplikasi jika halaman bayar otomatis terkendala jaringan</span>
+              </span>
+              <span className={cn(
+                'flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 transition',
+                selectedMethod === 'QRIS' ? 'border-white bg-white/25' : 'border-[hsl(var(--cx-line))]',
+              )}>
+                {selectedMethod === 'QRIS' && <Check className="h-3.5 w-3.5" />}
               </span>
             </button>
           </section>
