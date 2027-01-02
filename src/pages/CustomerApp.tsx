@@ -723,12 +723,20 @@ function CustomerAppInner() {
         orderData = {...orderData,totalPrice:data.total_price};
       }
 
-      // 3. Save order data with order ID
+      // 3. Save order data with order ID (also persist for full-page DOKU return)
       setPendingOrderData({
         ...orderData,
         orderId: order.id,
       });
-      
+      try {
+        localStorage.setItem('doku_pending_order', JSON.stringify({
+          orderId: order.id,
+          orderType: orderData.orderType,
+          pointsUsed: orderData.pointsUsed || 0,
+          userVoucherId: orderData.userVoucherId || null,
+        }));
+      } catch { /* ignore */ }
+
       setActiveView('payment');
       
     } catch (error) {
@@ -797,6 +805,7 @@ function CustomerAppInner() {
       );
       
       setPendingOrderData(null);
+      try { localStorage.removeItem('doku_pending_order'); } catch { /* ignore */ }
       localStorage.setItem('zeger-last-pending-order', pendingOrderData.orderId);
       setTrackingOrderId(pendingOrderData.orderId);
       setActiveView(pendingOrderData.orderType === 'outlet_pickup' ? 'pickup-tracking' : 'order-success');
@@ -815,6 +824,95 @@ function CustomerAppInner() {
       });
     }
   };
+
+  // Returning from full-page DOKU Checkout (?doku_order=<id>): verify payment & finalize order automatically
+  useEffect(() => {
+    if (!customerUser?.id) return;
+    const params = new URLSearchParams(window.location.search);
+    const dokuOrderId = params.get('doku_order');
+    if (!dokuOrderId) return;
+
+    let cancelled = false;
+    let attempts = 0;
+    const saved = (() => {
+      try {
+        const raw = JSON.parse(localStorage.getItem('doku_pending_order') || '{}');
+        return raw?.orderId === dokuOrderId ? raw : null;
+      } catch {
+        return null;
+      }
+    })();
+
+    const cleanUrl = () => {
+      try {
+        const u = new URL(window.location.href);
+        u.searchParams.delete('doku_order');
+        window.history.replaceState({}, '', u.pathname + u.search + u.hash);
+      } catch { /* ignore */ }
+    };
+
+    const checkDokuReturn = async (): Promise<boolean> => {
+      const { data } = await supabase.functions.invoke('doku-payment', {
+        body: { action: 'status', order_id: dokuOrderId },
+      });
+      if (cancelled) return true;
+      if (!data?.paid) return false;
+
+      // Consume points if used
+      if (saved?.pointsUsed > 0) {
+        const { data: newPointsBalance } = await (supabase as any).rpc('consume_order_points', {
+          _order_id: dokuOrderId,
+          _points: saved.pointsUsed,
+        });
+        if (typeof newPointsBalance === 'number') {
+          setCustomerUser(prev => prev ? { ...prev, points: newPointsBalance } : null);
+        }
+      }
+      if (saved?.userVoucherId) {
+        await supabase
+          .from('customer_user_vouchers')
+          .update({ is_used: true, used_at: new Date().toISOString() })
+          .eq('id', saved.userVoucherId);
+      }
+
+      const orderType = saved?.orderType || 'outlet_pickup';
+      setCart([]);
+      setPendingOrderData(null);
+      try { localStorage.removeItem('doku_pending_order'); } catch { /* ignore */ }
+      setLastOrderId(dokuOrderId);
+      setLastOrderNumber(dokuOrderId.slice(0, 8).toUpperCase());
+      setLastOrderType(orderType);
+      setEstimatedTime(orderType === 'outlet_pickup' ? '15-30 menit' : '~45 menit');
+      localStorage.setItem('zeger-last-pending-order', dokuOrderId);
+      setTrackingOrderId(dokuOrderId);
+      setActiveView(orderType === 'outlet_pickup' ? 'pickup-tracking' : 'order-success');
+      cleanUrl();
+      toast({
+        title: '✅ Pembayaran Berhasil!',
+        description: 'Pesanan Anda sedang diproses',
+      });
+      return true;
+    };
+
+    const run = async () => {
+      const ok = await checkDokuReturn();
+      if (ok || cancelled) return;
+      const timer = window.setInterval(async () => {
+        attempts += 1;
+        const paid = await checkDokuReturn();
+        if (paid || attempts >= 8 || cancelled) {
+          window.clearInterval(timer);
+          if (!paid && !cancelled) {
+            cleanUrl();
+            setActiveView('orders');
+          }
+        }
+      }, 2500);
+    };
+    void run();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [customerUser?.id]);
 
   if (loading) {
     return (

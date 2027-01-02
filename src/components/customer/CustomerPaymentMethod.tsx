@@ -161,8 +161,9 @@ export default function CustomerPaymentMethod({
     if (selectedMethod === 'DOKU') {
       setLoading(true);
       setPayStage('loading');
+      const returnUrl = `${window.location.origin}${window.location.pathname}?doku_order=${encodeURIComponent(orderId)}`;
       const { data, error } = await supabase.functions.invoke('doku-payment', {
-        body: { action: 'create', order_id: orderId, return_url: `${window.location.origin}/customer-app` },
+        body: { action: 'create', order_id: orderId, return_url: returnUrl },
       });
       setLoading(false);
       if (data?.paid && !error) { void finishWithDoneAnim('voucher'); return; }
@@ -171,8 +172,12 @@ export default function CustomerPaymentMethod({
         toast({ title: 'Pembayaran gagal dibuat', description: data?.error || 'Coba lagi sebentar.', variant: 'destructive' });
         return;
       }
-      setPayId(data.payment_id);
-      setPayUrl(data.payment_url);
+      // Open DOKU Checkout as a top-level page (Akamai WAF on checkout.doku.com blocks cross-origin iframes on iOS/mobile)
+      try {
+        const existing = JSON.parse(localStorage.getItem('doku_pending_order') || '{}');
+        localStorage.setItem('doku_pending_order', JSON.stringify({ ...existing, orderId, orderType: orderType || existing.orderType || 'outlet_pickup' }));
+      } catch { /* ignore */ }
+      window.location.assign(data.payment_url);
       return;
     }
     if (selectedMethod === 'MAYAR') {

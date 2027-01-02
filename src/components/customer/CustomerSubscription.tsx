@@ -81,7 +81,10 @@ export function CustomerSubscription({ customerUser, onBack }: Props) {
         const { data, error } = await supabase.functions.invoke('doku-payment', {body:{action:'create_plan',plan_id:plan.id,return_url:`${window.location.origin}${window.location.pathname}?tab=subscription`}});
         if (error || !data?.payment_url) throw new Error(data?.error || 'Pembayaran DOKU belum tersedia');
         localStorage.setItem(`zeger-plan-payment-${customerUser.id}`,data.payment_id);
-        setPurchaseId(data.payment_id); setPaymentUrl(data.payment_url);
+        setPurchaseId(data.payment_id);
+        // Open DOKU Checkout as a top-level page (Akamai WAF blocks cross-origin iframes on iOS/mobile)
+        window.location.assign(data.payment_url);
+        return;
       } else {
         const { error } = await supabase.rpc('subscribe_free_plan', {_plan:plan.id});
         if (error) throw error;
